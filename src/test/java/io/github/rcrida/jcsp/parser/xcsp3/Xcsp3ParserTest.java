@@ -1090,14 +1090,14 @@ class Xcsp3ParserTest {
         // The same or(and(...), ...) shape as above, but over three 0..199 domains: the or's own
         // scope has 200^3 candidates, more than TabulationRecognizer's whole-instance walk budget, so
         // it declines and the recursive decomposition this shape was originally written for runs --
-        // one AtLeastNConstraint over a reified indicator per disjunct. The nested and(...) spans
-        // only x and y, is comfortably within budget, and is tabulated inside its own indicator,
-        // which is exactly the intended layering. Asserts structure only: enumerating 200^3
+        // one DisjunctionConstraint over the recognized disjuncts. The nested and(...) spans only x
+        // and y, is comfortably within budget, and is tabulated as one of them, which is exactly
+        // the intended layering. Asserts structure only: enumerating 200^3
         // assignments would buy nothing the below-cap test above doesn't already pin.
         Xcsp3Instance instance = parseXml(
                 "<var id=\"x\"> 0..199 </var><var id=\"y\"> 0..199 </var><var id=\"z\"> 0..199 </var>",
                 "<intension> or(and(eq(x,1),eq(y,2)),eq(z,3)) </intension>");
-        assertThat(instance.csp().getConstraints()).anyMatch(c -> c instanceof AtLeastNConstraint);
+        assertThat(instance.csp().getConstraints()).anyMatch(c -> c instanceof io.github.rcrida.jcsp.constraints.nary.DisjunctionConstraint);
     }
 
     @Test void intensionAnd_aboveTabulationCap_stillBuildsAnAndConstraint() throws IOException {
@@ -1698,6 +1698,39 @@ class Xcsp3ParserTest {
         cancellation.cancel();
 
         assertThatThrownBy(() -> Xcsp3Parser.parse(file, cancellation)).isInstanceOf(Xcsp3ParseCancelledException.class);
+    }
+
+    private static final String TWO_TASKS = "<var id=\"m1\"> 0..1 </var><var id=\"m2\"> 0..1 </var>"
+            + "<var id=\"s1\"> 0..999 </var><var id=\"s2\"> 0..999 </var>";
+    private static final String DIFFERENT_MACHINES_OR_NO_OVERLAP =
+            "<intension> or(ne(m1,m2),le(add(s1,3),s2),le(add(s2,2),s1)) </intension>";
+
+    @Test void orOfRelationsTooLargeToTabulate_becomesOneDisjunctionWithoutIndicators() throws IOException {
+        Xcsp3Instance instance = parseXml(TWO_TASKS, DIFFERENT_MACHINES_OR_NO_OVERLAP);
+        assertThat(instance.csp().getConstraints()).hasSize(1)
+                .allMatch(c -> c instanceof io.github.rcrida.jcsp.constraints.nary.DisjunctionConstraint);
+        assertThat(instance.csp().getVariableDomains()).hasSize(4);
+    }
+
+    @Test void orWithADisjunctThatDoesNotPropagate_keepsAnIndicatorPerDisjunct() throws IOException {
+        // lt(s1,add(s1,1)) relates s1 to itself, which parses to an unpropagated unary predicate, so
+        // the or cannot be a DisjunctionConstraint and reifies each disjunct instead.
+        Xcsp3Instance instance = parseXml(TWO_TASKS, "<intension> or(lt(s1,add(s1,1)),le(add(s1,1),s2)) </intension>");
+        assertThat(instance.csp().getConstraints()).anyMatch(c -> c instanceof AtLeastNConstraint)
+                .noneMatch(c -> c instanceof io.github.rcrida.jcsp.constraints.nary.DisjunctionConstraint);
+        assertThat(Solver.Factory.INSTANCE.createSolver(instance.csp()).getSolution()).isPresent();
+    }
+
+    @Test void orOfRelations_rejectsOverlapOnOneMachine_andAcceptsTheGap() throws IOException {
+        String sameMachine = "<intension> eq(m1,m2) </intension>";
+        Xcsp3Instance overlapping = parseXml(TWO_TASKS, DIFFERENT_MACHINES_OR_NO_OVERLAP + sameMachine
+                + "<intension> le(s1,s2) </intension><intension> le(s2,add(s1,2)) </intension>");
+        Xcsp3Instance spaced = parseXml(TWO_TASKS, DIFFERENT_MACHINES_OR_NO_OVERLAP + sameMachine
+                + "<intension> eq(s2,add(s1,3)) </intension>");
+
+        assertThat(Solver.Factory.INSTANCE.createSolver(overlapping.csp()).getSolution()).isEmpty();
+        assertThat(Solver.Factory.INSTANCE.createSolver(spaced.csp()).getSolution()).hasValueSatisfying(solution ->
+                assertThat(digitOf(solution, "s2") - digitOf(solution, "s1")).isEqualTo(3));
     }
 
     @Test void notOfANaryEquality_meansNotAllEqual() throws IOException {
@@ -2550,7 +2583,7 @@ class Xcsp3ParserTest {
     @Test void intensionReifiedComparison_relationsNotComplementary_decomposes() throws IOException {
         Xcsp3Instance instance = parseXml(REIFIED_VARS,
                 "<intension> or(and(eq(b,1),le(x,y)),and(eq(b,0),ge(x,y))) </intension>");
-        assertThat(instance.csp().getConstraints()).anyMatch(c -> c instanceof AtLeastNConstraint);
+        assertThat(instance.csp().getConstraints()).anyMatch(c -> c instanceof io.github.rcrida.jcsp.constraints.nary.DisjunctionConstraint);
         assertEverySolutionSatisfies(instance, a -> digitOf(a, "b") == 1
                 ? digitOf(a, "x") <= digitOf(a, "y") : digitOf(a, "x") >= digitOf(a, "y"));
     }
@@ -2558,14 +2591,14 @@ class Xcsp3ParserTest {
     @Test void intensionReifiedComparison_sameIndicatorValueInBothBranches_decomposes() throws IOException {
         Xcsp3Instance instance = parseXml(REIFIED_VARS,
                 "<intension> or(and(eq(b,1),le(x,y)),and(eq(b,1),gt(x,y))) </intension>");
-        assertThat(instance.csp().getConstraints()).anyMatch(c -> c instanceof AtLeastNConstraint);
+        assertThat(instance.csp().getConstraints()).anyMatch(c -> c instanceof io.github.rcrida.jcsp.constraints.nary.DisjunctionConstraint);
         assertEverySolutionSatisfies(instance, a -> digitOf(a, "b") == 1);
     }
 
     @Test void intensionReifiedComparison_differentIndicators_decomposes() throws IOException {
         Xcsp3Instance instance = parseXml(REIFIED_VARS + "<var id=\"c\"> 0 1 </var>",
                 "<intension> or(and(eq(b,1),le(x,y)),and(eq(c,0),gt(x,y))) </intension>");
-        assertThat(instance.csp().getConstraints()).anyMatch(c -> c instanceof AtLeastNConstraint);
+        assertThat(instance.csp().getConstraints()).anyMatch(c -> c instanceof io.github.rcrida.jcsp.constraints.nary.DisjunctionConstraint);
         assertEverySolutionSatisfies(instance, a -> digitOf(a, "b") == 1 && digitOf(a, "x") <= digitOf(a, "y")
                 || digitOf(a, "c") == 0 && digitOf(a, "x") > digitOf(a, "y"));
     }
@@ -2574,7 +2607,7 @@ class Xcsp3ParserTest {
         Xcsp3Instance instance = parseXml(
                 "<var id=\"b\"> 0..2 </var><var id=\"x\"> 0..2 </var><var id=\"y\"> 0..3000 </var>",
                 "<intension> or(and(eq(b,2),le(x,y)),and(eq(b,0),gt(x,y))) </intension>");
-        assertThat(instance.csp().getConstraints()).anyMatch(c -> c instanceof AtLeastNConstraint);
+        assertThat(instance.csp().getConstraints()).anyMatch(c -> c instanceof io.github.rcrida.jcsp.constraints.nary.DisjunctionConstraint);
         assertEverySolutionSatisfies(instance, a -> digitOf(a, "b") == 2
                 ? digitOf(a, "x") <= digitOf(a, "y") : digitOf(a, "b") == 0 && digitOf(a, "x") > digitOf(a, "y"));
     }
@@ -2589,7 +2622,7 @@ class Xcsp3ParserTest {
     @Test void intensionReifiedComparison_threeDisjuncts_decomposes() throws IOException {
         Xcsp3Instance instance = parseXml(REIFIED_VARS,
                 "<intension> or(and(eq(b,1),le(x,y)),and(eq(b,0),gt(x,y)),eq(x,0)) </intension>");
-        assertThat(instance.csp().getConstraints()).anyMatch(c -> c instanceof AtLeastNConstraint);
+        assertThat(instance.csp().getConstraints()).anyMatch(c -> c instanceof io.github.rcrida.jcsp.constraints.nary.DisjunctionConstraint);
         assertEverySolutionSatisfies(instance, a -> digitOf(a, "x") == 0
                 || (digitOf(a, "b") == 1) == (digitOf(a, "x") <= digitOf(a, "y")));
     }
@@ -2597,7 +2630,7 @@ class Xcsp3ParserTest {
     @Test void intensionReifiedComparison_threeConjuncts_decomposes() throws IOException {
         Xcsp3Instance instance = parseXml(REIFIED_VARS,
                 "<intension> or(and(eq(b,1),le(x,y),le(x,1)),and(eq(b,0),gt(x,y))) </intension>");
-        assertThat(instance.csp().getConstraints()).anyMatch(c -> c instanceof AtLeastNConstraint);
+        assertThat(instance.csp().getConstraints()).anyMatch(c -> c instanceof io.github.rcrida.jcsp.constraints.nary.DisjunctionConstraint);
         assertEverySolutionSatisfies(instance, a -> digitOf(a, "b") == 1
                 ? digitOf(a, "x") <= digitOf(a, "y") && digitOf(a, "x") <= 1 : digitOf(a, "x") > digitOf(a, "y"));
     }
@@ -2605,7 +2638,7 @@ class Xcsp3ParserTest {
     @Test void intensionReifiedComparison_disjunctNotAConjunction_decomposes() throws IOException {
         Xcsp3Instance instance = parseXml(REIFIED_VARS,
                 "<intension> or(and(eq(b,1),le(x,y)),gt(x,y)) </intension>");
-        assertThat(instance.csp().getConstraints()).anyMatch(c -> c instanceof AtLeastNConstraint);
+        assertThat(instance.csp().getConstraints()).anyMatch(c -> c instanceof io.github.rcrida.jcsp.constraints.nary.DisjunctionConstraint);
         assertEverySolutionSatisfies(instance, a -> digitOf(a, "b") == 1 || digitOf(a, "x") > digitOf(a, "y"));
     }
 
@@ -2619,7 +2652,7 @@ class Xcsp3ParserTest {
     @Test void intensionReifiedComparison_nonRelationBesideTheLiteral_decomposes() throws IOException {
         Xcsp3Instance instance = parseXml(REIFIED_VARS,
                 "<intension> or(and(eq(b,1),or(le(x,y),eq(x,0))),and(eq(b,0),gt(x,y))) </intension>");
-        assertThat(instance.csp().getConstraints()).anyMatch(c -> c instanceof AtLeastNConstraint);
+        assertThat(instance.csp().getConstraints()).anyMatch(c -> c instanceof io.github.rcrida.jcsp.constraints.nary.DisjunctionConstraint);
         assertEverySolutionSatisfies(instance, a -> digitOf(a, "b") == 1
                 ? digitOf(a, "x") <= digitOf(a, "y") || digitOf(a, "x") == 0 : digitOf(a, "x") > digitOf(a, "y"));
     }
@@ -2627,7 +2660,7 @@ class Xcsp3ParserTest {
     @Test void intensionReifiedComparison_sameRelationInBothBranches_decomposes() throws IOException {
         Xcsp3Instance instance = parseXml(REIFIED_VARS,
                 "<intension> or(and(eq(b,1),le(x,y)),and(eq(b,0),le(x,y))) </intension>");
-        assertThat(instance.csp().getConstraints()).anyMatch(c -> c instanceof AtLeastNConstraint);
+        assertThat(instance.csp().getConstraints()).anyMatch(c -> c instanceof io.github.rcrida.jcsp.constraints.nary.DisjunctionConstraint);
         assertEverySolutionSatisfies(instance, a -> digitOf(a, "x") <= digitOf(a, "y"));
     }
 
@@ -2649,7 +2682,7 @@ class Xcsp3ParserTest {
     @Test void intensionReifiedComparison_indicatorInsideTheRelation_decomposes() throws IOException {
         Xcsp3Instance instance = parseXml(REIFIED_VARS,
                 "<intension> or(and(eq(b,1),le(b,y)),and(eq(b,0),gt(b,y))) </intension>");
-        assertThat(instance.csp().getConstraints()).anyMatch(c -> c instanceof AtLeastNConstraint);
+        assertThat(instance.csp().getConstraints()).anyMatch(c -> c instanceof io.github.rcrida.jcsp.constraints.nary.DisjunctionConstraint);
         assertEverySolutionSatisfies(instance, a -> digitOf(a, "b") == 1
                 ? 1 <= digitOf(a, "y") : 0 > digitOf(a, "y"));
     }

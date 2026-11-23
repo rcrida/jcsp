@@ -3,7 +3,9 @@ package io.github.rcrida.jcsp.parser.xcsp3;
 import io.github.rcrida.jcsp.constraints.Constraint;
 import io.github.rcrida.jcsp.constraints.LogicOperator;
 import io.github.rcrida.jcsp.constraints.Operator;
+import io.github.rcrida.jcsp.consistency.Propagatable;
 import io.github.rcrida.jcsp.constraints.nary.AtLeastNConstraint;
+import io.github.rcrida.jcsp.constraints.nary.DisjunctionConstraint;
 import io.github.rcrida.jcsp.constraints.nary.PredicateConstraint;
 import io.github.rcrida.jcsp.constraints.nary.RelationLogicConstraint;
 import io.github.rcrida.jcsp.variables.Variable;
@@ -83,6 +85,11 @@ final class OrRecognizer implements ConstraintRecognizer {
         }
         if (literalsOnly) return Optional.empty();
         return ConstraintRecognizer.resolveEachChild(node, dispatch).map(constraints -> {
+            // Propagating disjuncts need no indicators: see DisjunctionConstraint. (xcsp3-tools
+            // collapses a one-operand or into its operand, so there are always at least two.)
+            if (constraints.stream().allMatch(Propagatable.class::isInstance)) {
+                return (Constraint) DisjunctionConstraint.of(constraints);
+            }
             Set<Variable<Boolean>> indicators = new LinkedHashSet<>();
             for (Constraint c : constraints) {
                 Variable<Boolean> indicator = handler.newReifiedIndicator(
