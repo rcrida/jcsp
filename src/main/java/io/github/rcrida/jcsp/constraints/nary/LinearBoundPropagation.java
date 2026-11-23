@@ -149,17 +149,15 @@ final class LinearBoundPropagation {
             if (newMin <= domMins[i] && newMax >= domMaxs[i]) continue;
 
             // Past that guard the domain's own min or max is outside the new bounds, so at least one value goes.
-            DiscreteDomain.Builder<N> builder = dom.toBuilder();
-            for (N val : dom.toList()) {
-                int v = val.intValue();
-                if (v < newMin || v > newMax) builder.delete(val);
-            }
-            DiscreteDomain<N> pruned = builder.build();
+            DiscreteDomain<N> pruned = dom instanceof NumericDomain<?> numeric
+                    ? (DiscreteDomain<N>) numeric.withBounds(newMin, newMax)
+                    : deleteOutside(dom, newMin, newMax);
             if (pruned.isEmpty()) return Optional.empty();
             updated.put(vars.get(i), pruned);
         }
 
-        if (operator == Operator.EQ && SubsetSumCoveragePropagation.eligible(totalMin, totalMax)) {
+        if (operator == Operator.EQ && SubsetSumCoveragePropagation.eligible(totalMin, totalMax)
+                && !boundsAreGac(vars, coeffs, domains, updated)) {
             Optional<Map<Variable<?>, Domain<?>>> coverage =
                     propagateSubsetSumCoverage(vars, coeffs, bound, minContribs, maxContribs, domains, updated);
             if (coverage.isEmpty()) return Optional.empty();
@@ -185,6 +183,39 @@ final class LinearBoundPropagation {
         return dom instanceof NumericDomain<N> numeric
                 ? numeric.getMax().intValue()
                 : Collections.max(dom.asCollection(), BY_INT_VALUE).intValue();
+    }
+
+    /**
+     * {@code dom} without its values outside {@code [min, max]}, deleted one at a time: for a discrete
+     * domain that is not a {@link NumericDomain}, which {@link NumericDomain#withBounds} would narrow
+     * without copying.
+     */
+    private static <N extends Number> DiscreteDomain<N> deleteOutside(DiscreteDomain<N> dom, int min, int max) {
+        DiscreteDomain.Builder<N> builder = dom.toBuilder();
+        for (N val : dom.toList()) {
+            int v = val.intValue();
+            if (v < min || v > max) builder.delete(val);
+        }
+        return builder.build();
+    }
+
+    /**
+     * Whether the coverage pass could prune nothing the bounds pass will not: with every coefficient
+     * {@code ±1} and every domain an unbroken run of integers, the rest of the sum takes every integer
+     * between its bounds, so once the bounds settle every value between them has a support. Coverage
+     * would box each domain into a set to learn that, which on wide domains was most of a scheduling
+     * model's propagation time.
+     */
+    @SuppressWarnings("unchecked")
+    private static <N extends Number> boolean boundsAreGac(List<Variable<N>> vars, int[] coeffs,
+                                                           Map<Variable<?>, Domain<?>> domains,
+                                                           Map<Variable<?>, Domain<?>> boundsNarrowed) {
+        for (int i = 0; i < vars.size(); i++) {
+            if (Math.abs(coeffs[i]) != 1) return false;
+            DiscreteDomain<N> dom = (DiscreteDomain<N>) boundsNarrowed.getOrDefault(vars.get(i), domains.get(vars.get(i)));
+            if ((long) intMax(dom) - intMin(dom) + 1 != dom.size()) return false;
+        }
+        return true;
     }
 
     @SuppressWarnings("unchecked")
