@@ -79,7 +79,6 @@ import io.github.rcrida.jcsp.constraints.nary.NaryTuplesConstraint;
 import io.github.rcrida.jcsp.constraints.nary.RegularConstraint;
 import io.github.rcrida.jcsp.constraints.nary.ReifiedConstraint;
 import io.github.rcrida.jcsp.constraints.nary.RelationLogicConstraint;
-import io.github.rcrida.jcsp.constraints.nary.DisjunctionConstraint;
 import io.github.rcrida.jcsp.constraints.nary.SumBoundConstraint;
 import io.github.rcrida.jcsp.constraints.nary.SumVariableConstraint;
 import io.github.rcrida.jcsp.constraints.nary.ValueConjunctionConstraint;
@@ -206,7 +205,6 @@ public class FixpointPropagation {
             FixpointConsistency.of(ValueDisjunctionConstraint.class),
             FixpointConsistency.of(ValueConjunctionConstraint.class),
             FixpointConsistency.of(RelationLogicConstraint.class),
-            FixpointConsistency.of(DisjunctionConstraint.class),
             FixpointConsistency.of(AtMostNConstraint.class),
             FixpointConsistency.of(AtMostOneConstraint.class),
             FixpointConsistency.of(BinPackingConstraint.class),
