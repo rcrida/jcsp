@@ -2,6 +2,7 @@ package io.github.rcrida.jcsp.constraints.unary;
 
 import io.github.rcrida.jcsp.consistency.Propagatable;
 import io.github.rcrida.jcsp.constraints.ComparableBounds;
+import io.github.rcrida.jcsp.constraints.Negatable;
 import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
 import io.github.rcrida.jcsp.constraints.nary.RangeNogoodConstraint;
@@ -53,7 +54,7 @@ import java.util.Optional;
  */
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true)
-public class UnaryComparatorConstraint<T extends Comparable<T>> extends UnaryConstraint<T> implements Propagatable {
+public class UnaryComparatorConstraint<T extends Comparable<T>> extends UnaryConstraint<T> implements Propagatable, Negatable {
     @NonNull T value;
     @NonNull Operator operator;
 
@@ -61,6 +62,12 @@ public class UnaryComparatorConstraint<T extends Comparable<T>> extends UnaryCon
             @NonNull Variable<T> variable, @NonNull Operator operator, @NonNull T value) {
         return UnaryComparatorConstraint.<T>builder()
                 .variable(variable).operator(operator).value(value).build();
+    }
+
+    /** The same comparison with the {@linkplain Operator#negated() negated} operator. */
+    @Override
+    public UnaryComparatorConstraint<T> negation() {
+        return of(getVariable(), operator.negated(), value);
     }
 
     @Override

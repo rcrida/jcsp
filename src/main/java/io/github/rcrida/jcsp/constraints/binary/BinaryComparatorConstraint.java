@@ -2,6 +2,7 @@ package io.github.rcrida.jcsp.constraints.binary;
 
 import io.github.rcrida.jcsp.consistency.Propagatable;
 import io.github.rcrida.jcsp.consistency.PropagationResult;
+import io.github.rcrida.jcsp.constraints.Negatable;
 import io.github.rcrida.jcsp.constraints.NumericBounds;
 import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.constraints.nary.GroundNogoodConstraint;
@@ -42,7 +43,7 @@ import java.util.Set;
  */
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true)
-public class BinaryComparatorConstraint<T extends Comparable<T>> extends BinaryConstraint<T, T> implements Propagatable {
+public class BinaryComparatorConstraint<T extends Comparable<T>> extends BinaryConstraint<T, T> implements Propagatable, Negatable {
     @NonNull private final Operator operator;
 
     /**
@@ -61,6 +62,17 @@ public class BinaryComparatorConstraint<T extends Comparable<T>> extends BinaryC
         }
         return BinaryComparatorConstraint.<T>builder()
                 .left(left).operator(operator).right(right).build();
+    }
+
+    /**
+     * The same comparison with the {@linkplain Operator#negated() negated} operator, except that
+     * equality negates to a {@link BinaryNotEqualsConstraint}, the only disequality {@link #of} allows.
+     */
+    @Override
+    public BinaryConstraint<T, T> negation() {
+        return operator == Operator.EQ
+                ? BinaryNotEqualsConstraint.of(getLeft(), getRight())
+                : of(getLeft(), operator.negated(), getRight());
     }
 
     @Override

@@ -148,6 +148,44 @@ public class ReifiedConstraintTest {
     }
 
     @Test
+    void propagate_indicatorFalse_negatableBody_narrowsByTheNegation() {
+        // b <-> x == 3 with b false: x != 3 is propagated before x is assigned.
+        val rc = ReifiedConstraint.of(B, BODY);
+        Map<Variable<?>, Domain<?>> domains = Map.of(B, FALSE_DOM, X, IntRangeDomain.of(1, 5));
+        assertThat(rc.propagate(domains)).hasValueSatisfying(updates ->
+                assertThat(updates).containsEntry(X, io.github.rcrida.jcsp.domains.DiscreteDomain.of(1, 2, 4, 5)));
+    }
+
+    @Test
+    void propagate_indicatorFalse_precedence_narrowsToTheOtherOrder() {
+        // b <-> x + 2 <= y with b false: y < x + 2, so y loses the values above x's maximum plus 2
+        // (BinaryOffsetConstraint clips > as >=, so 4 survives too).
+        val rc = ReifiedConstraint.of(B, io.github.rcrida.jcsp.constraints.binary.BinaryOffsetConstraint.of(X, 2, Operator.LEQ, Y));
+        Map<Variable<?>, Domain<?>> domains = Map.of(B, FALSE_DOM, X, IntRangeDomain.of(0, 2), Y, IntRangeDomain.of(0, 9));
+        assertThat(rc.propagate(domains)).hasValueSatisfying(updates ->
+                assertThat(((io.github.rcrida.jcsp.domains.NumericDomain<?>) updates.get(Y)).getMax().intValue()).isEqualTo(4));
+    }
+
+    @Test
+    void propagate_indicatorOpen_negationInfeasible_forcesIndicatorTrue() {
+        // x + 2 <= y can no longer fail once x <= 2 and y >= 5, though neither is assigned.
+        val rc = ReifiedConstraint.of(B, io.github.rcrida.jcsp.constraints.binary.BinaryOffsetConstraint.of(X, 2, Operator.LEQ, Y));
+        Map<Variable<?>, Domain<?>> domains = Map.of(B, BOTH, X, IntRangeDomain.of(1, 2), Y, IntRangeDomain.of(5, 6));
+        assertThat(rc.propagate(domains)).hasValueSatisfying(updates -> assertThat(updates).containsEntry(B, TRUE));
+    }
+
+    @Test
+    void propagate_negationThatIsNotPropagatable_fallsBackToTheFullyDeterminedCheck() {
+        io.github.rcrida.jcsp.constraints.Constraint body = org.mockito.Mockito.mock(io.github.rcrida.jcsp.constraints.Constraint.class,
+                org.mockito.Mockito.withSettings().extraInterfaces(io.github.rcrida.jcsp.constraints.Negatable.class));
+        org.mockito.Mockito.when(body.getVariables()).thenReturn(java.util.Set.of(X));
+        org.mockito.Mockito.when(((io.github.rcrida.jcsp.constraints.Negatable) body).negation()).thenReturn(NON_PROPAGATABLE_BODY);
+        val rc = ReifiedConstraint.of(B, body);
+        Map<Variable<?>, Domain<?>> domains = Map.of(B, FALSE_DOM, X, IntRangeDomain.of(1, 5));
+        assertThat(rc.propagate(domains)).hasValueSatisfying(updates -> assertThat(updates).isEmpty());
+    }
+
+    @Test
     void propagate_indicatorOpen_bodyFullyDeterminedSatisfied_forcesIndicatorTrue() {
         val rc = ReifiedConstraint.of(B, BODY);
         Map<Variable<?>, Domain<?>> domains = Map.of(B, BOTH, X, IntRangeDomain.of(3, 3));

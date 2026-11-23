@@ -74,5 +74,17 @@ public enum Operator {
         };
     }
 
+    /** The operator that holds exactly where this one does not: {@code <} for {@code >=}, {@code ==} for {@code !=}. */
+    public Operator negated() {
+        return switch (this) {
+            case EQ -> NEQ;
+            case NEQ -> EQ;
+            case LT -> GEQ;
+            case GT -> LEQ;
+            case LEQ -> GT;
+            case GEQ -> LT;
+        };
+    }
+
     public abstract boolean compare(Object left, Object right);
 }

@@ -1,6 +1,7 @@
 package io.github.rcrida.jcsp.constraints.binary;
 
 import io.github.rcrida.jcsp.consistency.Propagatable;
+import io.github.rcrida.jcsp.constraints.Negatable;
 import io.github.rcrida.jcsp.constraints.NumericBounds;
 import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.constraints.nary.GroundNogoodConstraint;
@@ -38,7 +39,7 @@ import java.util.Set;
  */
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true)
-public class AbsoluteDifferenceConstraint<N extends Number> extends BinaryConstraint<N, N> implements Propagatable {
+public class AbsoluteDifferenceConstraint<N extends Number> extends BinaryConstraint<N, N> implements Propagatable, Negatable {
     @NonNull Number bound;
     @NonNull Operator operator;
 
@@ -47,6 +48,13 @@ public class AbsoluteDifferenceConstraint<N extends Number> extends BinaryConstr
             @NonNull Operator operator, @NonNull N bound) {
         return AbsoluteDifferenceConstraint.<N>builder()
                 .left(left).right(right).operator(operator).bound(bound).build();
+    }
+
+    /** The same distance comparison with the {@linkplain Operator#negated() negated} operator. */
+    @Override
+    public AbsoluteDifferenceConstraint<N> negation() {
+        return AbsoluteDifferenceConstraint.<N>builder()
+                .left(getLeft()).right(getRight()).operator(operator.negated()).bound(bound).build();
     }
 
     @Override

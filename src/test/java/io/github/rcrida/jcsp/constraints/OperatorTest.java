@@ -41,4 +41,22 @@ public class OperatorTest {
     void reversed(Operator operator, Operator reversed) {
         assertThat(operator.reversed()).isEqualTo(reversed);
     }
+
+    @ParameterizedTest
+    @CsvSource({
+            "EQ,NEQ",
+            "NEQ,EQ",
+            "LT,GEQ",
+            "GT,LEQ",
+            "LEQ,GT",
+            "GEQ,LT"
+    })
+    void negated_holdsExactlyWhereTheOperatorDoesNot(Operator operator, Operator negated) {
+        assertThat(operator.negated()).isEqualTo(negated);
+        for (int left = 0; left <= 2; left++) {
+            for (int right = 0; right <= 2; right++) {
+                assertThat(negated.compare(left, right)).isNotEqualTo(operator.compare(left, right));
+            }
+        }
+    }
 }

@@ -8,6 +8,7 @@ import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.consistency.Propagatable;
 import io.github.rcrida.jcsp.constraints.BinaryDecomposable;
 import io.github.rcrida.jcsp.constraints.Constraint;
+import io.github.rcrida.jcsp.constraints.Negatable;
 import io.github.rcrida.jcsp.constraints.binary.BinaryConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryReifiedUnaryConstraint;
 import io.github.rcrida.jcsp.constraints.unary.UnaryConstraint;
@@ -21,6 +22,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Full reification: {@code indicator <-> body}.
@@ -42,6 +44,19 @@ import java.util.Set;
 public class ReifiedConstraint extends NaryConstraint implements BinaryDecomposable, Propagatable {
     @NonNull private final Variable<Boolean> indicator;
     @Getter @NonNull private final Constraint body;
+    /** {@link #body}'s {@link Negatable#negation()} when that is {@link Propagatable}, built on first use. */
+    @EqualsAndHashCode.Exclude
+    private final AtomicReference<Optional<Propagatable>> negation = new AtomicReference<>();
+
+    private Optional<Propagatable> negation() {
+        Optional<Propagatable> cached = negation.get();
+        if (cached == null) {
+            cached = body instanceof Negatable negatable && negatable.negation() instanceof Propagatable propagatable
+                    ? Optional.of(propagatable) : Optional.empty();
+            negation.set(cached);
+        }
+        return cached;
+    }
 
     public static ReifiedConstraint of(@NonNull Variable<Boolean> indicator, @NonNull Constraint body) {
         Set<Variable<?>> vars = new HashSet<>(body.getVariables());
@@ -88,9 +103,9 @@ public class ReifiedConstraint extends NaryConstraint implements BinaryDecomposa
      *       there means infeasible here too); otherwise, if every body variable is already
      *       singleton, the fully-determined assignment is checked directly via
      *       {@link Constraint#isSatisfiedBy}.</li>
-     *   <li><b>indicator forced false</b>: body must not hold. There is no generic way to
-     *       propagate the negation of an arbitrary constraint, so the only case handled is a
-     *       fully-determined body found satisfied — a direct contradiction.</li>
+     *   <li><b>indicator forced false</b>: body must not hold. A {@link Negatable} body's negation
+     *       is propagated, narrowing the body's variables; for any other body the only case
+     *       handled is a fully-determined body found satisfied — a direct contradiction.</li>
      *   <li><b>indicator still open</b>: forced to {@link #body}'s value once every body variable
      *       is singleton (the reverse link the unary-only {@link BinaryDecomposable} decomposition
      *       can't express for n-ary bodies); forced {@code true} if a {@link Propagatable} body
@@ -98,7 +113,8 @@ public class ReifiedConstraint extends NaryConstraint implements BinaryDecomposa
      *       partial) domains — sound because no further narrowing can undo it; otherwise forced
      *       {@code false} if that same body's own {@code propagate} already reports itself
      *       infeasible — sound because that means no completion of the current domains satisfies
-     *       {@link #body}, so {@link #indicator} can't be {@code true}.</li>
+     *       {@link #body}, so {@link #indicator} can't be {@code true}; and, for a {@link Negatable}
+     *       body, forced {@code true} if its negation reports itself infeasible.</li>
      * </ul>
      * A body not overriding {@link Propagatable#isNecessarilySatisfied} (the default: never) falls
      * straight through to the infeasibility check, same behaviour as before that method existed.
@@ -116,8 +132,10 @@ public class ReifiedConstraint extends NaryConstraint implements BinaryDecomposa
                     return propagatableBody.propagate(domains);
                 }
                 if (bodyFullyDetermined && !bodySatisfied(domains)) return Optional.empty();
-            } else if (bodyFullyDetermined && bodySatisfied(domains)) {
-                return Optional.empty();
+            } else {
+                Optional<Propagatable> negated = negation();
+                if (negated.isPresent()) return negated.get().propagate(domains);
+                if (bodyFullyDetermined && bodySatisfied(domains)) return Optional.empty();
             }
             return Optional.of(Map.of());
         }
@@ -132,6 +150,10 @@ public class ReifiedConstraint extends NaryConstraint implements BinaryDecomposa
             if (propagatableBody.propagate(domains).isEmpty()) {
                 return Optional.of(Map.of(indicator, forceIndicator(indicatorDomain, false)));
             }
+        }
+        Optional<Propagatable> negated = negation();
+        if (negated.isPresent() && negated.get().propagate(domains).isEmpty()) {
+            return Optional.of(Map.of(indicator, forceIndicator(indicatorDomain, true)));
         }
         return Optional.of(Map.of());
     }

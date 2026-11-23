@@ -1,6 +1,7 @@
 package io.github.rcrida.jcsp.constraints.binary;
 
 import io.github.rcrida.jcsp.consistency.Propagatable;
+import io.github.rcrida.jcsp.constraints.Negatable;
 import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
 import io.github.rcrida.jcsp.constraints.nary.ValueSetNogoodConstraint;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
@@ -29,10 +30,15 @@ import java.util.Set;
  */
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true)
-public class BinaryNotEqualsConstraint<T> extends SymmetricBinaryConstraint<T> implements Propagatable {
+public class BinaryNotEqualsConstraint<T> extends SymmetricBinaryConstraint<T> implements Propagatable, Negatable {
 
     public static <T> BinaryNotEqualsConstraint<T> of(@NonNull Variable<T> left, @NonNull Variable<T> right) {
         return BinaryNotEqualsConstraint.<T>builder().left(left).right(right).build();
+    }
+
+    @Override
+    public BinaryEqualsConstraint<T> negation() {
+        return BinaryEqualsConstraint.of(getLeft(), getRight());
     }
 
     /**
