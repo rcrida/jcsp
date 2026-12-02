@@ -41,8 +41,8 @@ import java.util.concurrent.atomic.AtomicReference;
 @Slf4j
 @Value
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
-public class FixpointConsistency implements ConstraintConsistency {
-    @NonNull Class<? extends Propagatable> constraintType;
+public class FixpointConsistency<C extends Constraint & Propagatable> implements ConstraintConsistency {
+    @NonNull Class<C> constraintType;
 
     /**
      * {@code indicesByVariable} indexes into {@code filtered} by position rather than holding
@@ -50,11 +50,10 @@ public class FixpointConsistency implements ConstraintConsistency {
      * BitSet} keyed on those positions -- see its own Javadoc for why that replaced an
      * {@link java.util.IdentityHashMap}-backed {@link Set}.
      */
-    private record FilterCache(Set<Constraint> source, List<Propagatable> filtered,
-                               IncidenceIndex indicesByVariable) {}
+    private record FilterCache<C>(Set<Constraint> source, List<C> filtered, IncidenceIndex indicesByVariable) {}
 
-    public static FixpointConsistency of(Class<? extends Propagatable> constraintType) {
-        return new FixpointConsistency(constraintType);
+    public static <C extends Constraint & Propagatable> FixpointConsistency<C> of(Class<C> constraintType) {
+        return new FixpointConsistency<>(constraintType);
     }
 
     @Override
@@ -101,23 +100,22 @@ public class FixpointConsistency implements ConstraintConsistency {
      * an unboundedly growing set at essentially every node of a learning search, which is the cost this
      * is not.
      */
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    private FilterCache filterCache(ConstraintSatisfactionProblem csp) {
-        AtomicReference<FilterCache> holder = csp.computeAuxiliaryCacheIfAbsent(constraintType, ignored -> new AtomicReference<>());
+    private FilterCache<C> filterCache(ConstraintSatisfactionProblem csp) {
+        AtomicReference<FilterCache<C>> holder = csp.computeAuxiliaryCacheIfAbsent(constraintType, ignored -> new AtomicReference<>());
         Set<Constraint> source = csp.getConstraints();
-        FilterCache cached = holder.get();
+        FilterCache<C> cached = holder.get();
         if (cached != null && cached.source() == source) {
             return cached;
         }
-        List<Propagatable> filtered = (List) source.stream().filter(constraintType::isInstance).toList();
+        List<C> filtered = source.stream().filter(constraintType::isInstance).map(constraintType::cast).toList();
         IncidenceIndex indicesByVariable = IncidenceIndex.of(
-                filtered.stream().map(constraint -> ((Constraint) constraint).getVariables()).toList());
-        FilterCache fresh = new FilterCache(source, filtered, indicesByVariable);
+                filtered.stream().map(Constraint::getVariables).toList());
+        FilterCache<C> fresh = new FilterCache<>(source, filtered, indicesByVariable);
         holder.set(fresh);
         return fresh;
     }
 
-    private List<Propagatable> filteredConstraints(ConstraintSatisfactionProblem csp) {
+    private List<C> filteredConstraints(ConstraintSatisfactionProblem csp) {
         return filterCache(csp).filtered();
     }
 
@@ -193,9 +191,9 @@ public class FixpointConsistency implements ConstraintConsistency {
                                              Map<Variable<?>, Domain<?>> updates,
                                              @Nullable Set<Variable<?>> changedSinceLastRun) {
         var name = constraintType.getSimpleName();
-        ConstraintQueue queue = new ConstraintQueue(filterCache(csp), changedSinceLastRun);
+        ConstraintQueue<C> queue = new ConstraintQueue<>(filterCache(csp), changedSinceLastRun);
         Set<Variable<?>> changed = new HashSet<>();
-        for (Propagatable constraint = queue.poll(); constraint != null; constraint = queue.poll()) {
+        for (C constraint = queue.poll(); constraint != null; constraint = queue.poll()) {
             var result = constraint.propagate(view);
             if (result.isEmpty()) {
                 log.debug("{}: infeasible detected", name);
@@ -252,17 +250,15 @@ public class FixpointConsistency implements ConstraintConsistency {
     @Override
     public ConsistencyResult applyWithReason(ConstraintSatisfactionProblem csp,
                                              @Nullable Set<Variable<?>> changedSinceLastRun) {
-        FilterCache cache = filterCache(csp);
-        ConstraintQueue queue = new ConstraintQueue(cache, changedSinceLastRun);
+        ConstraintQueue<C> queue = new ConstraintQueue<>(filterCache(csp), changedSinceLastRun);
         if (queue.isEmpty()) return ConsistencyResult.feasible(csp);
         DomainAccumulator domains = new DomainAccumulator(csp.getVariableDomains());
-        for (Propagatable constraint = queue.poll(); constraint != null; constraint = queue.poll()) {
+        for (C constraint = queue.poll(); constraint != null; constraint = queue.poll()) {
             Optional<Map<Variable<?>, Domain<?>>> result = constraint.propagate(domains.view(), changedSinceLastRun);
             if (result.isEmpty()) {
                 NogoodConstraint reason = constraint.explainInfeasible(domains.view()).orElse(null);
                 if (reason == null) {
-                    reason = RangeNogoodConstraint.fromCurrentBounds(
-                            ((Constraint) constraint).getVariables(), domains.view()).orElse(null);
+                    reason = RangeNogoodConstraint.fromCurrentBounds(constraint.getVariables(), domains.view()).orElse(null);
                 }
                 return ConsistencyResult.infeasible(reason);
             }
@@ -292,8 +288,8 @@ public class FixpointConsistency implements ConstraintConsistency {
      * ConstraintConsistency#convergesInternally}): when this returns, no constraint of this type can
      * prune further against the domains it produced.
      */
-    private static final class ConstraintQueue {
-        private final FilterCache cache;
+    private static final class ConstraintQueue<C> {
+        private final FilterCache<C> cache;
         /**
          * Ring buffer of {@link FilterCache#filtered} positions. Capacity is exactly the filtered
          * constraint count, which is sufficient because {@link #queued} admits each position at most
@@ -321,7 +317,7 @@ public class FixpointConsistency implements ConstraintConsistency {
          * only for the constructor to immediately copy it into the queue and again into the queued
          * set, three traversals and two allocations per {@code apply} call where this does one.
          */
-        ConstraintQueue(FilterCache cache, @Nullable Set<Variable<?>> changed) {
+        ConstraintQueue(FilterCache<C> cache, @Nullable Set<Variable<?>> changed) {
             this.cache = cache;
             int count = cache.filtered().size();
             this.queue = new int[count];
@@ -339,7 +335,7 @@ public class FixpointConsistency implements ConstraintConsistency {
             return size == 0;
         }
 
-        @Nullable Propagatable poll() {
+        @Nullable C poll() {
             if (size == 0) return null;
             int index = queue[head];
             if (++head == queue.length) head = 0;

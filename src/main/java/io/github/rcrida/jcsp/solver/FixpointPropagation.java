@@ -349,7 +349,7 @@ public class FixpointPropagation {
             return nogoodLearningEnabled || !csp.getNogoods().isEmpty();
         }
         if (propagator == AC3.INSTANCE) return csp.hasBinaryConstraints();
-        return !(propagator instanceof FixpointConsistency fc) || fc.appliesTo(csp);
+        return !(propagator instanceof FixpointConsistency<?> fc) || fc.appliesTo(csp);
     }
 
     /**
