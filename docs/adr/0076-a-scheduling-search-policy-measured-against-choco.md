@@ -104,6 +104,20 @@ Independently of these, the per-decision costs found on t100 are general: the ma
 coverage should fall back to bounds when its domains are too large to enumerate cheaply, and B&B
 rebuilds the problem's constraint graph whenever it applies a new cut below a split.
 
+## Measured as a default
+
+All four together, run through the competition runner over the whole benchmark: the round-robin
+over declared variables, smallest initial domain first; binary earliest-value branching; restart
+growth ×1.01; and no probes. Seed 1 was stopped after 41 of 73 instances. They lost 19 answers the
+default search gives (among them Takuzu, BinaryPuzzle, Fischer-05-06, Rlfap, Hamming, AlmostMagic
+and RotatingRostering) and gained none. TestScheduling reached 3269, 6301 and 23156. The policy
+suits disjunctive scheduling and is not a candidate default; at most it could be an opt-in mode.
+
+A cap of 50,000 values on the max/min `EQ` coverage path, falling back to bounds above it, was
+neutral on the default search. It changes only nine bundled instances (five Fischer, three
+TestScheduling, GraphColoring-3-fullins-4), and they explored the same nodes with and without it
+over three seeds. It pays only under binary branching.
+
 ## Consequences
 
 - Any of the four needs a benchmark A/B over several seeds before adoption, and an ADR of its own.
