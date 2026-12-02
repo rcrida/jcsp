@@ -96,7 +96,7 @@ public class AmongVariableConstraint<T> extends NaryConstraint implements Propag
 
         double newTLo = leqLike ? Math.max(tLo, definiteCount) : tLo;
         double newTHi = geqLike ? Math.min(tHi, maxCount) : tHi;
-        NumericBounds.<Integer>narrow(targetDomain, newTLo, newTHi).ifPresent(narrowed -> updated.put(target, narrowed));
+        if (!NumericBounds.narrowInto(updated, target, targetDomain, newTLo, newTHi)) return Optional.empty();
 
         if (leqLike && definiteCount == tHi) {
             for (Variable<T> v : c.possible()) {

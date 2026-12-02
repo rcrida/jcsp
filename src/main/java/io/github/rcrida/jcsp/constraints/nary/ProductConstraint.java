@@ -108,11 +108,9 @@ public class ProductConstraint<N extends Number> extends UniformNaryConstraint<N
                 double[] others = ProductPropagation.rangeExcluding(mins, maxs, i);
                 if (ProductPropagation.straddlesZero(others)) continue;
                 double[] allowed = ProductPropagation.divide(k, k, others[0], others[1]);
-                Optional<Domain<N>> narrowed = NumericBounds.narrow(dom,
-                        Math.max(mins[i], allowed[0]), Math.min(maxs[i], allowed[1]));
-                if (narrowed.isPresent()) {
-                    if (narrowed.get().isEmpty()) return Optional.empty();
-                    updated.put(vars.get(i), narrowed.get());
+                if (!NumericBounds.narrowInto(updated, vars.get(i), dom,
+                        Math.max(mins[i], allowed[0]), Math.min(maxs[i], allowed[1]))) {
+                    return Optional.empty();
                 }
                 continue;
             }

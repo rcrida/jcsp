@@ -90,11 +90,7 @@ public class PowerVariableConstraint<N extends Number> extends BinaryConstraint<
         double newTargetHi = geqLike ? Math.min(targetHi, powHi) : targetHi;
 
         Map<Variable<?>, Domain<?>> updated = new HashMap<>();
-        Optional<Domain<N>> prunedTarget = NumericBounds.narrow(rightDomain, newTargetLo, newTargetHi);
-        if (prunedTarget.isPresent()) {
-            if (prunedTarget.get().isEmpty()) return Optional.empty();
-            updated.put(getRight(), prunedTarget.get());
-        }
+        if (!NumericBounds.narrowInto(updated, getRight(), rightDomain, newTargetLo, newTargetHi)) return Optional.empty();
 
         double newXMin = xMin, newXMax = xMax;
         if (even) {
@@ -108,11 +104,7 @@ public class PowerVariableConstraint<N extends Number> extends BinaryConstraint<
             if (leqLike) newXMax = Math.min(xMax, widen(root(newTargetHi)));
             if (geqLike) newXMin = Math.max(xMin, -widen(-root(newTargetLo)));
         }
-        Optional<Domain<N>> prunedLeft = NumericBounds.narrow(leftDomain, newXMin, newXMax);
-        if (prunedLeft.isPresent()) {
-            if (prunedLeft.get().isEmpty()) return Optional.empty();
-            updated.put(getLeft(), prunedLeft.get());
-        }
+        if (!NumericBounds.narrowInto(updated, getLeft(), leftDomain, newXMin, newXMax)) return Optional.empty();
 
         return Optional.of(updated);
     }

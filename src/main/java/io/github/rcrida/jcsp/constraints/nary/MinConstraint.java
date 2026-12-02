@@ -110,10 +110,7 @@ public class MinConstraint<N extends Number> extends UniformNaryConstraint<N> im
         Map<Variable<?>, Domain<?>> updated = new HashMap<>();
         for (int i = 0; i < n; i++) {
             Domain<N> dom = (Domain<N>) domains.get(vars.get(i));
-            Optional<Domain<N>> result = NumericBounds.narrow(dom, -newExtremumMaxs[i], -newExtremumMins[i]);
-            if (result.isEmpty()) continue;
-            if (result.get().isEmpty()) return Optional.empty();
-            updated.put(vars.get(i), result.get());
+            if (!NumericBounds.narrowInto(updated, vars.get(i), dom, -newExtremumMaxs[i], -newExtremumMins[i])) return Optional.empty();
         }
 
         return Optional.of(updated);

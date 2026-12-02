@@ -5,6 +5,7 @@ import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
 
@@ -210,5 +211,15 @@ public class AmongVariableConstraintTest {
         ));
         assertThat(result.isInfeasible()).isTrue();
         assertThat(result.reason()).isNull();
+    }
+
+    @Test
+    void propagate_countWindowHoldingNoTargetValue_isInfeasible() {
+        // Two variables are certainly among {5,6} and a third may be, so the count is 2 or 3, and
+        // the target {0,5} has neither value although its bounds span the window.
+        Map<Variable<?>, Domain<?>> domains = Map.of(
+                V1, IntRangeDomain.of(5, 5), V2, IntRangeDomain.of(6, 6), V3, NumericDiscreteDomain.of(5, 9),
+                T, NumericDiscreteDomain.of(0, 5));
+        assertThat(of(Operator.EQ).propagate(domains)).isEmpty();
     }
 }

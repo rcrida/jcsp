@@ -141,29 +141,17 @@ public class AbsoluteDifferenceVariableConstraint<N extends Number> extends Nary
         double newTargetHi = geqLike ? Math.min(targetHi, dHi) : targetHi;
 
         Map<Variable<?>, Domain<?>> updated = new HashMap<>();
-        Optional<Domain<N>> prunedTarget = NumericBounds.narrow(targetDomain, newTargetLo, newTargetHi);
-        if (prunedTarget.isPresent()) {
-            if (prunedTarget.get().isEmpty()) return Optional.empty();
-            updated.put(target, prunedTarget.get());
-        }
+        if (!NumericBounds.narrowInto(updated, target, targetDomain, newTargetLo, newTargetHi)) return Optional.empty();
 
         if (leqLike) {
             double bound = targetHi;
             double newLeftHi = Math.min(leftHi, rightHi + bound);
             double newLeftLo = Math.max(leftLo, rightLo - bound);
-            Optional<Domain<N>> prunedLeft = NumericBounds.narrow(leftDomain, newLeftLo, newLeftHi);
-            if (prunedLeft.isPresent()) {
-                if (prunedLeft.get().isEmpty()) return Optional.empty();
-                updated.put(left, prunedLeft.get());
-            }
+            if (!NumericBounds.narrowInto(updated, left, leftDomain, newLeftLo, newLeftHi)) return Optional.empty();
 
             double newRightHi = Math.min(rightHi, leftHi + bound);
             double newRightLo = Math.max(rightLo, leftLo - bound);
-            Optional<Domain<N>> prunedRight = NumericBounds.narrow(rightDomain, newRightLo, newRightHi);
-            if (prunedRight.isPresent()) {
-                if (prunedRight.get().isEmpty()) return Optional.empty();
-                updated.put(right, prunedRight.get());
-            }
+            if (!NumericBounds.narrowInto(updated, right, rightDomain, newRightLo, newRightHi)) return Optional.empty();
         }
 
         return Optional.of(updated);

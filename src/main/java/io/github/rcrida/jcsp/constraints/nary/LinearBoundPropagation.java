@@ -296,11 +296,7 @@ final class LinearBoundPropagation {
                 newMax = (operator != Operator.LEQ) ? (bound - restMax) / coeffs[i] : Double.POSITIVE_INFINITY;
             }
 
-            var pruned = NumericBounds.narrow(dom, newMin, newMax);
-            if (pruned.isPresent()) {
-                if (pruned.get().isEmpty()) return Optional.empty();
-                updated.put(vars.get(i), pruned.get());
-            }
+            if (!NumericBounds.narrowInto(updated, vars.get(i), dom, newMin, newMax)) return Optional.empty();
         }
         return Optional.of(updated);
     }

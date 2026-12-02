@@ -103,14 +103,12 @@ public class MinVariableConstraint<N extends Number> extends NaryConstraint impl
         var result = narrowed.get();
 
         Map<Variable<?>, Domain<?>> updated = new HashMap<>();
-        NumericBounds.<N>narrow(targetDomain, -result.targetHi(), -result.targetLo())
-                .ifPresent(d -> updated.put(target, d));
+        if (!NumericBounds.narrowInto(updated, target, targetDomain, -result.targetHi(), -result.targetLo())) {
+            return Optional.empty();
+        }
         for (int i = 0; i < n; i++) {
             Domain<N> dom = (Domain<N>) domains.get(vars.get(i));
-            Optional<Domain<N>> pruned = NumericBounds.narrow(dom, -result.maxs()[i], -result.mins()[i]);
-            if (pruned.isEmpty()) continue;
-            if (pruned.get().isEmpty()) return Optional.empty();
-            updated.put(vars.get(i), pruned.get());
+            if (!NumericBounds.narrowInto(updated, vars.get(i), dom, -result.maxs()[i], -result.mins()[i])) return Optional.empty();
         }
 
         return Optional.of(updated);

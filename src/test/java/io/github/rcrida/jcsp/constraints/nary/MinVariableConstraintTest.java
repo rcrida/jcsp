@@ -6,6 +6,7 @@ import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.domains.IntervalDomain;
 import io.github.rcrida.jcsp.solver.Solver;
 import io.github.rcrida.jcsp.variables.Variable;
@@ -327,5 +328,14 @@ public class MinVariableConstraintTest {
         assertThat(solutions).isNotEmpty();
         solutions.forEach(a -> assertThat(a.getValue(k))
                 .contains(Math.min(a.getValue(x1).orElseThrow(), a.getValue(x2).orElseThrow())));
+    }
+
+    @Test
+    void propagate_eqWindowHoldingNoTargetValue_isInfeasible() {
+        // min(x, y) lies in [1, 2] and the target {0, 5} has no value there. The continuous operands
+        // keep this on the bounds pass rather than the discrete coverage one.
+        Map<Variable<?>, Domain<?>> domains = Map.of(
+                X, IntervalDomain.of(1.0, 2.0), Y, IntervalDomain.of(1.0, 2.0), T, NumericDiscreteDomain.of(0.0, 5.0));
+        assertThat(of(Operator.EQ).propagate(domains)).isEmpty();
     }
 }

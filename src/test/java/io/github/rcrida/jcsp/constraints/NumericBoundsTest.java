@@ -3,6 +3,7 @@ package io.github.rcrida.jcsp.constraints;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
 
@@ -17,6 +18,27 @@ public class NumericBoundsTest {
     Variable<Integer> v1 = F.create("v1");
     Variable<Integer> v2 = F.create("v2");
     Variable<Integer> t = F.create("t");
+
+    @Test
+    void narrowInto_recordsANarrowedDomain() {
+        Map<Variable<?>, Domain<?>> updated = new java.util.HashMap<>();
+        assertThat(NumericBounds.narrowInto(updated, v1, IntRangeDomain.of(0, 9), 2, 4)).isTrue();
+        assertThat(updated).containsExactly(Map.entry(v1, IntRangeDomain.of(2, 4)));
+    }
+
+    @Test
+    void narrowInto_recordsNothingWhenUnchanged() {
+        Map<Variable<?>, Domain<?>> updated = new java.util.HashMap<>();
+        assertThat(NumericBounds.narrowInto(updated, v1, IntRangeDomain.of(2, 4), 0, 9)).isTrue();
+        assertThat(updated).isEmpty();
+    }
+
+    @Test
+    void narrowInto_reportsAGappedDomainLeftWithNoValue() {
+        Map<Variable<?>, Domain<?>> updated = new java.util.HashMap<>();
+        assertThat(NumericBounds.narrowInto(updated, v1, NumericDiscreteDomain.of(0, 5), 2, 3)).isFalse();
+        assertThat(updated).isEmpty();
+    }
 
     @Test
     void propagateWeightedSumVsTarget_uniformCoefficients_narrowsTargetFromVariables() {

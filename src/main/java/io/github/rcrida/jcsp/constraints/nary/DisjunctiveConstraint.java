@@ -115,7 +115,7 @@ public class DisjunctiveConstraint extends NaryConstraint implements Propagatabl
             if (newEst != bounds.est()[i] || newLst != bounds.lst()[i]) {
                 Variable<Integer> variable = starts.get(i);
                 Domain<Integer> dom = (Domain<Integer>) domains.get(variable);
-                NumericBounds.<Integer>narrow(dom, newEst, newLst).ifPresent(d -> updated.put(variable, d));
+                if (!NumericBounds.narrowInto(updated, variable, dom, newEst, newLst)) return Optional.empty();
             }
         }
         return Optional.of(updated);

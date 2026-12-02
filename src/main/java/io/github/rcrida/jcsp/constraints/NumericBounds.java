@@ -32,7 +32,28 @@ public final class NumericBounds {
     }
 
     /**
-     * Narrows {@code domain} to {@code [newMin, newMax]}.
+     * Narrows {@code variable}'s {@code domain} to {@code [newMin, newMax]}, recording the result
+     * in {@code updated} when it changed.
+     * <p>
+     * Even when {@code newMin <= newMax} the narrowed domain can be empty, because a domain with
+     * gaps may hold no value inside the new bounds. A propagator returning that as a narrowing
+     * would hand the next propagator an empty domain, so this records nothing then and returns
+     * {@code false} for the caller to report as infeasible.
+     *
+     * @return {@code false} if no value of {@code domain} lies in {@code [newMin, newMax]}
+     */
+    public static <N extends Number> boolean narrowInto(Map<Variable<?>, Domain<?>> updated, Variable<?> variable,
+                                                        Domain<N> domain, double newMin, double newMax) {
+        Optional<Domain<N>> narrowed = narrow(domain, newMin, newMax);
+        if (narrowed.isEmpty()) return true;
+        if (narrowed.get().isEmpty()) return false;
+        updated.put(variable, narrowed.get());
+        return true;
+    }
+
+    /**
+     * Narrows {@code domain} to {@code [newMin, newMax]}. Prefer {@link #narrowInto}, which reports
+     * an emptied domain as infeasible; a caller of this method must check for it itself.
      *
      * @return {@link Optional#empty()} if the domain is unchanged, otherwise the narrowed
      *         domain (which may itself be {@link Domain#isEmpty() empty}, signalling infeasibility)
@@ -122,11 +143,7 @@ public final class NumericBounds {
                 newMax = (operator != Operator.LEQ) ? (0 - restMax) / coefficients[i] : Double.POSITIVE_INFINITY;
             }
             Domain<N> dom = (Domain<N>) domains.get(variables.get(i));
-            var pruned = narrow(dom, newMin, newMax);
-            if (pruned.isPresent()) {
-                if (pruned.get().isEmpty()) return Optional.empty();
-                updated.put(variables.get(i), pruned.get());
-            }
+            if (!narrowInto(updated, variables.get(i), dom, newMin, newMax)) return Optional.empty();
         }
 
         {
@@ -134,11 +151,7 @@ public final class NumericBounds {
             double restMax = totalMax - targetMaxContrib;
             double newMin = (operator != Operator.GEQ) ? (0 - restMin) / -1.0 : Double.NEGATIVE_INFINITY;
             double newMax = (operator != Operator.LEQ) ? (0 - restMax) / -1.0 : Double.POSITIVE_INFINITY;
-            var pruned = narrow(targetDomain, newMin, newMax);
-            if (pruned.isPresent()) {
-                if (pruned.get().isEmpty()) return Optional.empty();
-                updated.put(target, pruned.get());
-            }
+            if (!narrowInto(updated, target, targetDomain, newMin, newMax)) return Optional.empty();
         }
 
         return Optional.of(updated);

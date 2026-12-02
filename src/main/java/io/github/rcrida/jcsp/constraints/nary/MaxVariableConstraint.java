@@ -135,14 +135,12 @@ public class MaxVariableConstraint<N extends Number> extends NaryConstraint impl
         var result = narrowed.get();
 
         Map<Variable<?>, Domain<?>> updated = new HashMap<>();
-        NumericBounds.<N>narrow(targetDomain, result.targetLo(), result.targetHi())
-                .ifPresent(d -> updated.put(target, d));
+        if (!NumericBounds.narrowInto(updated, target, targetDomain, result.targetLo(), result.targetHi())) {
+            return Optional.empty();
+        }
         for (int i = 0; i < n; i++) {
             Domain<N> dom = (Domain<N>) domains.get(vars.get(i));
-            Optional<Domain<N>> pruned = NumericBounds.narrow(dom, result.mins()[i], result.maxs()[i]);
-            if (pruned.isEmpty()) continue;
-            if (pruned.get().isEmpty()) return Optional.empty();
-            updated.put(vars.get(i), pruned.get());
+            if (!NumericBounds.narrowInto(updated, vars.get(i), dom, result.mins()[i], result.maxs()[i])) return Optional.empty();
         }
 
         return Optional.of(updated);

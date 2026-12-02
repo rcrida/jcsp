@@ -193,11 +193,10 @@ public class CumulativeVariableConstraint extends NaryConstraint implements Prop
         // between two integers still excludes the value it rules out.
         Map<Variable<?>, Domain<?>> updated = new HashMap<>();
         for (int i = 0; i < n; i++) {
-            Optional<Domain<Number>> narrowed = NumericBounds.narrow(
-                    (Domain<Number>) domains.get(starts.get(i)), energetic.est()[i], energetic.lst()[i]);
-            if (narrowed.isEmpty()) continue;
-            if (narrowed.get().isEmpty()) return Optional.empty();
-            updated.put(starts.get(i), narrowed.get());
+            Domain<Number> start = (Domain<Number>) domains.get(starts.get(i));
+            if (!NumericBounds.narrowInto(updated, starts.get(i), start, energetic.est()[i], energetic.lst()[i])) {
+                return Optional.empty();
+            }
         }
         return Optional.of(updated);
     }

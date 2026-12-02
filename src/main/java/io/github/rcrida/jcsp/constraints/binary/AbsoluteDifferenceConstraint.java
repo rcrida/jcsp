@@ -102,16 +102,8 @@ public class AbsoluteDifferenceConstraint<N extends Number> extends BinaryConstr
         }
 
         Map<Variable<?>, Domain<?>> updated = new HashMap<>();
-        Optional<Domain<N>> prunedL = NumericBounds.narrow(lDomain, newLMin, newLMax);
-        if (prunedL.isPresent()) {
-            if (prunedL.get().isEmpty()) return Optional.empty();
-            updated.put(getLeft(), prunedL.get());
-        }
-        Optional<Domain<N>> prunedR = NumericBounds.narrow(rDomain, newRMin, newRMax);
-        if (prunedR.isPresent()) {
-            if (prunedR.get().isEmpty()) return Optional.empty();
-            updated.put(getRight(), prunedR.get());
-        }
+        if (!NumericBounds.narrowInto(updated, getLeft(), lDomain, newLMin, newLMax)) return Optional.empty();
+        if (!NumericBounds.narrowInto(updated, getRight(), rDomain, newRMin, newRMax)) return Optional.empty();
         return Optional.of(updated);
     }
 

@@ -116,11 +116,7 @@ public class LinearBooleanVariableConstraint<N extends Number> extends NaryConst
         double restMax = totalMax - targetMaxContrib;
         double newMin = (operator != Operator.GEQ) ? (0 - restMin) / -1.0 : Double.NEGATIVE_INFINITY;
         double newMax = (operator != Operator.LEQ) ? (0 - restMax) / -1.0 : Double.POSITIVE_INFINITY;
-        var pruned = NumericBounds.narrow(targetDomain, newMin, newMax);
-        if (pruned.isPresent()) {
-            if (pruned.get().isEmpty()) return Optional.empty();
-            updated.put(target, pruned.get());
-        }
+        if (!NumericBounds.narrowInto(updated, target, targetDomain, newMin, newMax)) return Optional.empty();
 
         return Optional.of(updated);
     }

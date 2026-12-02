@@ -105,10 +105,7 @@ public class MaxConstraint<N extends Number> extends UniformNaryConstraint<N> im
         Map<Variable<?>, Domain<?>> updated = new HashMap<>();
         for (int i = 0; i < n; i++) {
             Domain<N> dom = (Domain<N>) domains.get(vars.get(i));
-            Optional<Domain<N>> result = NumericBounds.narrow(dom, newMins[i], newMaxs[i]);
-            if (result.isEmpty()) continue;
-            if (result.get().isEmpty()) return Optional.empty();
-            updated.put(vars.get(i), result.get());
+            if (!NumericBounds.narrowInto(updated, vars.get(i), dom, newMins[i], newMaxs[i])) return Optional.empty();
         }
 
         return Optional.of(updated);

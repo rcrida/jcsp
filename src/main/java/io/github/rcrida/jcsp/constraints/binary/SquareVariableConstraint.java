@@ -103,21 +103,13 @@ public class SquareVariableConstraint<N extends Number> extends BinaryConstraint
         double newTargetHi = geqLike ? Math.min(targetHi, sqHi) : targetHi;
 
         Map<Variable<?>, Domain<?>> updated = new HashMap<>();
-        Optional<Domain<N>> prunedTarget = NumericBounds.narrow(rightDomain, newTargetLo, newTargetHi);
-        if (prunedTarget.isPresent()) {
-            if (prunedTarget.get().isEmpty()) return Optional.empty();
-            updated.put(getRight(), prunedTarget.get());
-        }
+        if (!NumericBounds.narrowInto(updated, getRight(), rightDomain, newTargetLo, newTargetHi)) return Optional.empty();
 
         if (leqLike) {
             double root = Math.sqrt(newTargetHi);
             double newXMin = Math.max(xMin, -root);
             double newXMax = Math.min(xMax, root);
-            Optional<Domain<N>> prunedLeft = NumericBounds.narrow(leftDomain, newXMin, newXMax);
-            if (prunedLeft.isPresent()) {
-                if (prunedLeft.get().isEmpty()) return Optional.empty();
-                updated.put(getLeft(), prunedLeft.get());
-            }
+            if (!NumericBounds.narrowInto(updated, getLeft(), leftDomain, newXMin, newXMax)) return Optional.empty();
         }
 
         return Optional.of(updated);

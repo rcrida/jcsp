@@ -5,6 +5,7 @@ import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.domains.IntervalDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
@@ -338,5 +339,14 @@ public class MaxVariableConstraintTest {
         assertThat(result.isInfeasible()).isTrue();
         assertThat(result.reason()).isEqualTo(ValueSetNogoodConstraint.of(Map.of(
                 a, Set.of(2, 4, 6), b, Set.of(2, 4, 6), t, Set.of(3, 5))));
+    }
+
+    @Test
+    void propagate_eqWindowHoldingNoTargetValue_isInfeasible() {
+        // max(x, y) lies in [1, 2] and the target {0, 5} has no value there. The continuous operands
+        // keep this on the bounds pass rather than the discrete coverage one.
+        Map<Variable<?>, Domain<?>> domains = Map.of(
+                X, IntervalDomain.of(1.0, 2.0), Y, IntervalDomain.of(1.0, 2.0), T, NumericDiscreteDomain.of(0.0, 5.0));
+        assertThat(of(Operator.EQ).propagate(domains)).isEmpty();
     }
 }

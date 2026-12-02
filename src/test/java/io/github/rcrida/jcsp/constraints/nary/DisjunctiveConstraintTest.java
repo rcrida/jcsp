@@ -4,6 +4,7 @@ import io.github.rcrida.jcsp.assignments.Assignment;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.domains.IntervalDomain;
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
 
@@ -90,6 +91,19 @@ class DisjunctiveConstraintTest {
         assertThat(result).isPresent();
         assertThat(result.get()).containsOnlyKeys(t3);
         assertThat(result.get().get(t3)).isEqualTo(IntRangeDomain.of(6, 6));
+    }
+
+    @Test
+    void propagate_windowHoldingNoValueOfAGappedDomain_isInfeasible() {
+        // a occupies [0,5) and c [8,13), so b (duration 1) must start in [5,7]. b's domain {0,2,8}
+        // has no value there although the window itself is not empty.
+        Variable<Integer> a = F.create("gap_a"), b = F.create("gap_b"), c = F.create("gap_c");
+        var constraint = DisjunctiveConstraint.of(List.of(a, b, c), List.of(5, 1, 5));
+        var domains = Map.<Variable<?>, Domain<?>>of(
+                a, IntRangeDomain.of(0, 0),
+                b, NumericDiscreteDomain.of(0, 2, 8),
+                c, IntRangeDomain.of(8, 8));
+        assertThat(constraint.propagate(domains)).isEmpty();
     }
 
     @Test

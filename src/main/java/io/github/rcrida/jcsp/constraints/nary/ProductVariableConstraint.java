@@ -131,11 +131,9 @@ public class ProductVariableConstraint<N extends Number> extends NaryConstraint 
                 double[] others = ProductPropagation.rangeExcluding(mins, maxs, i);
                 if (ProductPropagation.straddlesZero(others)) continue;
                 double[] allowed = ProductPropagation.divide(tLo, tHi, others[0], others[1]);
-                Optional<Domain<N>> narrowed = NumericBounds.narrow(dom,
-                        Math.max(mins[i], allowed[0]), Math.min(maxs[i], allowed[1]));
-                if (narrowed.isPresent()) {
-                    if (narrowed.get().isEmpty()) return Optional.empty();
-                    updated.put(vars.get(i), narrowed.get());
+                if (!NumericBounds.narrowInto(updated, vars.get(i), dom,
+                        Math.max(mins[i], allowed[0]), Math.min(maxs[i], allowed[1]))) {
+                    return Optional.empty();
                 }
                 continue;
             }
@@ -171,11 +169,7 @@ public class ProductVariableConstraint<N extends Number> extends NaryConstraint 
 
         double newTLo = leqLike ? Math.max(tLo, productMin) : tLo;
         double newTHi = geqLike ? Math.min(tHi, productMax) : tHi;
-        Optional<Domain<N>> narrowedTarget = NumericBounds.narrow(targetDomain, newTLo, newTHi);
-        if (narrowedTarget.isPresent()) {
-            if (narrowedTarget.get().isEmpty()) return Optional.empty();
-            updated.put(target, narrowedTarget.get());
-        }
+        if (!NumericBounds.narrowInto(updated, target, targetDomain, newTLo, newTHi)) return Optional.empty();
 
         return Optional.of(updated);
     }

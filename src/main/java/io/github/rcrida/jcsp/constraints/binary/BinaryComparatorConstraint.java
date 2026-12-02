@@ -126,16 +126,8 @@ public class BinaryComparatorConstraint<T extends Comparable<T>> extends BinaryC
         if (newLMin > newLMax) return Optional.empty();
 
         Map<Variable<?>, Domain<?>> updated = new HashMap<>();
-        var prunedL = NumericBounds.narrow(lNumeric, newLMin, newLMax);
-        if (prunedL.isPresent()) {
-            if (prunedL.get().isEmpty()) return Optional.empty();
-            updated.put(getLeft(), prunedL.get());
-        }
-        var prunedR = NumericBounds.narrow(rNumeric, newRMin, newRMax);
-        if (prunedR.isPresent()) {
-            if (prunedR.get().isEmpty()) return Optional.empty();
-            updated.put(getRight(), prunedR.get());
-        }
+        if (!NumericBounds.narrowInto(updated, getLeft(), lNumeric, newLMin, newLMax)) return Optional.empty();
+        if (!NumericBounds.narrowInto(updated, getRight(), rNumeric, newRMin, newRMax)) return Optional.empty();
         return Optional.of(updated);
     }
 
