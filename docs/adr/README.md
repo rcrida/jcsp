@@ -139,3 +139,4 @@ section instead.
 | [0075](0075-an-or-without-indicators.md) | An `or` without indicators | Rejected |
 | [0076](0076-a-scheduling-search-policy-measured-against-choco.md) | A scheduling search policy, measured against Choco | Proposed |
 | [0077](0077-choose-the-variable-heuristic-per-instance-at-restarts.md) | Choose the variable heuristic per instance, at restarts | Proposed |
+| [0078](0078-credit-the-constraint-that-failed.md) | Credit the constraint that failed | Rejected |
