@@ -85,3 +85,18 @@ Explanation-based weighted degree (Hebrard & Siala, CPAIOR 2017) credits them al
 produce such explanations cheaply: `explainInfeasible` describes the current domains, not how they
 were derived (see [ADR-0030](0030-nogood-learning-is-not-cdcl.md)), and the deletion probe costs
 one propagation per assigned variable per conflict.
+
+Crediting them all was tried with that probe before building anything to make it cheap: the
+existing rule, applied to every decision of each conflict's minimal decision explanation rather
+than to the latest alone, compared by nodes to a solution (seeds 1-3, at most 600s):
+
+| Instance | existing rule | every explained decision |
+|---|---|---|
+| CoveringArray-3-06-2-12 | 34k / 52k / 54k | none by 187k / 151k / 172k |
+| Pentominoes-05-18 | 6.9k / 72k / 2.6k | none by 35k / 3.0k / none by 36k |
+| Hadamard-21 | 1.48M / 347k / 29k | 418k / 540k / 88k |
+| NumberPartitioning-140 | 5.4k / 8.7k / 7.4k | none by 10.2k / (cut off) / (cut off) |
+
+Worse in eight of the ten comparable runs. Spreading the credit over the 5-23 decisions of an
+explanation dilutes it as much as moving it to the failing constraint does. This pushed the
+explanation through constraint weights; Hebrard & Siala weight variables, which was not tried.
