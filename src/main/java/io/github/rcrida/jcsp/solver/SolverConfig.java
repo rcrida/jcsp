@@ -3,7 +3,8 @@ package io.github.rcrida.jcsp.solver;
 import io.github.rcrida.jcsp.control.SolverLimits;
 import io.github.rcrida.jcsp.control.Statistics;
 import io.github.rcrida.jcsp.control.Cancellation;
-import io.github.rcrida.jcsp.solver.listener.SolverListener;
+import io.github.rcrida.jcsp.search.NogoodStore;
+import io.github.rcrida.jcsp.search.listener.SolverListener;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.order.DomainValuesOrderer;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.selector.AdaptiveVariableSelector;
 import io.github.rcrida.jcsp.solver.neighbourhood.LargeNeighbourhoodSearch;
@@ -32,7 +33,7 @@ import java.util.concurrent.ThreadLocalRandom;
  * <p>
  * {@link #nogoodLearningEnabled} affects both chains -- the satisfaction chain's {@link
  * DomWdegLubySearch} and the optimization chain's {@link BranchAndBoundSolver}, which also folds a
- * {@link io.github.rcrida.jcsp.assignments.NogoodStore} into its search since 2026-07-18. {@code Solver.Factory} reads this once, at
+ * {@link NogoodStore} into its search since 2026-07-18. {@code Solver.Factory} reads this once, at
  * construction time, via the shared {@code Solver.Factory#nogoodLearningInference} helper, to
  * decide which {@link Inference} to hand the terminal solver --
  * the per-solve {@link Inference} built by {@code

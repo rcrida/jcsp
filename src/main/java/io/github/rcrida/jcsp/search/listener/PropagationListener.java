@@ -1,4 +1,4 @@
-package io.github.rcrida.jcsp.solver.listener;
+package io.github.rcrida.jcsp.search.listener;
 
 import io.github.rcrida.jcsp.consistency.ConstraintConsistency;
 import io.github.rcrida.jcsp.domains.Domain;

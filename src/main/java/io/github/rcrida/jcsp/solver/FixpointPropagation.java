@@ -2,6 +2,7 @@ package io.github.rcrida.jcsp.solver;
 
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.control.Cancellation;
+import io.github.rcrida.jcsp.search.Assignment;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.EqualsAndHashCode;
@@ -17,8 +18,8 @@ import io.github.rcrida.jcsp.domains.DomainOverlay;
 import io.github.rcrida.jcsp.consistency.fixpoint.FixpointConsistency;
 import io.github.rcrida.jcsp.consistency.fixpoint.NogoodFixpointConsistency;
 import io.github.rcrida.jcsp.consistency.arc.AC3;
-import io.github.rcrida.jcsp.solver.listener.PropagationListener;
-import io.github.rcrida.jcsp.solver.listener.SolverListener;
+import io.github.rcrida.jcsp.search.listener.PropagationListener;
+import io.github.rcrida.jcsp.search.listener.SolverListener;
 import io.github.rcrida.jcsp.constraints.binary.AbsoluteDifferenceConstraint;
 import io.github.rcrida.jcsp.constraints.nary.AbsoluteDifferenceVariableConstraint;
 import io.github.rcrida.jcsp.constraints.binary.PowerVariableConstraint;
@@ -275,7 +276,7 @@ public class FixpointPropagation {
             // own explainInfeasible supplies the learned reason when more than one would find the same
             // wipeout in a round isn't itself order-independent, even though the final fixpoint result
             // is, per AC3's own comment above). A different, narrower reordering question -- whether
-            // {@link io.github.rcrida.jcsp.assignments.Assignment#isConsistentAmong} should check
+            // {@link io.github.rcrida.jcsp.search.Assignment#isConsistentAmong} should check
             // nogoods before structural constraints in its own direct violation scan -- was measured
             // separately on the same two instances and found to regress (worse on both), so declined;
             // that's an unrelated code path from this one and not affected by this reordering.
@@ -371,7 +372,7 @@ public class FixpointPropagation {
      * other caller with no such parent to diff against) falls back to a full first-round scan
      * exactly as before. {@code listener} receives {@link SolverListener#onPropagatorProgress}
      * events; every current caller already has a real listener in scope (a field or, at a search
-     * node, {@link io.github.rcrida.jcsp.assignments.Assignment#listener()}), so pass
+     * node, {@link Assignment#listener()}), so pass
      * {@link SolverListener#NONE} explicitly rather than adding a no-listener overload just to
      * avoid doing so. {@code cancellation} is checked once per propagator (not just once per
      * round), throwing {@link SolverCancelledException} (built from {@code statistics}) the moment

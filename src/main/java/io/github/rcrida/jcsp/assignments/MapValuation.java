@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.assignments;
 
+import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.variables.Variable;
 import io.github.rcrida.jcsp.variables.VariableMap;
 import org.jspecify.annotations.NonNull;

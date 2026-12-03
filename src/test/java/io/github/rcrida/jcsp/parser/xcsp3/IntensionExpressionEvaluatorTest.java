@@ -1,6 +1,6 @@
 package io.github.rcrida.jcsp.parser.xcsp3;
 
-import io.github.rcrida.jcsp.assignments.Assignment;
+import io.github.rcrida.jcsp.search.Assignment;
 import org.junit.jupiter.api.Test;
 import org.xcsp.common.Types.TypeExpr;
 import org.xcsp.common.predicates.XNode;

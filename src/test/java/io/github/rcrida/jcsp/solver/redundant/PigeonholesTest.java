@@ -1,7 +1,7 @@
 package io.github.rcrida.jcsp.solver.redundant;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
-import io.github.rcrida.jcsp.assignments.Assignment;
+import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.control.Statistics;
 import io.github.rcrida.jcsp.constraints.nary.NaryConflictTuplesConstraint;
 import io.github.rcrida.jcsp.constraints.nary.PigeonholeConstraint;

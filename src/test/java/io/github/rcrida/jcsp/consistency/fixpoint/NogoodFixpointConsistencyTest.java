@@ -1,7 +1,7 @@
 package io.github.rcrida.jcsp.consistency.fixpoint;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
-import io.github.rcrida.jcsp.assignments.NogoodStore;
+import io.github.rcrida.jcsp.search.NogoodStore;
 import io.github.rcrida.jcsp.constraints.nary.GroundNogoodConstraint;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.variables.Variable;

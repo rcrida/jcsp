@@ -1,7 +1,7 @@
 package io.github.rcrida.jcsp.parser.xcsp3;
 
 import io.github.rcrida.jcsp.control.Cancellation;
-import io.github.rcrida.jcsp.solver.listener.SolverListener;
+import io.github.rcrida.jcsp.search.listener.SolverListener;
 import org.junit.jupiter.api.Test;
 import org.xcsp.parser.callbacks.SolutionChecker;
 

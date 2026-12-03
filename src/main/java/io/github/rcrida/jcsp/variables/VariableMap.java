@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.variables;
 
+import io.github.rcrida.jcsp.search.Assignment;
 import org.jspecify.annotations.NonNull;
 
 import java.util.AbstractMap;
@@ -15,7 +16,7 @@ import java.util.function.BiConsumer;
 /**
  * A growable {@link Map} keyed by {@link Variable}, found through {@link Variable#getIndex()} rather
  * than by hashing, for the small maps a propagation builds up and reads back on every domain lookup,
- * and for the values of an {@link io.github.rcrida.jcsp.assignments.Assignment}.
+ * and for the values of an {@link Assignment}.
  * <p>
  * The entries sit in two arrays in insertion order, so iteration is as deterministic as the order they
  * were put in, which a hash map's is only if its keys' hash codes are. A table of slots, addressed by

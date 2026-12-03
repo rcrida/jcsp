@@ -1,10 +1,11 @@
 package io.github.rcrida.jcsp.solver.backtrackingsearch.selector;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
-import io.github.rcrida.jcsp.assignments.Assignment;
+import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.constraints.Constraint;
 import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.search.NogoodStore;
 import io.github.rcrida.jcsp.solver.RestartRandomization;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
@@ -33,7 +34,7 @@ import java.util.Set;
  * once into integer arrays (see {@link #slotByIndex}), rather than re-derived from the live CSP
  * on every {@link #select}/{@link #onConflict} call: {@link NogoodConstraint}s are never active
  * (see below) and {@code csp.getConstraints()} in production always includes every nogood
- * learned so far (up to {@code 20 * variableCount}, see {@link io.github.rcrida.jcsp.assignments.NogoodStore}), so re-scanning it
+ * learned so far (up to {@code 20 * variableCount}, see {@link NogoodStore}), so re-scanning it
  * per unassigned variable per node would mean re-discovering and discarding every one of those
  * nogoods again and again for no benefit.
  * <p>

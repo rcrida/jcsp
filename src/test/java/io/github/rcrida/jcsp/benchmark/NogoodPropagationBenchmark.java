@@ -1,7 +1,7 @@
 package io.github.rcrida.jcsp.benchmark;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
-import io.github.rcrida.jcsp.assignments.NogoodStore;
+import io.github.rcrida.jcsp.search.NogoodStore;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.control.SolverLimits;
 import io.github.rcrida.jcsp.control.Statistics;

@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.search.Assignment;
 import lombok.experimental.SuperBuilder;
 import lombok.val;
 import io.github.rcrida.jcsp.constraints.Propagatable;
@@ -24,7 +25,7 @@ import java.util.stream.IntStream;
  * - For three or more assigned values, the constraint ensures all values are unique.
  * <p>
  * This implementation is thread-safe as it uses immutable data structures
- * provided by the {@link io.github.rcrida.jcsp.assignments.Assignment} and ensures no internal state mutation.
+ * provided by the {@link Assignment} and ensures no internal state mutation.
  */
 @SuperBuilder
 public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Propagatable, BinaryDecomposable {

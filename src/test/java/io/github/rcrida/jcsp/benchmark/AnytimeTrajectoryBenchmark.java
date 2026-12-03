@@ -1,7 +1,7 @@
 package io.github.rcrida.jcsp.benchmark;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
-import io.github.rcrida.jcsp.assignments.Assignment;
+import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.solver.LinearObjective;
 import io.github.rcrida.jcsp.solver.ObjectiveCut;
 import io.github.rcrida.jcsp.control.Statistics;
@@ -12,7 +12,7 @@ import io.github.rcrida.jcsp.solver.InconclusiveSearchException;
 import io.github.rcrida.jcsp.solver.RestartRandomization;
 import io.github.rcrida.jcsp.solver.Solver;
 import io.github.rcrida.jcsp.solver.SolverConfig;
-import io.github.rcrida.jcsp.solver.listener.SolverListener;
+import io.github.rcrida.jcsp.search.listener.SolverListener;
 import io.github.rcrida.jcsp.variables.Variable;
 
 import java.nio.file.Path;

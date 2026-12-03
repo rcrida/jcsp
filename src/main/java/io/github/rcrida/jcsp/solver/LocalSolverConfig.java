@@ -1,7 +1,7 @@
 package io.github.rcrida.jcsp.solver;
 
 import io.github.rcrida.jcsp.control.Statistics;
-import io.github.rcrida.jcsp.solver.listener.LocalSolverListener;
+import io.github.rcrida.jcsp.search.listener.LocalSolverListener;
 import lombok.Builder;
 import lombok.Value;
 import org.jspecify.annotations.NonNull;

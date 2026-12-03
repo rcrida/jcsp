@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.search.Assignment;
 import lombok.experimental.SuperBuilder;
 import lombok.val;
 import io.github.rcrida.jcsp.constraints.Propagatable;
@@ -28,7 +29,7 @@ import java.util.Set;
  * <p>
  * Implements {@link Propagatable} (as does {@link ExactlyOneConstraint}) in addition to the
  * inherited pairwise-NAND {@link BinaryDecomposable} decomposition: without it, a violation of
- * this constraint is only ever caught by {@link io.github.rcrida.jcsp.assignments.Assignment#isConsistent}'s
+ * this constraint is only ever caught by {@link Assignment#isConsistent}'s
  * direct {@code isSatisfiedBy} check, never by propagation — and search-time dom/wdeg weight
  * updates and nogood learning are both gated on a propagation-detected domain wipeout, so a
  * constraint that never propagates never contributes to either, regardless of solver configuration.

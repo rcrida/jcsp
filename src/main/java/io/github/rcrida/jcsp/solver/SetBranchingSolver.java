@@ -1,12 +1,12 @@
 package io.github.rcrida.jcsp.solver;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
-import io.github.rcrida.jcsp.assignments.Assignment;
+import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.control.SolverLimits;
 import io.github.rcrida.jcsp.control.Statistics;
 import io.github.rcrida.jcsp.control.Cancellation;
 import io.github.rcrida.jcsp.domains.SetBoundedDomain;
-import io.github.rcrida.jcsp.solver.listener.SolverListener;
+import io.github.rcrida.jcsp.search.listener.SolverListener;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.Builder;
 import lombok.EqualsAndHashCode;
@@ -135,7 +135,7 @@ public class SetBranchingSolver extends SolverDecorator {
      * element} -- exactly what {@link #forceIn}/{@link #excludeFrom} compute before handing off to
      * {@link #repropagate} -- carried alongside the post-repropagation {@link
      * ConstraintSatisfactionProblem} purely so {@link #branch} can report both to {@link
-     * io.github.rcrida.jcsp.solver.listener.SolverListener#onSetBranchExplored} without recomputing
+     * SolverListener#onSetBranchExplored} without recomputing
      * the narrowed domain a second time.
      */
     private record BranchOutcome(SetBoundedDomain<?> narrowedDomain, Optional<ConstraintSatisfactionProblem> repropagated) {}

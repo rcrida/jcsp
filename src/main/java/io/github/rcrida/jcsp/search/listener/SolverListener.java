@@ -1,6 +1,6 @@
-package io.github.rcrida.jcsp.solver.listener;
+package io.github.rcrida.jcsp.search.listener;
 
-import io.github.rcrida.jcsp.assignments.Assignment;
+import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.solver.BoundSolver;
 import io.github.rcrida.jcsp.solver.BranchAndBoundSolver;
 import io.github.rcrida.jcsp.solver.DomWdegLubySearch;

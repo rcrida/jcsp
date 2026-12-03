@@ -1,10 +1,11 @@
 package io.github.rcrida.jcsp.solver;
 
+import io.github.rcrida.jcsp.search.NogoodStore;
 import lombok.Value;
 import lombok.experimental.NonFinal;
 import lombok.experimental.SuperBuilder;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
-import io.github.rcrida.jcsp.assignments.Assignment;
+import io.github.rcrida.jcsp.search.Assignment;
 import lombok.val;
 import org.jspecify.annotations.NonNull;
 
@@ -27,7 +28,7 @@ import java.util.stream.Stream;
  * cutset assignment that yields a tree solution), so this base class's default cannot be relied on
  * for them. {@link IndependentSubproblemSolver} goes further still and doesn't extend this class at
  * all — each decomposed sub-problem needs its own, freshly-built inner solver (so its own
- * {@link io.github.rcrida.jcsp.assignments.NogoodStore}, correctly scoped to just that sub-problem's
+ * {@link NogoodStore}, correctly scoped to just that sub-problem's
  * variables), which a single fixed {@link #inner} field can't provide.
  */
 @Value

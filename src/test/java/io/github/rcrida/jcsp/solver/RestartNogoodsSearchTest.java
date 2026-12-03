@@ -1,10 +1,11 @@
 package io.github.rcrida.jcsp.solver;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
-import io.github.rcrida.jcsp.assignments.NogoodStore;
+import io.github.rcrida.jcsp.search.NogoodStore;
 import io.github.rcrida.jcsp.control.Statistics;
 import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
+import io.github.rcrida.jcsp.search.listener.SolverListener;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.order.LeastConstrainingValueOrderer;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
@@ -93,7 +94,7 @@ class RestartNogoodsSearchTest {
         var csp = allDifferent(5, 4);
         var store = new NogoodStore();
         var heard = new AtomicInteger();
-        var listener = new io.github.rcrida.jcsp.solver.listener.SolverListener() {
+        var listener = new SolverListener() {
             @Override
             public void onNogoodLearned(NogoodConstraint nogood) {
                 heard.incrementAndGet();

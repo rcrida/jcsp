@@ -8,7 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.control.Statistics;
 import io.github.rcrida.jcsp.domains.BoundedDomain;
-import io.github.rcrida.jcsp.solver.listener.SolverListener;
+import io.github.rcrida.jcsp.search.listener.SolverListener;
 import org.jspecify.annotations.NonNull;
 
 import java.util.Optional;

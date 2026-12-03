@@ -1,11 +1,12 @@
-package io.github.rcrida.jcsp.assignments;
+package io.github.rcrida.jcsp.search;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
+import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.constraints.Constraint;
 import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
 import io.github.rcrida.jcsp.control.Cancellation;
 import io.github.rcrida.jcsp.control.Statistics;
-import io.github.rcrida.jcsp.solver.listener.SolverListener;
+import io.github.rcrida.jcsp.search.listener.SolverListener;
 import io.github.rcrida.jcsp.variables.Variable;
 import io.github.rcrida.jcsp.variables.VariableMap;
 import org.jspecify.annotations.NonNull;

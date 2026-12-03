@@ -6,13 +6,16 @@ import java.util.Comparator;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-/** The {@code equals}, {@code hashCode} and {@code toString} every {@link Valuation} shares. */
-final class Valuations {
+/**
+ * The {@code equals}, {@code hashCode} and {@code toString} every {@link Valuation} shares, so
+ * that an implementation outside this package compares equal to any other holding the same entries.
+ */
+public final class Valuations {
     private Valuations() {
     }
 
     /** Whether {@code other} is a {@link Valuation} holding exactly {@code valuation}'s entries. */
-    static boolean equal(Valuation valuation, Object other) {
+    public static boolean equal(Valuation valuation, Object other) {
         if (valuation == other) return true;
         if (!(other instanceof Valuation that) || that.size() != valuation.size()) return false;
         for (Map.Entry<Variable<?>, Object> entry : valuation.entries()) {
@@ -38,7 +41,7 @@ final class Valuations {
      * combination and the sum across entries are both still order-independent, so two equal
      * valuations still produce equal hashcodes whatever their entry order.
      */
-    static int hash(Valuation valuation) {
+    public static int hash(Valuation valuation) {
         int hash = 0;
         for (Map.Entry<Variable<?>, Object> entry : valuation.entries()) {
             hash += entry.getKey().hashCode() ^ (entry.getValue().hashCode() * 0x9E3779B1);
@@ -47,7 +50,7 @@ final class Valuations {
     }
 
     /** {@code {a=1, b=2}}, sorted by variable name so the output does not depend on entry order. */
-    static String string(Valuation valuation) {
+    public static String string(Valuation valuation) {
         return valuation.entryStream()
                 .sorted(Map.Entry.comparingByKey(Comparator.comparing(Variable::getName)))
                 .map(entry -> entry.getKey() + "=" + entry.getValue())

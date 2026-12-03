@@ -2,6 +2,7 @@ package io.github.rcrida.jcsp;
 
 import io.github.rcrida.jcsp.constraints.binary.Arc;
 import io.github.rcrida.jcsp.constraints.Propagatable;
+import io.github.rcrida.jcsp.search.NogoodStore;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -12,9 +13,8 @@ import lombok.ToString;
 import lombok.Value;
 import lombok.experimental.NonFinal;
 import lombok.val;
-import io.github.rcrida.jcsp.assignments.Assignment;
+import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.assignments.LightweightSets;
-import io.github.rcrida.jcsp.assignments.NogoodStore;
 import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.constraints.Constraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryComparatorConstraint;
@@ -542,7 +542,7 @@ public class ConstraintSatisfactionProblem {
      * attempts at).
      * <p>
      * The nogood half is read from {@link #nogoodsByVariable}, the originating {@link
-     * io.github.rcrida.jcsp.assignments.NogoodStore}'s own live index, and combined as a {@link
+     * NogoodStore}'s own live index, and combined as a {@link
      * LightweightSets#unionView} rather than a copy, so no per-call allocation is proportional to
      * either side. When that index is absent ({@code null} — direct/test construction via the
      * builder's {@code nogood} method, which has no store behind it), every nogood is returned

@@ -3,7 +3,7 @@ package io.github.rcrida.jcsp.solver.backtrackingsearch.order;
 import io.github.rcrida.jcsp.control.Statistics;
 import lombok.val;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
-import io.github.rcrida.jcsp.assignments.Assignment;
+import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.constraints.binary.Arc;
 import io.github.rcrida.jcsp.constraints.binary.BinaryConstraint;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;

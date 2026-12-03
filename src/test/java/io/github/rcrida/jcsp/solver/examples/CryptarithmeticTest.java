@@ -1,11 +1,9 @@
 package io.github.rcrida.jcsp.solver.examples;
 import io.github.rcrida.jcsp.solver.MinConflictsSolver;
-import io.github.rcrida.jcsp.solver.MinConflictsSolver;
 import io.github.rcrida.jcsp.solver.Solver;
 
 import lombok.val;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
-import io.github.rcrida.jcsp.assignments.Assignment;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.solver.assignmentfactory.RandomAssignmentFactory;
@@ -13,7 +11,6 @@ import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigInteger;
-import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;

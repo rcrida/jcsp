@@ -1,11 +1,11 @@
 package io.github.rcrida.jcsp.solver;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
-import io.github.rcrida.jcsp.assignments.Assignment;
+import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.constraints.Constraint;
 import io.github.rcrida.jcsp.constraints.nary.ExactlyOneConstraint;
 import io.github.rcrida.jcsp.solver.assignmentfactory.InitialAssignmentFactory;
-import io.github.rcrida.jcsp.solver.listener.LocalSolverListener;
+import io.github.rcrida.jcsp.search.listener.LocalSolverListener;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.Builder;
 import lombok.Value;

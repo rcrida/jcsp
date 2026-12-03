@@ -1,8 +1,8 @@
 package io.github.rcrida.jcsp.solver;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
-import io.github.rcrida.jcsp.assignments.Assignment;
-import io.github.rcrida.jcsp.assignments.NogoodStore;
+import io.github.rcrida.jcsp.search.Assignment;
+import io.github.rcrida.jcsp.search.NogoodStore;
 import io.github.rcrida.jcsp.control.SolverLimits;
 import io.github.rcrida.jcsp.consistency.ConsistencyResult;
 import io.github.rcrida.jcsp.consistency.arc.MAC;

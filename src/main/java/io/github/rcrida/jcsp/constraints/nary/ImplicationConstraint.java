@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.search.Assignment;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.experimental.SuperBuilder;
@@ -28,7 +29,7 @@ import java.util.Set;
  * class's Javadoc): without it, an n-ary body got zero propagation at all — not even AC3, since
  * unlike {@link ReifiedConstraint} this constraint has no {@link io.github.rcrida.jcsp.constraints.BinaryDecomposable} fallback for
  * any body shape, not even a unary one — and was only ever caught by
- * {@link io.github.rcrida.jcsp.assignments.Assignment#isConsistent}'s direct {@code isSatisfiedBy}
+ * {@link Assignment#isConsistent}'s direct {@code isSatisfiedBy}
  * check. Only one direction is propagated, unlike full reification: {@code indicator -> body}
  * never lets a satisfied/violated body force {@link #indicator} true, since {@link #indicator}
  * false leaves {@link #body} entirely unconstrained.

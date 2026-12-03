@@ -1,10 +1,11 @@
 package io.github.rcrida.jcsp.solver;
 
+import io.github.rcrida.jcsp.search.NogoodStore;
 import lombok.Builder;
 import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
-import io.github.rcrida.jcsp.assignments.Assignment;
+import io.github.rcrida.jcsp.search.Assignment;
 import org.jspecify.annotations.NonNull;
 
 import java.util.Comparator;
@@ -26,8 +27,8 @@ import java.util.stream.Stream;
  * Takes an {@link #innerFactory} rather than a single fixed inner {@link Solver} — unlike every other
  * decorator, so this does not extend {@link SolverDecorator} — because each decomposed sub-problem
  * needs its <em>own</em>, freshly-built solver: specifically its own
- * {@link io.github.rcrida.jcsp.assignments.NogoodStore}, sized for and scoped to just that
- * sub-problem's variables. A single fixed inner solver bakes one {@link io.github.rcrida.jcsp.assignments.NogoodStore} into
+ * {@link NogoodStore}, sized for and scoped to just that
+ * sub-problem's variables. A single fixed inner solver bakes one {@link NogoodStore} into
  * {@link DomWdegLubySearch} at build time, independent of whatever CSP is later passed to
  * {@code getSolutions(csp)} — so sharing it across independent sub-problems is unsound (a nogood
  * learned solving one sub-problem can reference variables a different sub-problem has never heard

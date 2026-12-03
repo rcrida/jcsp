@@ -1,6 +1,6 @@
 package io.github.rcrida.jcsp.solver;
 
-import io.github.rcrida.jcsp.assignments.Assignment;
+import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.Builder;
 import lombok.Singular;

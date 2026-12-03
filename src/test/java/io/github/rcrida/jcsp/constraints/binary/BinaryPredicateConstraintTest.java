@@ -1,7 +1,7 @@
 package io.github.rcrida.jcsp.constraints.binary;
 
 import lombok.val;
-import io.github.rcrida.jcsp.assignments.Assignment;
+import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

@@ -1,10 +1,11 @@
 package io.github.rcrida.jcsp.solver.tree;
 
+import io.github.rcrida.jcsp.search.listener.SolverListener;
 import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
-import io.github.rcrida.jcsp.assignments.Assignment;
+import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.control.Statistics;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
@@ -33,7 +34,7 @@ import java.util.stream.StreamSupport;
 /**
  * Solves a tree-structured problem backtrack-free once it is directionally arc consistent, counting its
  * search into the {@link #statistics} of the solve it belongs to. It reports to no
- * {@link io.github.rcrida.jcsp.solver.listener.SolverListener}: the problem it is handed may be
+ * {@link SolverListener}: the problem it is handed may be
  * {@link io.github.rcrida.jcsp.solver.tree.decomposition.TreeDecompositionSolver}'s tree of cliques,
  * whose variables are not the caller's.
  */

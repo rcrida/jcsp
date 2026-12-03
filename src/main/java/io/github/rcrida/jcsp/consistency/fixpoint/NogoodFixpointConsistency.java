@@ -5,6 +5,7 @@ import io.github.rcrida.jcsp.consistency.ConsistencyResult;
 import io.github.rcrida.jcsp.consistency.ConstraintConsistency;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
+import io.github.rcrida.jcsp.search.NogoodStore;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -23,7 +24,7 @@ import java.util.Set;
  * entry in {@link io.github.rcrida.jcsp.solver.FixpointPropagation#PROPAGATORS} (each backed by a
  * fixed, small constraint count set at CSP-build time), the nogood set grows unboundedly over the
  * course of a search (see
- * {@link io.github.rcrida.jcsp.assignments.NogoodStore}'s eviction cap, up to {@code 20 * variableCount}), so re-checking every one
+ * {@link NogoodStore}'s eviction cap, up to {@code 20 * variableCount}), so re-checking every one
  * of them on every fixpoint round — as the generic {@link FixpointConsistency} does — becomes the
  * dominant propagation cost in long searches (measured ~2.5-4x wall-clock overhead on Golomb ruler
  * UNSAT proofs, see {@code NogoodPropagationBenchmark}).
@@ -97,7 +98,7 @@ public final class NogoodFixpointConsistency implements ConstraintConsistency {
      * — the safe, always-correct fallback used on a fixpoint call's first round).
      * <p>
      * When {@code csp} carries a live {@code Variable -> nogoods} index (see {@link
-     * io.github.rcrida.jcsp.assignments.NogoodStore#byVariable}), looks affected nogoods up directly
+     * NogoodStore#byVariable}), looks affected nogoods up directly
      * — O({@code changed.size()}) — instead of scanning every one of {@code nogoods}. Two earlier
      * attempts at this exact idea were reverted after measuring worse: a {@code Variable ->
      * Set<NogoodConstraint>} index rebuilt from scratch on every newly-learned nogood, and (this
@@ -105,7 +106,7 @@ public final class NogoodFixpointConsistency implements ConstraintConsistency {
      * both paid an O({@code nogoods.size()}) rebuild on essentially every learn event, which
      * outweighed the O({@code changed.size()}) win, since a node's fixpoint only reuses either
      * index across a handful of rounds before the next learned/evicted nogood invalidates it. {@link
-     * io.github.rcrida.jcsp.assignments.NogoodStore#byVariable} avoids that failure mode by never
+     * NogoodStore#byVariable} avoids that failure mode by never
      * rebuilding in bulk at all: it's maintained incrementally, touching only the changed nogood's
      * own O(arity) variables on every {@code record}/eviction, so there is no rebuild cost to
      * outweigh the lookup savings with.
@@ -116,7 +117,7 @@ public final class NogoodFixpointConsistency implements ConstraintConsistency {
      * spend most of its own time in {@code Stream}/{@code Spliterator} plumbing rather than the
      * membership check itself — when no index is available (e.g. nogoods added directly via the
      * builder's {@code nogood(...)} method rather than through a {@link
-     * io.github.rcrida.jcsp.assignments.NogoodStore}, as in most direct/test construction).
+     * NogoodStore}, as in most direct/test construction).
      */
     private static Collection<NogoodConstraint> relevant(ConstraintSatisfactionProblem csp,
             Set<NogoodConstraint> nogoods, @Nullable Set<Variable<?>> changed) {

@@ -1,7 +1,7 @@
 package io.github.rcrida.jcsp.benchmark;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
-import io.github.rcrida.jcsp.assignments.Assignment;
+import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.control.Statistics;
 import io.github.rcrida.jcsp.parser.xcsp3.Xcsp3Instance;
 import io.github.rcrida.jcsp.parser.xcsp3.Xcsp3Parser;

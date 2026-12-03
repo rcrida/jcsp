@@ -1,6 +1,7 @@
 package io.github.rcrida.jcsp.assignments;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
+import io.github.rcrida.jcsp.search.NogoodStore;
 import org.jspecify.annotations.NonNull;
 
 import java.util.AbstractSet;

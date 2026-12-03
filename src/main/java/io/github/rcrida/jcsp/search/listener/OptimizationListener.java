@@ -1,6 +1,6 @@
-package io.github.rcrida.jcsp.solver.listener;
+package io.github.rcrida.jcsp.search.listener;
 
-import io.github.rcrida.jcsp.assignments.Assignment;
+import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.solver.BranchAndBoundSolver;
 
 /** Incumbent-improvement progress, fired only by {@link BranchAndBoundSolver}. */

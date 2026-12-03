@@ -1,6 +1,7 @@
-package io.github.rcrida.jcsp.assignments;
+package io.github.rcrida.jcsp.search;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
+import io.github.rcrida.jcsp.assignments.LightweightSets;
 import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
 import io.github.rcrida.jcsp.control.SolverLimits;
 import io.github.rcrida.jcsp.solver.Inference;

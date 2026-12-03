@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.solver;
 
+import io.github.rcrida.jcsp.search.Assignment;
 import lombok.val;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
@@ -27,7 +28,7 @@ public class LocalSolverTest {
         // A LocalSolver that does not override the objective overload: the default must
         // delegate to getLocalSolution(csp) and ignore the objective.
         LocalSolver solver = csp -> {
-            val builder = io.github.rcrida.jcsp.assignments.Assignment.builder();
+            val builder = Assignment.builder();
             builder.value(X, 1).value(Y, 2);
             return Optional.of(builder.build());
         };

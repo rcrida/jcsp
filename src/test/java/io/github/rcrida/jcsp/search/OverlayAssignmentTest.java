@@ -1,7 +1,7 @@
-package io.github.rcrida.jcsp.assignments;
+package io.github.rcrida.jcsp.search;
 
 import io.github.rcrida.jcsp.control.Statistics;
-import io.github.rcrida.jcsp.solver.listener.SolverListener;
+import io.github.rcrida.jcsp.search.listener.SolverListener;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
 

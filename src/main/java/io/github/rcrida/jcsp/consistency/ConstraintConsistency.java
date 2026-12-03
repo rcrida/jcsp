@@ -5,6 +5,7 @@ import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.control.Cancellation;
 import io.github.rcrida.jcsp.domains.DomainOverlay;
+import io.github.rcrida.jcsp.search.NogoodStore;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.Nullable;
 
@@ -37,7 +38,7 @@ public interface ConstraintConsistency {
      * {@link io.github.rcrida.jcsp.consistency.fixpoint.FixpointConsistency} and {@link
      * io.github.rcrida.jcsp.consistency.fixpoint.NogoodFixpointConsistency} override it: each can
      * back a constraint count that grows past "fixed and small" (a learned nogood set grows
-     * unboundedly over a search, per {@link io.github.rcrida.jcsp.assignments.NogoodStore}; an
+     * unboundedly over a search, per {@link NogoodStore}; an
      * XCSP3 {@code <group>}-templated constraint type can have thousands of instances from a single
      * parsed instance file), so skipping constraint objects that don't reference any changed
      * variable is where this hint pays for itself.

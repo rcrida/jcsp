@@ -1,6 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
-import io.github.rcrida.jcsp.assignments.Assignment;
+import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.domains.IntervalDomain;
@@ -143,7 +143,7 @@ public class GroundNogoodConstraintTest {
     void hits_countAPruningAndAFailureButNotASatisfiedNogood() {
         Variable<Integer> x = F.create("hx"), y = F.create("hy");
         var hits = new GroundNogoodConstraint.Hits();
-        var c = GroundNogoodConstraint.of(io.github.rcrida.jcsp.assignments.Assignment.of(Map.of(x, 1, y, 2)), hits);
+        var c = GroundNogoodConstraint.of(Assignment.of(Map.of(x, 1, y, 2)), hits);
 
         c.propagate(Map.of(x, IntRangeDomain.of(1, 1), y, IntRangeDomain.of(1, 2)));
         assertThat(hits.count()).as("x is fixed to its forbidden value, so y loses 2").isEqualTo(1);
@@ -160,8 +160,8 @@ public class GroundNogoodConstraintTest {
     void hits_areSharedByEveryNogoodGivenThem() {
         Variable<Integer> x = F.create("hsx"), y = F.create("hsy");
         var hits = new GroundNogoodConstraint.Hits();
-        var first = GroundNogoodConstraint.of(io.github.rcrida.jcsp.assignments.Assignment.of(Map.of(x, 1)), hits);
-        var second = GroundNogoodConstraint.of(io.github.rcrida.jcsp.assignments.Assignment.of(Map.of(y, 1)), hits);
+        var first = GroundNogoodConstraint.of(Assignment.of(Map.of(x, 1)), hits);
+        var second = GroundNogoodConstraint.of(Assignment.of(Map.of(y, 1)), hits);
 
         first.propagate(Map.of(x, IntRangeDomain.of(1, 1)));
         second.propagate(Map.of(y, IntRangeDomain.of(1, 1)));
@@ -172,7 +172,7 @@ public class GroundNogoodConstraintTest {
     @Test
     void hits_playNoPartInEquality() {
         Variable<Integer> x = F.create("hex");
-        var forbidden = io.github.rcrida.jcsp.assignments.Assignment.of(Map.of(x, 1));
+        var forbidden = Assignment.of(Map.of(x, 1));
 
         assertThat(GroundNogoodConstraint.of(forbidden, new GroundNogoodConstraint.Hits()))
                 .isEqualTo(GroundNogoodConstraint.of(forbidden))

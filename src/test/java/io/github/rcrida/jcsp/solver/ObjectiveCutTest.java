@@ -8,6 +8,7 @@ import io.github.rcrida.jcsp.control.Statistics;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.domains.IntervalDomain;
 import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
+import io.github.rcrida.jcsp.search.listener.SolverListener;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.val;
 import org.junit.jupiter.api.Test;
@@ -72,7 +73,7 @@ public class ObjectiveCutTest {
 
     static ConstraintSatisfactionProblem fixpoint(FixpointPropagation propagation,
                                                   ConstraintSatisfactionProblem csp) {
-        return propagation.applyFixpoint(csp, null, io.github.rcrida.jcsp.solver.listener.SolverListener.NONE,
+        return propagation.applyFixpoint(csp, null, SolverListener.NONE,
                 new Statistics(), new Cancellation()).orElseThrow();
     }
 

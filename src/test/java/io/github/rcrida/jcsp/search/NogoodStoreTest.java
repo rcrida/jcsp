@@ -1,4 +1,4 @@
-package io.github.rcrida.jcsp.assignments;
+package io.github.rcrida.jcsp.search;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.constraints.nary.GroundNogoodConstraint;

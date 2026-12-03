@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.search.Assignment;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.experimental.SuperBuilder;
@@ -34,7 +35,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * for AC3 arc propagation between the indicator and the body's variable. {@link Propagatable}
  * (below) additionally covers the n-ary case that decomposition can't reach: without it, an
  * n-ary body (e.g. {@code b <-> AllDiff(...)}) got zero propagation at all — not even AC3 — and
- * was only ever caught by {@link io.github.rcrida.jcsp.assignments.Assignment#isConsistent}'s
+ * was only ever caught by {@link Assignment#isConsistent}'s
  * direct {@code isSatisfiedBy} check, the same class of gap fixed for
  * {@link AtMostOneConstraint}/{@link ExactlyOneConstraint} (see that class's Javadoc).
  */

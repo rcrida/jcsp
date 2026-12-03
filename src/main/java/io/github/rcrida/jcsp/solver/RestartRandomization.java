@@ -2,6 +2,7 @@ package io.github.rcrida.jcsp.solver;
 
 import io.github.rcrida.jcsp.control.Cancellation;
 import io.github.rcrida.jcsp.control.Statistics;
+import io.github.rcrida.jcsp.search.listener.SolverListener;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Random;
@@ -18,7 +19,7 @@ import java.util.Random;
  * {@link #NONE} always returns {@code null}, disabling this mechanism entirely and leaving
  * tie-breaking exactly as it was before it existed (first-encountered candidate wins,
  * deterministically, with zero {@link Random} overhead). Unlike {@link
- * Cancellation#NEVER}/{@link io.github.rcrida.jcsp.solver.listener.SolverListener#NONE}, this is
+ * Cancellation#NEVER}/{@link SolverListener#NONE}, this is
  * <em>not</em> what an unconfigured solve gets by default -- {@code SolverConfig.getRestartRandomization()}
  * defaults to {@link #seeded} with a fresh random base seed instead, since restart diversification
  * is a genuine improvement over both a frozen deterministic tie-break and the accidental

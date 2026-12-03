@@ -1,6 +1,7 @@
 package io.github.rcrida.jcsp.control;
 
-import io.github.rcrida.jcsp.assignments.Assignment;
+import io.github.rcrida.jcsp.search.Assignment;
+import io.github.rcrida.jcsp.search.NogoodStore;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.ToString;
@@ -54,7 +55,7 @@ import java.util.concurrent.atomic.AtomicReference;
  *       NogoodFixpointConsistency} entry). A purely additive, observational counter — it doesn't
  *       change how a nogood-caused rejection is treated by search itself (still folded into
  *       {@link #backtracks} exactly like any other constraint's rejection, per {@link
- *       io.github.rcrida.jcsp.assignments.NogoodStore}'s own design), only how much of that total
+ *       NogoodStore}'s own design), only how much of that total
  *       is attributable to CDCL specifically.</li>
  *   <li>{@link #rootSearchSpace} — the whole problem's search space once the chain's one-time
  *       preprocessing fixpoint converged, recorded before any search node is explored, so it is
