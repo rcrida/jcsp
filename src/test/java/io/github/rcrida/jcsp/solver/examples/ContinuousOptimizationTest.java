@@ -5,6 +5,9 @@ import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.domains.IntervalDomain;
 import io.github.rcrida.jcsp.solver.LinearObjective;
+import io.github.rcrida.jcsp.solver.optimization.BisectionConditioningSolver;
+import io.github.rcrida.jcsp.solver.optimization.BranchAndBoundSolver;
+import io.github.rcrida.jcsp.solver.optimization.lp.LpModelBuilder;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
 
@@ -50,10 +53,10 @@ public class ContinuousOptimizationTest {
 
     /**
      * A {@link io.github.rcrida.jcsp.constraints.nary.ProductConstraint} objective is invisible to
-     * {@link io.github.rcrida.jcsp.solver.lp.LpModelBuilder}'s LP relaxation, so
-     * {@link io.github.rcrida.jcsp.solver.BranchAndBoundSolver#resolveContinuousResidual}'s LP fast
+     * {@link LpModelBuilder}'s LP relaxation, so
+     * {@link BranchAndBoundSolver#resolveContinuousResidual}'s LP fast
      * path always fails its consistency check here and falls back to
-     * {@link io.github.rcrida.jcsp.solver.BisectionConditioningSolver} -- whose incumbent pruning
+     * {@link BisectionConditioningSolver} -- whose incumbent pruning
      * relies on {@code intervalLowerBound} (real interval arithmetic over each open variable's
      * current bounds) rather than only variables already singleton, since without it this exact case
      * doesn't finish within a normal test timeout. x*y&gt;=20 with x,y&isin;[4,6]: the true minimum of
@@ -90,7 +93,7 @@ public class ContinuousOptimizationTest {
      * Two structurally-independent copies of the productConstraint residual above -- {@code (x1,y1)}
      * and {@code (x2,y2)} share no constraint at all. Before {@link
      * io.github.rcrida.jcsp.ConstraintSatisfactionProblem#decomposeSubproblems(java.util.function.Predicate)}
-     * was wired into {@link io.github.rcrida.jcsp.solver.BisectionConditioningSolver}, this shape
+     * was wired into {@link BisectionConditioningSolver}, this shape
      * didn't finish within tens of seconds even at this small a domain width, because {@code
      * findWidestBounded} bisects across the combined 4-variable residual as a single tree regardless
      * of the two pairs' independence. Decomposed, this resolves in well under a second per pair.

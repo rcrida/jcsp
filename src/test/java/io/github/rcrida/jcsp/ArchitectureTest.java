@@ -79,7 +79,7 @@ class ArchitectureTest {
 
     @Test
     void ojAlgoIsConfinedToTheLpRelaxation() {
-        check(noClasses().that().resideOutsideOfPackage(ROOT + ".solver.lp..")
+        check(noClasses().that().resideOutsideOfPackage(ROOT + ".solver.optimization.lp..")
                 .should().dependOnClassesThat().resideInAPackage("org.ojalgo.."));
     }
 

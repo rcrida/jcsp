@@ -83,7 +83,7 @@ public abstract class SolverDecorator implements Solver {
      * A 0-or-1 result is exactly what {@link Optional} means; {@link Optional#stream()} is the
      * standard bridge for the one caller ({@link #getSolutions}) that needs a {@link Stream}.
      */
-    protected static Optional<Assignment> forcedSolution(ConstraintSatisfactionProblem csp) {
+    public static Optional<Assignment> forcedSolution(ConstraintSatisfactionProblem csp) {
         val values = csp.getVariableDomains().entrySet().stream()
                 .collect(Collectors.toMap(Map.Entry::getKey, e -> e.getValue().singleValue().orElseThrow()));
         Assignment a = Assignment.of(values);

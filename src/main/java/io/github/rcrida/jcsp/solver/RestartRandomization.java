@@ -3,6 +3,7 @@ package io.github.rcrida.jcsp.solver;
 import io.github.rcrida.jcsp.control.Cancellation;
 import io.github.rcrida.jcsp.control.Statistics;
 import io.github.rcrida.jcsp.search.listener.SolverListener;
+import io.github.rcrida.jcsp.solver.optimization.BoundedFirstSolution;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Random;

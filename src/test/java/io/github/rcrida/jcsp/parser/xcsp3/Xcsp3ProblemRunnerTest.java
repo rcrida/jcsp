@@ -4,7 +4,7 @@ import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.control.Cancellation;
-import io.github.rcrida.jcsp.solver.neighbourhood.LargeNeighbourhoodSearch;
+import io.github.rcrida.jcsp.solver.optimization.neighbourhood.LargeNeighbourhoodSearch;
 import io.github.rcrida.jcsp.solver.LinearObjective;
 import io.github.rcrida.jcsp.solver.RestartRandomization;
 import io.github.rcrida.jcsp.search.listener.SolverListener;

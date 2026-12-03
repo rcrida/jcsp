@@ -2,6 +2,7 @@ package io.github.rcrida.jcsp.solver;
 
 import io.github.rcrida.jcsp.control.Statistics;
 import io.github.rcrida.jcsp.control.SolverLimits;
+import io.github.rcrida.jcsp.solver.optimization.BranchAndBoundSolver;
 
 /**
  * The {@link InconclusiveSearchException} for {@link DomWdegLubySearch} using up its restart

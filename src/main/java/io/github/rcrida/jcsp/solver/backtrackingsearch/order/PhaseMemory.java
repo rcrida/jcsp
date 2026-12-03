@@ -2,6 +2,7 @@ package io.github.rcrida.jcsp.solver.backtrackingsearch.order;
 
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.assignments.Valuation;
+import io.github.rcrida.jcsp.solver.optimization.BranchAndBoundSolver;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
 
@@ -90,7 +91,7 @@ public final class PhaseMemory {
      * The counterpart to {@link #recordIfDeepest} for optimization, where depth cannot be the test:
      * every solution is complete, so they all tie on size and {@code recordIfDeepest} would keep the
      * first one forever. The ordering that matters there is by objective instead, and the caller
-     * ({@link io.github.rcrida.jcsp.solver.BranchAndBoundSolver}) only reaches this after the
+     * ({@link BranchAndBoundSolver}) only reaches this after the
      * incumbent has strictly improved -- so the newest solution is always the better guide and an
      * unconditional overwrite is the right rule rather than a laxer one.
      */

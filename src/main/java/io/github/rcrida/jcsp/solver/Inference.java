@@ -38,7 +38,7 @@ public interface Inference {
     /**
      * Variant of {@link #apply} for a caller that narrowed {@code problem}'s domains itself since the
      * parent node's propagation converged: {@code alsoChanged} names the variables it narrowed.
-     * {@code io.github.rcrida.jcsp.solver.BranchAndBoundSolver} is one, narrowing its incumbent bound
+     * {@code io.github.rcrida.jcsp.solver.optimization.BranchAndBoundSolver} is one, narrowing its incumbent bound
      * into the domains before branching.
      * <p>
      * An implementation that seeds its propagation from a dirty set has to include {@code

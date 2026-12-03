@@ -2,6 +2,7 @@ package io.github.rcrida.jcsp.control;
 
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.search.NogoodStore;
+import io.github.rcrida.jcsp.solver.optimization.BranchAndBoundSolver;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.ToString;
@@ -194,7 +195,7 @@ public class Statistics {
      * discarded.
      * <p>
      * For a solve with an earlier phase that records snapshots of a search this figure is not
-     * documented to describe: {@link io.github.rcrida.jcsp.solver.BranchAndBoundSolver}'s incumbent
+     * documented to describe: {@link BranchAndBoundSolver}'s incumbent
      * seeder runs its own feasibility searches against this same instance, and under first-write-wins
      * a cancelled probe's subtree would stand in for the branch-and-bound search's own. Deliberately
      * does not touch {@link #getRootSearchSpace}, which is the whole problem's post-preprocessing

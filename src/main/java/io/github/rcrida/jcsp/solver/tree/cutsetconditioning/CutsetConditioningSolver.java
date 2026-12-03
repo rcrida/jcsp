@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.solver.tree.cutsetconditioning;
 
+import io.github.rcrida.jcsp.solver.optimization.BranchAndBoundSolver;
 import lombok.Builder;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.SuperBuilder;
@@ -37,7 +38,7 @@ import java.util.stream.Stream;
  * cutset until no further trees can be found. It then applies cutset conditioning where for each solution for the cutset, it
  * conditions the domains of the tree and finds solutions for them.
  *
- * <p>{@code inner} is the fallback solver for the cycle cutset (typically {@link io.github.rcrida.jcsp.solver.BranchAndBoundSolver})
+ * <p>{@code inner} is the fallback solver for the cycle cutset (typically {@link BranchAndBoundSolver})
  * and also the optimization target for {@code getSolutions(csp, objective)}.
  */
 @Slf4j

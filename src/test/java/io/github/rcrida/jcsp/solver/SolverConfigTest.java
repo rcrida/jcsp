@@ -8,6 +8,7 @@ import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.order.DefaultValueOrderer;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.order.DomainValuesOrderer;
 import io.github.rcrida.jcsp.search.listener.SolverListener;
+import io.github.rcrida.jcsp.solver.optimization.neighbourhood.LargeNeighbourhoodSearch;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
 
@@ -228,12 +229,12 @@ class SolverConfigTest {
     @Test
     void largeNeighbourhoodSearch_isOffUnlessAskedFor() {
         assertThat(SolverConfig.builder().build().getLargeNeighbourhoodSearch())
-                .isSameAs(io.github.rcrida.jcsp.solver.neighbourhood.LargeNeighbourhoodSearch.OFF);
+                .isSameAs(LargeNeighbourhoodSearch.OFF);
     }
 
     @Test
     void largeNeighbourhoodSearch_carriesWhatItIsGiven() {
-        var search = io.github.rcrida.jcsp.solver.neighbourhood.LargeNeighbourhoodSearch.DEFAULT;
+        var search = LargeNeighbourhoodSearch.DEFAULT;
 
         assertThat(SolverConfig.builder().largeNeighbourhoodSearch(search).build().getLargeNeighbourhoodSearch())
                 .isSameAs(search);

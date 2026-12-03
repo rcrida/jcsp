@@ -1,6 +1,9 @@
 package io.github.rcrida.jcsp.solver;
 
 import io.github.rcrida.jcsp.search.Assignment;
+import io.github.rcrida.jcsp.solver.optimization.BisectionConditioningSolver;
+import io.github.rcrida.jcsp.solver.optimization.BranchAndBoundSolver;
+import io.github.rcrida.jcsp.solver.optimization.lp.LpModelBuilder;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.Builder;
 import lombok.Singular;
@@ -12,7 +15,7 @@ import java.util.function.ToDoubleFunction;
 
 /**
  * An explicit linear objective {@code constant + sum(coefficients[v] * v)}, for callers that want
- * {@link io.github.rcrida.jcsp.solver.lp.LpModelBuilder} (see ADR-0009) to build a joint LP
+ * {@link LpModelBuilder} (see ADR-0009) to build a joint LP
  * relaxation over the objective and the problem's linear constraints. Unlike an opaque {@link
  * ToDoubleFunction}{@code <Assignment>}, {@link #coefficients} exposes real per-variable weights an
  * LP model builder can read -- an opaque function can't be introspected for them. Implements {@link

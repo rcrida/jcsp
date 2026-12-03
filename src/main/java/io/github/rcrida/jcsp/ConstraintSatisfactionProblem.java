@@ -4,6 +4,7 @@ import io.github.rcrida.jcsp.constraints.binary.Arc;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.search.NogoodStore;
 import io.github.rcrida.jcsp.solver.local.LocalSolver;
+import io.github.rcrida.jcsp.solver.optimization.BisectionConditioningSolver;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -740,7 +741,7 @@ public class ConstraintSatisfactionProblem {
      * {@code countsForConnectivity} rejects contributes no edge, so a rejected variable (e.g. one
      * already resolved to a singleton) never bridges two otherwise-independent counted variables
      * into a single component the way it would under {@link #getNeighbours()}'s whole-graph
-     * adjacency. Added for {@link io.github.rcrida.jcsp.solver.BisectionConditioningSolver}, whose
+     * adjacency. Added for {@link BisectionConditioningSolver}, whose
      * residual CSP is typically dominated by already-singleton discrete variables threading through
      * every constraint -- decomposing via the unrestricted overload would rarely find more than one
      * component there, even when the still-open continuous variables are themselves only weakly,
@@ -818,7 +819,7 @@ public class ConstraintSatisfactionProblem {
      * only when some constraint's own variable set contains both of them, ignoring any other
      * variable that constraint also touches. Unlike {@link #getNeighbours()}, not cached -- only
      * called from the predicate overload above, which {@link
-     * io.github.rcrida.jcsp.solver.BisectionConditioningSolver} invokes at most once per
+     * BisectionConditioningSolver} invokes at most once per
      * discrete-complete branch-and-bound leaf, not once per search node the way the cached,
      * unrestricted adjacency is.
      * <p>

@@ -1,6 +1,7 @@
 package io.github.rcrida.jcsp.domains;
 
 import io.github.rcrida.jcsp.constraints.Propagatable;
+import io.github.rcrida.jcsp.solver.optimization.BisectionConditioningSolver;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Optional;
@@ -39,7 +40,7 @@ import java.util.Optional;
  * Also accepted, but without dedicated bounds propagation of their own — correctness for these
  * rests on the final {@code isSatisfiedBy} check once every {@link BoundedDomain} variable has
  * been resolved to a concrete point (see {@link io.github.rcrida.jcsp.solver.PropagationFixpointSolver}'s
- * midpoint snapping and {@link io.github.rcrida.jcsp.solver.BisectionConditioningSolver}'s bisection):
+ * midpoint snapping and {@link BisectionConditioningSolver}'s bisection):
  * {@link io.github.rcrida.jcsp.constraints.unary.UnaryPredicateConstraint},
  * {@link io.github.rcrida.jcsp.constraints.binary.BinaryPredicateConstraint},
  * {@link io.github.rcrida.jcsp.constraints.nary.PredicateConstraint},

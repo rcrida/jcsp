@@ -8,7 +8,7 @@ import io.github.rcrida.jcsp.parser.xcsp3.Xcsp3Parser;
 import io.github.rcrida.jcsp.control.Cancellation;
 import io.github.rcrida.jcsp.solver.InconclusiveSearchException;
 import io.github.rcrida.jcsp.solver.LinearObjective;
-import io.github.rcrida.jcsp.solver.ObjectiveCut;
+import io.github.rcrida.jcsp.solver.optimization.ObjectiveCut;
 import io.github.rcrida.jcsp.solver.RestartRandomization;
 import io.github.rcrida.jcsp.solver.Solver;
 import io.github.rcrida.jcsp.solver.SolverConfig;

@@ -64,9 +64,10 @@ import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
-import io.github.rcrida.jcsp.solver.BranchAndBoundSolver;
+import io.github.rcrida.jcsp.solver.optimization.BranchAndBoundSolver;
 import io.github.rcrida.jcsp.control.Cancellation;
 import io.github.rcrida.jcsp.solver.LinearObjective;
+import io.github.rcrida.jcsp.solver.optimization.lp.LpModelBuilder;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.Nullable;
 import org.xcsp.common.Condition;
@@ -2668,7 +2669,7 @@ final class Xcsp3CallbackHandler implements XCallbacks2 {
      * coefficients/domains, but never sound once negated for {@code maximize} (the fill it would
      * need there is each variable's domain <em>maximum</em>, not zero, to stay a valid bound).
      * Negating the coefficients up front sidesteps that distinction entirely: {@link
-     * io.github.rcrida.jcsp.solver.lp.LpModelBuilder}'s LP relaxation (which {@code instanceof
+     * LpModelBuilder}'s LP relaxation (which {@code instanceof
      * LinearObjective} unlocks in {@link BranchAndBoundSolver}) reads each variable's real domain
      * bounds directly from the {@link io.github.rcrida.jcsp.ConstraintSatisfactionProblem} rather
      * than going through {@code applyAsDouble}'s fill convention at all, so it's sound for any

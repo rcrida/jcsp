@@ -1,6 +1,7 @@
 package io.github.rcrida.jcsp.domains;
 
 import io.github.rcrida.jcsp.constraints.Propagatable;
+import io.github.rcrida.jcsp.solver.optimization.BisectionConditioningSolver;
 import org.jspecify.annotations.NonNull;
 
 import java.util.Comparator;
@@ -23,7 +24,7 @@ import java.util.Set;
  * doesn't touch cardinality.
  * <p>
  * Deliberately <em>not</em> a subtype of {@link BoundedDomain}: every existing {@link
- * BoundedDomain} consumer (e.g. {@link io.github.rcrida.jcsp.constraints.NumericBounds}, {@link io.github.rcrida.jcsp.solver.BisectionConditioningSolver}, {@link
+ * BoundedDomain} consumer (e.g. {@link io.github.rcrida.jcsp.constraints.NumericBounds}, {@link BisectionConditioningSolver}, {@link
  * io.github.rcrida.jcsp.ConstraintSatisfactionProblem}'s {@code CONTINUOUS_COMPATIBLE_CONSTRAINTS} whitelist check) does
  * an {@code instanceof BoundedDomain} check and then immediately treats the result as {@link
  * Number} — interval-arithmetic narrowing, midpoint bisection, {@link Number#doubleValue} bounds

@@ -5,6 +5,7 @@ import io.github.rcrida.jcsp.assignments.LightweightSets;
 import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
 import io.github.rcrida.jcsp.control.SolverLimits;
 import io.github.rcrida.jcsp.solver.Inference;
+import io.github.rcrida.jcsp.solver.optimization.BranchAndBoundSolver;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.AccessLevel;
 import lombok.EqualsAndHashCode;
@@ -207,7 +208,7 @@ public class NogoodStore {
      * <p>
      * A nogood is ordinarily unconditional -- a combination of values that violates the problem's own
      * constraints, true for as long as the problem is. A search that prunes by a bound of its own
-     * breaks that: {@link io.github.rcrida.jcsp.solver.BranchAndBoundSolver} derives its reasons from
+     * breaks that: {@link BranchAndBoundSolver} derives its reasons from
      * domains its incumbent has narrowed, so "this prefix fails" means "fails while costing less than
      * the incumbent". That holds for the rest of one search, where the incumbent only tightens, and
      * not at all for the next one, which starts unbounded -- there, an inherited nogood can refuse the
