@@ -96,10 +96,19 @@ public class BinaryOffsetConstraint<N extends Number> extends BinaryConstraint<N
         };
     }
 
+    /**
+     * Narrows both bounds, then {@linkplain #forwardCheckInto forward checks} once a side holds a
+     * single value: that removes what bounds cannot, a {@link Operator#NEQ} value and the boundary
+     * value a strict {@link Operator#LT}/{@link Operator#GT} excludes. {@link Operator#NEQ} narrows
+     * no bound.
+     */
     @Override
     @SuppressWarnings("unchecked")
     public Optional<Map<Variable<?>, Domain<?>>> propagate(Map<Variable<?>, Domain<?>> domains) {
-        if (operator == Operator.NEQ) return Optional.of(Map.of());
+        if (operator == Operator.NEQ) {
+            Map<Variable<?>, Domain<?>> updated = new HashMap<>();
+            return forwardCheckInto(domains, updated) ? Optional.of(updated) : Optional.empty();
+        }
         Domain<N> lDomain = (Domain<N>) domains.get(getLeft());
         Domain<N> rDomain = (Domain<N>) domains.get(getRight());
         double o = offset.doubleValue();
@@ -123,7 +132,7 @@ public class BinaryOffsetConstraint<N extends Number> extends BinaryConstraint<N
         Map<Variable<?>, Domain<?>> updated = new HashMap<>();
         if (!NumericBounds.narrowInto(updated, getLeft(), lDomain, newLMin, newLMax)) return Optional.empty();
         if (!NumericBounds.narrowInto(updated, getRight(), rDomain, newRMin, newRMax)) return Optional.empty();
-        return Optional.of(updated);
+        return forwardCheckInto(domains, updated) ? Optional.of(updated) : Optional.empty();
     }
 
     /**

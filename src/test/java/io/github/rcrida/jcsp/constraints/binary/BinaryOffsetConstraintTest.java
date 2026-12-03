@@ -132,6 +132,55 @@ public class BinaryOffsetConstraintTest {
         assertThat(result.get()).isEmpty();
     }
 
+    // --- propagate: forward checking once a side is a single value ---
+
+    @Test void propagate_neq_leftSingleton_removesTheOneRightValueItRulesOut() {
+        Variable<Integer> il = VARIABLE_FACTORY.create("il_fc1"), ir = VARIABLE_FACTORY.create("ir_fc1");
+        var result = BinaryOffsetConstraint.of(il, 1, Operator.NEQ, ir)
+                .propagate(Map.of(il, IntRangeDomain.of(2, 2), ir, IntRangeDomain.of(0, 5))).orElseThrow();
+        assertThat(result.containsKey(il)).isFalse();
+        assertThat(((DiscreteDomain<Integer>) result.get(ir)).toList()).containsExactly(0, 1, 2, 4, 5);
+    }
+
+    @Test void propagate_neq_rightSingleton_removesTheOneLeftValueItRulesOut() {
+        Variable<Integer> il = VARIABLE_FACTORY.create("il_fc2"), ir = VARIABLE_FACTORY.create("ir_fc2");
+        var result = BinaryOffsetConstraint.of(il, 1, Operator.NEQ, ir)
+                .propagate(Map.of(il, IntRangeDomain.of(0, 5), ir, IntRangeDomain.of(2, 2))).orElseThrow();
+        assertThat(((DiscreteDomain<Integer>) result.get(il)).toList()).containsExactly(0, 2, 3, 4, 5);
+        assertThat(result.containsKey(ir)).isFalse();
+    }
+
+    @Test void propagate_neq_bothSingletonAndEqualAfterOffset_infeasible() {
+        Variable<Integer> il = VARIABLE_FACTORY.create("il_fc3"), ir = VARIABLE_FACTORY.create("ir_fc3");
+        assertThat(BinaryOffsetConstraint.of(il, 1, Operator.NEQ, ir)
+                .propagate(Map.of(il, IntRangeDomain.of(2, 2), ir, IntRangeDomain.of(3, 3)))).isEmpty();
+    }
+
+    @Test void propagate_neq_neitherSingleton_noChange() {
+        Variable<Integer> il = VARIABLE_FACTORY.create("il_fc4"), ir = VARIABLE_FACTORY.create("ir_fc4");
+        assertThat(BinaryOffsetConstraint.of(il, 1, Operator.NEQ, ir)
+                .propagate(Map.of(il, IntRangeDomain.of(0, 5), ir, IntRangeDomain.of(0, 5))).orElseThrow()).isEmpty();
+    }
+
+    @Test void propagate_lt_rightSingleton_removesTheBoundaryValueBoundsKeep() {
+        // il + 1 < 4: bounds clip il to [0, 3], forward checking removes 3 too
+        Variable<Integer> il = VARIABLE_FACTORY.create("il_fc5"), ir = VARIABLE_FACTORY.create("ir_fc5");
+        var result = BinaryOffsetConstraint.of(il, 1, Operator.LT, ir)
+                .propagate(Map.of(il, IntRangeDomain.of(0, 5), ir, IntRangeDomain.of(4, 4))).orElseThrow();
+        assertThat(((DiscreteDomain<Integer>) result.get(il)).toList()).containsExactly(0, 1, 2);
+    }
+
+    @Test void propagate_lt_bothSingletonAtTheBoundary_infeasible() {
+        Variable<Integer> il = VARIABLE_FACTORY.create("il_fc6"), ir = VARIABLE_FACTORY.create("ir_fc6");
+        assertThat(BinaryOffsetConstraint.of(il, 1, Operator.LT, ir)
+                .propagate(Map.of(il, IntRangeDomain.of(3, 3), ir, IntRangeDomain.of(4, 4)))).isEmpty();
+    }
+
+    @Test void propagate_neq_singletonAgainstAnInterval_leavesTheIntervalAlone() {
+        var result = BinaryOffsetConstraint.of(L, O, Operator.NEQ, R).propagate(domains(2, 2, 0, 10));
+        assertThat(result.orElseThrow()).isEmpty();
+    }
+
     @Test void propagate_leq_clipsLeftMaxOnly() {
         // L=[0,10], R=[3,8], L+3<=R: L.max=min(10,8-3)=5; R.min=max(3,0+3)=3 unchanged
         var result = BinaryOffsetConstraint.of(L, O, Operator.LEQ, R).propagate(domains(0, 10, 3, 8)).orElseThrow();

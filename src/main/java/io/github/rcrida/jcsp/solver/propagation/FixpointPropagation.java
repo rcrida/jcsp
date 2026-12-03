@@ -59,6 +59,7 @@ import io.github.rcrida.jcsp.constraints.nary.DistinctVectorsConstraint;
 import io.github.rcrida.jcsp.constraints.nary.GlobalCardinalityConstraint;
 import io.github.rcrida.jcsp.constraints.nary.GlobalCardinalityVariableConstraint;
 import io.github.rcrida.jcsp.constraints.nary.AndConstraint;
+import io.github.rcrida.jcsp.constraints.nary.NotAndConstraint;
 import io.github.rcrida.jcsp.constraints.nary.ImplicationConstraint;
 import io.github.rcrida.jcsp.constraints.nary.IncreasingConstraint;
 import io.github.rcrida.jcsp.constraints.nary.InverseConstraint;
@@ -245,6 +246,7 @@ public class FixpointPropagation {
             FixpointConsistency.of(ReifiedConstraint.class),
             FixpointConsistency.of(ImplicationConstraint.class),
             FixpointConsistency.of(AndConstraint.class),
+            FixpointConsistency.of(NotAndConstraint.class),
             FixpointConsistency.of(SubsetConstraint.class),
             FixpointConsistency.of(DisjointConstraint.class),
             FixpointConsistency.of(IntersectionCardinalityConstraint.class),

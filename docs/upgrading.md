@@ -2,6 +2,13 @@
 
 What changes for a caller in each release that changed anything visible. Newest first.
 
+## Upgrading from 6.0
+
+- **Offset and absolute-difference constraints prune more.** Once one side of a `BinaryOffsetConstraint` or `AbsoluteDifferenceConstraint` holds a single value, every value of the other side it rules out is removed, not only those outside the bounds. `NEQ` used to prune nothing, so in 6.0.0 a false reification indicator over either constraint narrowed nothing despite the note below.
+- **`AndConstraint` is `Negatable`.** Its negation is the new `NotAndConstraint`, so a false indicator over a conjunction now propagates as a clause: once every conjunct but one holds, the last is forced to fail.
+
+Neither changes a solution set; node counts and solve times can change.
+
 ## Upgrading from 5.1
 
 6.0.0 reorganises packages so that each depends only on those below it, with no cycles, and splits `solver` into subpackages. The reorganisation changes no behaviour; most code only needs its imports updated:

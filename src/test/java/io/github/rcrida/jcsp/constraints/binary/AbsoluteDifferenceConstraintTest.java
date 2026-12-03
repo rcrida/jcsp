@@ -87,12 +87,55 @@ public class AbsoluteDifferenceConstraintTest {
         assertThat(AbsoluteDifferenceConstraint.of(L, R, Operator.LEQ, 3.0)).isEqualTo(a);
     }
 
-    // --- propagate: NEQ skipped ---
+    // --- propagate: NEQ narrows no bound ---
 
     @Test void propagate_neq_noChange() {
         var result = AbsoluteDifferenceConstraint.of(L, R, Operator.NEQ, 0.0).propagate(intervals(0, 10, 0, 10));
         assertThat(result).isPresent();
         assertThat(result.get()).isEmpty();
+    }
+
+    // --- propagate: forward checking once a side is a single value ---
+
+    @Test void propagate_eq_leftSingleton_removesTheMiddleValueBoundsKeep() {
+        // |2 - ir| == 1: bounds clip ir to [1, 3], forward checking removes 2
+        Variable<Integer> il = F.create("il_fc1"), ir = F.create("ir_fc1");
+        var result = AbsoluteDifferenceConstraint.of(il, ir, Operator.EQ, 1)
+                .propagate(Map.of(il, IntRangeDomain.of(2, 2), ir, IntRangeDomain.of(0, 5))).orElseThrow();
+        assertThat(((DiscreteDomain<Integer>) result.get(ir)).toList()).containsExactly(1, 3);
+    }
+
+    @Test void propagate_eq_rightSingleton_removesTheMiddleValueBoundsKeep() {
+        Variable<Integer> il = F.create("il_fc2"), ir = F.create("ir_fc2");
+        var result = AbsoluteDifferenceConstraint.of(il, ir, Operator.EQ, 1)
+                .propagate(Map.of(il, IntRangeDomain.of(2, 3), ir, IntRangeDomain.of(2, 2))).orElseThrow();
+        assertThat(((DiscreteDomain<Integer>) result.get(il)).toList()).containsExactly(3);
+    }
+
+    @Test void propagate_eq_onlyTheMiddleValueLeft_infeasible() {
+        Variable<Integer> il = F.create("il_fc3"), ir = F.create("ir_fc3");
+        assertThat(AbsoluteDifferenceConstraint.of(il, ir, Operator.EQ, 1)
+                .propagate(Map.of(il, IntRangeDomain.of(2, 2), ir, NumericDiscreteDomain.of(0, 2, 4)))).isEmpty();
+    }
+
+    @Test void propagate_neq_singleton_removesTheValuesAtTheBoundOnEitherSide() {
+        Variable<Integer> il = F.create("il_fc4"), ir = F.create("ir_fc4");
+        var result = AbsoluteDifferenceConstraint.of(il, ir, Operator.NEQ, 1)
+                .propagate(Map.of(il, IntRangeDomain.of(2, 2), ir, IntRangeDomain.of(0, 5))).orElseThrow();
+        assertThat(((DiscreteDomain<Integer>) result.get(ir)).toList()).containsExactly(0, 2, 4, 5);
+    }
+
+    @Test void propagate_geq_singleton_removesTheBandAroundIt() {
+        Variable<Integer> il = F.create("il_fc5"), ir = F.create("ir_fc5");
+        var result = AbsoluteDifferenceConstraint.of(il, ir, Operator.GEQ, 2)
+                .propagate(Map.of(il, IntRangeDomain.of(3, 3), ir, IntRangeDomain.of(0, 6))).orElseThrow();
+        assertThat(((DiscreteDomain<Integer>) result.get(ir)).toList()).containsExactly(0, 1, 5, 6);
+    }
+
+    @Test void propagate_neq_neitherSingleton_noChange() {
+        Variable<Integer> il = F.create("il_fc6"), ir = F.create("ir_fc6");
+        assertThat(AbsoluteDifferenceConstraint.of(il, ir, Operator.NEQ, 1)
+                .propagate(Map.of(il, IntRangeDomain.of(0, 5), ir, IntRangeDomain.of(0, 5))).orElseThrow()).isEmpty();
     }
 
     // --- propagate: both discrete ---

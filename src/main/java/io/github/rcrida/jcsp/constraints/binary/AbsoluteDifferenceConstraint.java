@@ -34,8 +34,11 @@ import java.util.Set;
  *   <li>{@link Operator#GEQ}/{@link Operator#GT}: infeasibility detection only —
  *       returns empty when no (x, y) pair can achieve the required distance; the feasible
  *       region excludes a middle band, so it can't be expressed as a simple bounds clip.</li>
- *   <li>{@link Operator#NEQ}: skipped (delegated to AC3).</li>
+ *   <li>{@link Operator#NEQ}: no bounds narrowing.</li>
  * </ul>
+ * Every operator then {@linkplain #forwardCheckInto forward checks} once a side holds a single
+ * value, removing the values bounds leave behind: the middle of {@code |x − 2| = 1}, the band
+ * {@code GEQ}/{@code GT} exclude, the two values {@code NEQ} excludes.
  */
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true)
@@ -71,7 +74,7 @@ public class AbsoluteDifferenceConstraint<N extends Number> extends BinaryConstr
     @Override
     @SuppressWarnings("unchecked")
     public Optional<Map<Variable<?>, Domain<?>>> propagate(Map<Variable<?>, Domain<?>> domains) {
-        if (operator == Operator.NEQ) return Optional.of(Map.of());
+        if (operator == Operator.NEQ) return forwardChecked(domains, new HashMap<>());
         Domain<N> lDomain = (Domain<N>) domains.get(getLeft());
         Domain<N> rDomain = (Domain<N>) domains.get(getRight());
 
@@ -85,7 +88,7 @@ public class AbsoluteDifferenceConstraint<N extends Number> extends BinaryConstr
             double maxDist = Math.max(lMax - rMin, rMax - lMin);
             // GT requires strictly greater: equal max-distance is infeasible for GT but not GEQ
             if (operator == Operator.GT ? maxDist <= d : maxDist < d) return Optional.empty();
-            return Optional.of(Map.of());
+            return forwardChecked(domains, new HashMap<>());
         }
 
         // LEQ, LT, EQ: |x−y| ≤ d ⟺ y−d ≤ x ≤ y+d (and symmetric for y)
@@ -104,7 +107,12 @@ public class AbsoluteDifferenceConstraint<N extends Number> extends BinaryConstr
         Map<Variable<?>, Domain<?>> updated = new HashMap<>();
         if (!NumericBounds.narrowInto(updated, getLeft(), lDomain, newLMin, newLMax)) return Optional.empty();
         if (!NumericBounds.narrowInto(updated, getRight(), rDomain, newRMin, newRMax)) return Optional.empty();
-        return Optional.of(updated);
+        return forwardChecked(domains, updated);
+    }
+
+    private Optional<Map<Variable<?>, Domain<?>>> forwardChecked(Map<Variable<?>, Domain<?>> domains,
+                                                                 Map<Variable<?>, Domain<?>> updated) {
+        return forwardCheckInto(domains, updated) ? Optional.of(updated) : Optional.empty();
     }
 
     /**

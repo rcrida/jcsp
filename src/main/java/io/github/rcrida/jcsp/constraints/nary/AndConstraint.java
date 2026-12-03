@@ -4,6 +4,7 @@ import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.domains.DomainOverlay;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.Constraint;
+import io.github.rcrida.jcsp.constraints.Negatable;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
@@ -16,6 +17,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 /**
@@ -24,15 +26,17 @@ import java.util.stream.Collectors;
  * one is needed as a unit — chiefly as the {@code body} of {@link ReifiedConstraint}/{@link
  * ImplicationConstraint} (reifying "all of these hold" as one indicator) — since without it, a group
  * of constraints can only ever be added to a CSP directly (already an implicit conjunction) and never
- * referenced as one object. Deliberately has no negated counterpart: {@code NOT(AND(...))} is
- * {@code OR} of each conjunct's own negation, and generically negating an arbitrary {@link
- * Constraint} isn't something this codebase provides (the same limitation documented for
- * {@code Xcsp3CallbackHandler}'s {@code HALF_TO} reification gap).
+ * referenced as one object. Its {@link #negation()} is a {@link NotAndConstraint}, which propagates
+ * as a clause through the conjuncts' own negations, so a false indicator narrows only when the one
+ * conjunct left open is {@link Negatable}.
  */
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true)
-public class AndConstraint extends NaryConstraint implements Propagatable {
+public class AndConstraint extends NaryConstraint implements Propagatable, Negatable {
     @Getter @NonNull private final Set<Constraint> conjuncts;
+    /** Each {@link Negatable} conjunct's {@link Propagatable} negation, built on first use. */
+    @EqualsAndHashCode.Exclude
+    private final AtomicReference<Map<Constraint, Propagatable>> conjunctNegations = new AtomicReference<>();
 
     public static AndConstraint of(@NonNull Set<Constraint> conjuncts) {
         Set<Variable<?>> vars = conjuncts.stream()
@@ -52,24 +56,53 @@ public class AndConstraint extends NaryConstraint implements Propagatable {
                 .collect(Collectors.joining(" AND ", "(", ")"));
     }
 
+    /** {@code NOT} this conjunction, as a {@link NotAndConstraint}. */
+    @Override
+    public NotAndConstraint negation() {
+        return NotAndConstraint.of(this);
+    }
+
     /**
-     * True only when every conjunct is guaranteed satisfied: a {@link Propagatable} conjunct via its
-     * own override, a non-{@link Propagatable} conjunct only once every one of its variables is
-     * singleton (via {@link Propagatable#allSingletonReason}) and the resulting ground assignment
-     * satisfies it. Worth implementing (rather than the inherited default {@code false}) specifically
-     * because {@link ReifiedConstraint#propagate} already calls a {@link Propagatable} body's
-     * {@code isNecessarilySatisfied} to force its indicator {@code true} early — the situation an
-     * {@link AndConstraint} sitting inside a reification directly benefits from.
+     * True only when every conjunct {@linkplain #isEntailed is entailed}. {@link
+     * ReifiedConstraint#propagate} asks a {@link Propagatable} body this to force its indicator
+     * {@code true} early.
      */
     @Override
     public boolean isNecessarilySatisfied(@NonNull Map<Variable<?>, Domain<?>> domains) {
-        return conjuncts.stream().allMatch(c -> necessarilySatisfied(c, domains));
+        return conjuncts.stream().allMatch(c -> isEntailed(c, domains));
     }
 
-    private static boolean necessarilySatisfied(Constraint c, Map<Variable<?>, Domain<?>> domains) {
-        if (c instanceof Propagatable p) return p.isNecessarilySatisfied(domains);
-        Map<Variable<?>, Object> singletons = Propagatable.allSingletonReason(c.getVariables(), domains);
-        return singletons.size() == c.getVariables().size() && c.isSatisfiedBy(Valuation.of(singletons));
+    /**
+     * Whether {@code conjunct}, one of {@link #conjuncts}, holds for every assignment {@code domains}
+     * allow: its own {@link Propagatable#isNecessarilySatisfied} says so, or its {@link Negatable}
+     * negation is infeasible, or every one of its variables is a single value that satisfies it.
+     */
+    boolean isEntailed(@NonNull Constraint conjunct, @NonNull Map<Variable<?>, Domain<?>> domains) {
+        if (conjunct instanceof Propagatable p && p.isNecessarilySatisfied(domains)) return true;
+        Propagatable negation = negationOf(conjunct);
+        if (negation != null && negation.propagate(domains).isEmpty()) return true;
+        Map<Variable<?>, Object> singletons = Propagatable.allSingletonReason(conjunct.getVariables(), domains);
+        return singletons.size() == conjunct.getVariables().size() && conjunct.isSatisfiedBy(Valuation.of(singletons));
+    }
+
+    /** {@code conjunct}'s {@link Negatable#negation()} when it is {@link Propagatable}, else {@code null}. */
+    @Nullable Propagatable negationOf(@NonNull Constraint conjunct) {
+        return conjunctNegations().get(conjunct);
+    }
+
+    private Map<Constraint, Propagatable> conjunctNegations() {
+        Map<Constraint, Propagatable> cached = conjunctNegations.get();
+        if (cached == null) {
+            cached = new HashMap<>();
+            for (Constraint conjunct : conjuncts) {
+                if (conjunct instanceof Negatable negatable && negatable.negation() instanceof Propagatable negation) {
+                    cached.put(conjunct, negation);
+                }
+            }
+            cached = Map.copyOf(cached);
+            conjunctNegations.set(cached);
+        }
+        return cached;
     }
 
     /**

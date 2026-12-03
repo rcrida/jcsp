@@ -141,3 +141,4 @@ section instead.
 | [0077](0077-choose-the-variable-heuristic-per-instance-at-restarts.md) | Choose the variable heuristic per instance, at restarts | Rejected |
 | [0078](0078-credit-the-constraint-that-failed.md) | Credit the constraint that failed | Rejected |
 | [0079](0079-packages-are-layered-and-acyclic.md) | Packages are layered and acyclic | Accepted |
+| [0080](0080-constraints-ac3-never-sees-do-their-own-forward-checking.md) | Constraints AC3 never sees do their own forward checking | Accepted |

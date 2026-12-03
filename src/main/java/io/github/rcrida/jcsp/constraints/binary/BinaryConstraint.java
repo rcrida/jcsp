@@ -7,11 +7,15 @@ import lombok.experimental.SuperBuilder;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.constraints.Constraint;
+import io.github.rcrida.jcsp.domains.DiscreteDomain;
+import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
 
 import java.util.Collection;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Represents a binary constraint in a constraint satisfaction problem (CSP).
@@ -100,6 +104,60 @@ public abstract class BinaryConstraint<L, R> implements Constraint {
      * relation can tell which side {@code toValues} belongs to.
      */
     public boolean mayPruneAlongArc(boolean arcFromLeft, @NonNull Collection<?> toValues) {
+        return true;
+    }
+
+    /**
+     * Forward checking: once either side holds a single value, deletes every value of the other,
+     * {@link DiscreteDomain} side that {@link #isSatisfiedBy(Object, Object)} rejects against it.
+     * Reads each side from {@code updated} when present, else from {@code domains}, and records any
+     * narrowing in {@code updated}.
+     * <p>
+     * For a propagator whose own narrowing is bounds-only: AC3 removes those values for a
+     * constraint in the problem, but a reified body, its negation or a conjunct is never one of
+     * AC3's arcs, so this is the only place they go.
+     *
+     * @return {@code false} if a side is left with no value
+     */
+    @SuppressWarnings("unchecked")
+    protected boolean forwardCheckInto(@NonNull Map<Variable<?>, Domain<?>> domains,
+                                       @NonNull Map<Variable<?>, Domain<?>> updated) {
+        Domain<L> leftDomain = (Domain<L>) current(left, domains, updated);
+        Domain<R> rightDomain = (Domain<R>) current(right, domains, updated);
+        if (leftDomain.isSingleton() && rightDomain instanceof DiscreteDomain<R> discrete) {
+            L leftValue = leftDomain.singleValue().orElseThrow();
+            if (!retainInto(updated, right, discrete, rightValue -> isSatisfiedBy(leftValue, rightValue))) {
+                return false;
+            }
+            rightDomain = (Domain<R>) current(right, domains, updated);
+        }
+        if (rightDomain.isSingleton() && leftDomain instanceof DiscreteDomain<L> discrete) {
+            R rightValue = rightDomain.singleValue().orElseThrow();
+            return retainInto(updated, left, discrete, leftValue -> isSatisfiedBy(leftValue, rightValue));
+        }
+        return true;
+    }
+
+    private static Domain<?> current(Variable<?> variable, Map<Variable<?>, Domain<?>> domains,
+                                     Map<Variable<?>, Domain<?>> updated) {
+        Domain<?> narrowed = updated.get(variable);
+        return narrowed != null ? narrowed : domains.get(variable);
+    }
+
+    /** Records {@code domain} without the values {@code keep} rejects, if any; {@code false} if none is kept. */
+    private static <T> boolean retainInto(Map<Variable<?>, Domain<?>> updated, Variable<?> variable,
+                                          DiscreteDomain<T> domain, Predicate<T> keep) {
+        DiscreteDomain.Builder<T> builder = null;
+        for (T value : domain.toList()) {
+            if (!keep.test(value)) {
+                if (builder == null) builder = domain.toBuilder();
+                builder.delete(value);
+            }
+        }
+        if (builder == null) return true;
+        DiscreteDomain<T> narrowed = builder.build();
+        if (narrowed.isEmpty()) return false;
+        updated.put(variable, narrowed);
         return true;
     }
 

@@ -276,6 +276,37 @@ public class AndConstraintTest {
         assertThat(and.isNecessarilySatisfied(Map.of(A, IntRangeDomain.of(4, 4)))).isFalse();
     }
 
+    @Test
+    void isNecessarilySatisfied_negatableConjunctWhoseNegationIsInfeasible_true() {
+        val and = AndConstraint.of(Set.of(UnaryComparatorConstraint.of(X, Operator.GEQ, 3.0)));
+        assertThat(and.isNecessarilySatisfied(Map.of(X, IntervalDomain.of(4, 10)))).isTrue();
+    }
+
+    // --- negation() ---
+
+    @Test
+    void negation_isTheNotAndOfThisConjunction() {
+        val and = AndConstraint.of(Set.of(A_EQ_3, C_EQ_4));
+        assertThat(and.negation()).isEqualTo(NotAndConstraint.of(and));
+        assertThat(and.negation().getVariables()).isEqualTo(and.getVariables());
+    }
+
+    @Test
+    void negationOf_nonNegatableConjunct_null() {
+        val and = AndConstraint.of(Set.of(A_EQ_3, A_EQ_3_NON_PROPAGATABLE));
+        assertThat(and.negationOf(A_EQ_3_NON_PROPAGATABLE)).isNull();
+        assertThat(and.negationOf(A_EQ_3)).isEqualTo(A_EQ_3.negation());
+    }
+
+    @Test
+    void negationOf_negatableConjunctWhoseNegationIsNotPropagatable_null() {
+        Constraint conjunct = org.mockito.Mockito.mock(Constraint.class,
+                org.mockito.Mockito.withSettings().extraInterfaces(io.github.rcrida.jcsp.constraints.Negatable.class));
+        org.mockito.Mockito.when(conjunct.getVariables()).thenReturn(Set.of(A));
+        org.mockito.Mockito.when(((io.github.rcrida.jcsp.constraints.Negatable) conjunct).negation()).thenReturn(A_EQ_3_NON_PROPAGATABLE);
+        assertThat(AndConstraint.of(Set.of(conjunct)).negationOf(conjunct)).isNull();
+    }
+
     // --- solver integration: the motivating use case, AndConstraint as a reification body ---
 
     @Test
