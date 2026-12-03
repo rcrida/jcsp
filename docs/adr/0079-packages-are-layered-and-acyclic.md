@@ -67,7 +67,7 @@ but keeps 27 cycles in the way of reading or splitting any package.
 
 ## Consequences
 
-- 6.0.0 is source-incompatible: callers update imports (README has the table). Behaviour is
+- 6.0.0 is source-incompatible: callers update imports ([docs/upgrading.md](../upgrading.md) has the table). Behaviour is
   unchanged.
 - A dependency pointing up, or a new cycle, now fails the build; a type's package says how low in
   the stack it can be used.

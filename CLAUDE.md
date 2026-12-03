@@ -27,7 +27,9 @@ mvn deploy    # Sign, package, and publish to Maven Central
 
 Requires GPG key and Maven Central token in `~/.m2/settings.xml` under server id `central`.
 
-When creating a new release: bump the version in `pom.xml`, update `README.md` (installation version + any new features/API changes), commit, tag, push, and create a GitHub release.
+When creating a new release: bump the version in `pom.xml`, update `README.md`'s installation version, add an "Upgrading from" section to `docs/upgrading.md` for any API or behaviour change, document new features in `docs/guide.md` (usage) or `docs/how-it-works.md` (internals), commit, tag, push, and create a GitHub release.
+
+`README.md` is a short landing page: keep its feature list to one line per area and put detail in `docs/`.
 
 ## Build & Test Commands
 

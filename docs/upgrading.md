@@ -1,0 +1,103 @@
+# Upgrading jcsp
+
+What changes for a caller in each release that changed anything visible. Newest first.
+
+## Upgrading from 5.1
+
+6.0.0 reorganises packages so that each depends only on those below it, with no cycles, and splits `solver` into subpackages. Behaviour is unchanged; most code only needs its imports updated:
+
+| Type | Was in `io.github.rcrida.jcsp.` | Now in `io.github.rcrida.jcsp.` |
+|---|---|---|
+| `Cancellation` | `solver` | `control` |
+| `SolverLimits`, `Statistics` | `assignments` | `control` |
+| `Assignment`, `NogoodStore` | `assignments` | `search` |
+| `SolverListener`, `SearchTreeListener`, `PropagationListener`, `OptimizationListener`, `LocalSolverListener` | `solver.listener` | `search.listener` |
+| `Propagatable`, `PropagationResult` | `consistency` | `constraints` |
+| `Arc` | `consistency.arc` | `constraints.binary` |
+| `DomainOverlay` | `consistency` | `domains` |
+| `Inference` | `consistency` | `solver` |
+| `AssignmentDomain` | `domains` | `solver.tree.decomposition` |
+| `LocalSolver`, `LocalSolverConfig`, `MinConflictsSolver`, `TabuSearchSolver`, `WalkSATSolver`, `RaceLocalSolver`, `IndependentSubproblemLocalSolver`, `LargeNeighborhoodSolver`, `SetDomainMoves` | `solver` | `solver.local` |
+| `InitialAssignmentFactory`, `RandomAssignmentFactory`, `GreedyAssignmentFactory`, `FallbackAssignmentFactory` | `solver.assignmentfactory` | `solver.local.assignmentfactory` |
+| `BranchAndBoundSolver`, `NeighbourhoodSearchSolver`, `BoundedFirstSolution`, `IncumbentSeeder`, `ObjectiveCut`, `BisectionConditioningSolver` | `solver` | `solver.optimization` |
+| `LpBound`, `LpModelBuilder` | `solver.lp` | `solver.optimization.lp` |
+| `LargeNeighbourhoodSearch`, `NeighbourhoodSchedule`, `NeighbourhoodGenerator`, `NeighbourhoodRoot`, `DecisionSource` | `solver.neighbourhood` | `solver.optimization.neighbourhood` |
+| `DomWdegLubySearch`, `RestartSchedule`, `RestartNogoods` | `solver` | `solver.backtrackingsearch` |
+| `FixpointPropagation`, `PropagationFixpointSolver`, `NodeConsistentSolver`, `SetBranchingSolver` | `solver` | `solver.propagation` |
+
+`Solver`, `BoundSolver`, `SolverConfig`, `LinearObjective`, `RestartRandomization` and the exceptions stay in `solver`; `Valuation` stays in `assignments`.
+
+Signature changes:
+- **`PropagationResult.feasible(domains)`** takes no reason: a feasible result never carried one.
+- **`MAC`** takes a `Valuation` and no longer implements `Inference`; `MAC.INSTANCE` is typed `MAC`.
+- **Removed:** `Arc.toAssignment`.
+
+## Upgrading from 5.0
+
+Nothing is removed and no signature changes. One behaviour change is visible to code that reads a starred table: `NaryStarredTuplesConstraint.getTuples()` now returns each tuple with only its non-starred cells, a scope variable it leaves out being starred there, where it used to map every scope variable and use `STAR` for the starred ones. `NaryStarredTuplesConstraint.of(tuples)` and `starredTuplesConstraint` still accept `STAR` entries; `of(scope, tuples)` takes the sparse form directly. On a wide table that stars most of each row this is far smaller: one competition instance went from exhausting an 8GB heap to parsing.
+
+## Upgrading from 4.x
+
+Values a solve stores, and values a constraint is judged on, are now a `Valuation`: a variable→value mapping and nothing else. An `Assignment` is a `Valuation` plus the solve's statistics, listener and cancellation, so code passing assignments in still compiles; code that names the type it gets back, or implements a constraint, may not.
+
+- **`Constraint.isSatisfiedBy` takes a `Valuation`.** A custom `Constraint` must override `isSatisfiedBy(Valuation)`. Calling it with an `Assignment` is unchanged.
+- **`predicateConstraint` takes a `Predicate<Valuation>`.** A lambda passed inline compiles unchanged; a predicate held in a `Predicate<Assignment>` variable no longer fits.
+- **Table tuples are valuations.** `tuplesConstraint` and `conflictTuplesConstraint` accept `Set<? extends Valuation>`, so `Assignment.of(...)` tuples still compile, but `Valuation.of(...)` holds no statistics and halves a large table's memory. `NaryTuplesConstraint.getTuples()` and `NaryConflictTuplesConstraint.getConflicts()` return `Set<Valuation>`.
+- **`AssignmentDomain` is a `DiscreteSetDomain<Valuation>`**, for code that reads tree decomposition's clique values.
+- **Removed:** `Assignment.ofTrusted` (use `Assignment.builder()`, which no longer copies, or `toBuilder()` to carry an assignment's statistics, listener and cancellation over) and `Assignment.extractPartialAssignment` (use `partialValuation`, which holds the same entries and compares equal).
+- **Deprecated:** `TreeSolver`'s four-argument constructor; pass the solve's `Statistics`.
+
+Statistics now count tree-structured search, which they used to miss, and no longer double once per independent component when component solutions merge, so node counts may differ from 4.x.
+
+## Upgrading from 4.2
+
+One source-incompatible change, reachable only by naming the domain type rather than calling its factory, which is why this is a minor release rather than a major one:
+
+- **`IntRangeDomain` is now just the factory.** `IntRangeDomain.of(min, max)` returns a `NumericSetDomain<Integer>` whose values are the range: it iterates as an array, tests membership by its bounds, narrows by slicing without copying, and prints as `[min..max]`. Passing it straight to `createVariable`, or holding it as a `Domain<Integer>`, `NumericDomain<Integer>` or `DiscreteDomain<Integer>`, compiles unchanged. Declaring a variable or field as `IntRangeDomain`, calling `new IntRangeDomain(...)`, or testing `instanceof IntRangeDomain` no longer compiles: use `NumericSetDomain<Integer>` or one of its interfaces. Code compiled against 4.2 must be recompiled, since the factory's return type changed.
+
+One behaviour change worth noting even though it compiles: an XCSP3 `<intension>` over three or more variables that no recognizer matches and that is too large to tabulate now fails parsing with `UnsupportedXcsp3ConstraintException`, naming the constraint and its expression. It used to become a `PredicateConstraint` checked only once every variable was assigned, which prunes nothing, so such an instance parsed but rarely solved. See [ADR-0067](adr/0067-unrecognized-wide-intensions-fail-parsing.md).
+
+## Upgrading from 3.x
+
+Variables are now issued by the problem they belong to, and the deprecated search-space statistic is gone.
+
+- **Create variables through the builder.** `ConstraintSatisfactionProblem.builder().createVariable(name, domain)` issues the variable and registers its domain in one call, from a `Variable.Factory` the builder owns; the built problem keeps that factory, and `toBuilder()` continues its index space. `Variable.Factory` is now a class, and `Variable.Factory.INSTANCE` is removed — code that made variables with `Variable.Factory.INSTANCE.create(name)` should use `createVariable`, or `new Variable.Factory()` where there is no builder to own one. See [ADR-0060](adr/0060-problem-scoped-indexed-variables.md).
+- **Variables are equal only to themselves.** A factory rejects a name it has already issued, so two variables of one problem never share a name, and `equals` is identity rather than name. A problem refuses a variable that no factory issued, or whose factory is not on the same lineage as the rest (a leaf factory and its ancestors); a variable from an unrelated factory with the same name is a different variable, not a duplicate.
+- **`Statistics.getCurrentSearchSpace()` and `updateCurrentSearchSpace(BigInteger)` are removed**, as announced in 3.1.0. Read `getRootSearchSpace()` for the figure that is stable across runs, or `getRemainingSearchSpace()` for unexplored work. `Xcsp3ProblemRunner` no longer prints a `c search-space-after:` line.
+
+## Upgrading from 3.2
+
+One source-incompatible change, on a path only reachable by constructing a solver internal directly — which is why this is a minor release. Everything reached through `Solver.Factory`, `CSP.Builder` or the constraint factories still compiles unchanged.
+
+- **`TreeDecomposerImpl` takes a `Cancellation` as its second constructor argument.** Clique-domain enumeration is the one long uninterruptible stretch on the satisfaction chain, and it is where `QuadraticAssignment-bur26a` spent 74 seconds before returning nothing. Pass `Cancellation.NEVER` for the old behaviour.
+
+Three behaviour changes that compile silently, each worth checking a caller against:
+
+- **A cancelled or budget-exhausted `getSolution()` now throws where it used to return `Optional.empty()`.** `Optional.empty()` from `getSolution()` means *proven unsatisfiable* and nothing else; a `Cancellation` landing during preprocessing used to be swallowed into an empty result indistinguishable from a refutation, and `Xcsp3ProblemRunner` printed `s UNSATISFIABLE` on the strength of it. `LimitExceededException` and `SolverCancelledException` are unchanged in name and still carry `Statistics`, but now share a new supertype, `InconclusiveSearchException`, alongside the new `RestartsExhaustedException` — catch the supertype if all you need is "it didn't finish". `getSolutions()` is unaffected: it still truncates silently, now in one place rather than several. See [ADR-0043](adr/0043-inconclusive-is-not-unsatisfiable.md).
+- **`Statistics#restarts` is no longer always `0` on the optimization chain.** Branch-and-bound still runs no restarts of its own — that is what keeps a drained `getSolutions()` a proof of optimality — but its starting incumbent now comes from the satisfaction chain's restarting search, whose restarts are counted. `nodesExplored` likewise now includes that search's nodes.
+- **Tree decomposition's clique size cap drops from 1,000,000 to 10,000 joint values.** A decomposition that was previously attempted on a large clique is now declined, falling through to `CutsetConditioning`/`DomWdegLubySearch`. The cap was never a time bound: 1,000,000 combinations each costing a full consistency pass took 74 seconds on one bundled instance and then found nothing. See [ADR-0042](adr/0042-tree-decomposition-cost-control.md).
+
+## Upgrading from 3.1
+
+Two source-incompatible changes, both on paths only reachable by constructing solver internals or deconstructing a domain record directly — which is why this is a minor release rather than a major one. Everything reached through `Solver.Factory`, `CSP.Builder` or the constraint factories is unaffected.
+
+- **`BranchAndBoundSolver.builder()` takes `selectorFactory` in place of `unassignedVariableSelector`.** The field is now an `AdaptiveVariableSelector.Factory`, matching `DomWdegLubySearch`, because an adaptive selector accumulates per-solve state and so has to be built per solve rather than shared. A ready-made selector becomes `constraints -> selector`; `MinimumRemainingValuesSelector` implements `AdaptiveVariableSelector` so it still fits.
+- **`NumericSetDomain` is a three-component record**, `(values, min, max)`, caching its bounds exactly as `IntRangeDomain` does so `getMin`/`getMax` are a field read rather than a scan. The one-argument `NumericSetDomain(Set)` constructor is unchanged and computes the bounds itself; only a record deconstruction pattern or a direct call to the canonical constructor needs updating.
+
+One behaviour change worth noting even though it compiles: the optimization chain's default variable ordering is now dom/wdeg rather than minimum-remaining-values — see **Variable ordering** in the [guide](guide.md#solver-configuration) for how to ask for the old one back.
+
+## Upgrading from 3.0
+
+One rename, and one deprecation; everything else is source- and behaviour-compatible.
+
+- **`DomWdegVariableSelector`'s four search hooks are renamed**, having moved onto the new `AdaptiveVariableSelector` interface (see **Variable ordering** in the [guide](guide.md#solver-configuration)), where they are named for the event rather than for dom/wdeg's response to it: `incrementWeights` → `onConflict`, `recordConflict` → `onValueRejected`, `reseedTieBreak` → `onRestart`, `resetWeights` → `onStagnation`. Signatures are unchanged. Only code that drove a selector directly is affected; callers going through `Solver.Factory` are not.
+- **`Statistics.getCurrentSearchSpace()` is deprecated** (removed in 4.0.0) — see **How far did it get?** in the [guide](guide.md#solver-configuration) for the two figures that replace it.
+
+## Upgrading from 2.x
+
+Three changes need attention; everything else is source- and behaviour-compatible.
+
+- **Nogood learning (CDCL) is now off by default.** `SolverConfig.nogoodLearningEnabled` became a tri-state `Boolean` where unset means off — measured as a net cost across the bundled corpus (same 72 instances solved either way, 18 faster without it, none reliably slower). Pass `nogoodLearningEnabled(true)` to keep 2.x behaviour. See [ADR-0030](adr/0030-nogood-learning-is-not-cdcl.md).
+- **`SolverConfig.isNogoodLearningEnabled()` is gone.** Lombok generates `getNogoodLearningEnabled()` for the `Boolean`, which reports what was *configured*; call `learningEnabled()` for what the solver will actually *do*.
+- **`BinaryComparatorConstraint.of(x, Operator.NEQ, y)` now throws `IllegalArgumentException`.** It previously built a constraint that advertised propagation it never performed — disequality has no bounds narrowing to offer. Use `notEqualsConstraint(x, y)` (`BinaryNotEqualsConstraint`), which propagates properly and is generic over any `T`, not just `Comparable`.
+
