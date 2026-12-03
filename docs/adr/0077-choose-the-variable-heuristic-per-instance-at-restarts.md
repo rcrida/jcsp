@@ -1,6 +1,6 @@
 # 0077. Choose the variable heuristic per instance, at restarts
 
-**Status**: Proposed
+**Status**: Rejected
 
 ## Context
 
@@ -34,7 +34,7 @@ solver without a training corpus:
   last-conflict so as not to bias the comparison; whether arms shared constraint weights is not
   discussed.
 
-## Decision (proposed)
+## Decision (rejected)
 
 Select the variable heuristic per restart run with AST, in `DomWdegLubySearch` first: its Luby
 restarts and `AdaptiveVariableSelector.onRestart` already give the run boundaries. Branch-and-bound's
@@ -61,9 +61,46 @@ impact-based search. Order of work:
 - **Restart policies:** the papers vary only the variable order. Choco's TestScheduling advantage
   also came from binary branching and short restarts (ADR-0076), which this would not capture.
 
+## Measured
+
+Steps 1 and 2 were built as prototypes and A/B tested over the whole benchmark (`benchmark/`, 73
+instances), 60s, seeds 1-3, each arm alongside the default:
+
+| Answered | seed 1 | seed 2 | seed 3 | any seed |
+|---|---|---|---|---|
+| Default (dom/wdeg behind the cutset tier) | 66 | 64 | 63 | 68 |
+| CHS alone | 62 | 59 | 60 | 67 |
+| Tournament over the two | 59 | 61 | 59 | 64 |
+
+- **CHS** used Choco 6.0.2's constants (step 0.4 decaying to 0.06, D 10⁻⁴, decay 0.995 on
+  stagnation), kept last-conflict and the tie-break, and credited conflicts the way dom/wdeg does
+  (the decision variable's active constraints; see
+  [ADR-0078](0078-credit-the-constraint-that-failed.md)). It is weaker alone but complementary: it
+  alone solved NonTransitiveDice-15-15-4 (3 of 3 seeds), MagicHexagon-05-0006 (3 of 3, against 1)
+  and Slant-03, and dom/wdeg alone Pb-fpga40-38 (3 of 3), RotatingRostering, Dominoes,
+  BlockedQueens, FRB and NumberPartitioning. Picking the better arm per instance and seed after the
+  fact would have answered 70, 67 and 66: a ceiling of 3-4 answers per seed.
+- **The tournament** ran in `DomWdegLubySearch` only (so in the satisfaction chain and B&B's
+  seeder and probes, not B&B's own runs). Luby's unit-length runs alternated between the arms;
+  every longer run played the arm whose unit runs had scored the higher mean; a run's score was the
+  search space its refuted values cut off, as a log-scale share of its root's. Both arms heard every
+  conflict, restart and stagnation. It won NonTransitiveDice (3 of 3, in 6-8s) and Fischer-05-06
+  (3 of 3, against 2), and lost 13 instances on at least one seed the default answered, among them
+  BlockedQueens, RotatingRostering, PegSolitaireTable, AlmostMagic-03-070, Pentominoes-05-24 and
+  TestScheduling-t050.
+
+## Why it lost
+
+The score picked the wrong arm where dom/wdeg is the better one. On instances the tournament lost,
+CHS played twice as many runs as dom/wdeg (BlockedQueens 384:190, PegSolitaireTable 705:348), which
+means it held the long runs; on RotatingRostering the two traded the lead (195:186). A unit run of
+100 fails measures how fast a heuristic refutes near the root, and that does not predict which one
+finds a solution in a long run. Where few runs fit in the time (NumberPartitioning-140, 15 runs),
+the unit runs spent on CHS alone cost the default's answer.
+
 ## Consequences
 
-- No default behaviour changes until an A/B over the benchmark, several seeds, shows the selection
-  beating dom/wdeg alone; the 2022 study's margin (about 5% more solved) is the scale to expect.
-- A run spent on a weaker arm is lost time on instances dom/wdeg already solves; AST bounds that by
-  committing early, which is why it is preferred over UCB here.
+dom/wdeg behind the cutset tier stays the only heuristic. The ceiling a perfect choice between it
+and CHS offers, 3-4 answers per seed, is smaller than what this scoring loses, so a second heuristic
+is not worth adding until there is a way to tell, early in a solve, which one to commit to. The
+prototypes (`ChsVariableSelector`, `TournamentSelector`) are not kept.
