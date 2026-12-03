@@ -29,8 +29,9 @@ import java.util.Optional;
  * Operator#GT} all narrow through the same
  * {@link ComparableBounds#min}/{@link ComparableBounds#max}/{@link ComparableBounds#narrow} bounds-clipping
  * pass (matching {@link io.github.rcrida.jcsp.constraints.binary.AbsoluteDifferenceConstraint}'s
- * own dual-domain-kind treatment) since {@code [newMin, newMax]} still captures every one of them
- * as a half-open or closed range; {@link Operator#NEQ} instead deletes {@link #value} directly from a
+ * own dual-domain-kind treatment). That clip is closed, so a strict {@link Operator#LT}/{@link
+ * Operator#GT} then also deletes {@link #value} itself from a discrete domain; a {@link
+ * BoundedDomain} keeps it, as an open endpoint isn't representable. {@link Operator#NEQ} instead deletes {@link #value} directly from a
  * discrete domain (exact, not an approximation -- a single point can't be expressed as a
  * {@code [min,max]} clip) and is a no-op for {@link BoundedDomain}, where excluding one point from
  * a continuum isn't representable as a bound either. This used to rely entirely on {@link
@@ -100,8 +101,13 @@ public class UnaryComparatorConstraint<T extends Comparable<T>> extends UnaryCon
                 ? (hi.compareTo(value) <= 0 ? hi : value) : hi;
         if (newMin.compareTo(newMax) > 0) return Optional.empty();
         Optional<Domain<T>> pruned = ComparableBounds.narrow(domain, newMin, newMax);
-        if (pruned.isEmpty()) return Optional.of(Map.of());
-        return pruned.get().isEmpty() ? Optional.empty() : Optional.of(Map.of(getVariable(), pruned.get()));
+        Domain<T> narrowed = pruned.orElse(domain);
+        if ((operator == Operator.LT || operator == Operator.GT)
+                && narrowed instanceof DiscreteDomain<T> discrete && discrete.contains(value)) {
+            narrowed = discrete.toBuilder().delete(value).build();
+        }
+        if (narrowed == domain) return Optional.of(Map.of());
+        return narrowed.isEmpty() ? Optional.empty() : Optional.of(Map.of(getVariable(), narrowed));
     }
 
     /**

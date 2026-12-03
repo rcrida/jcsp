@@ -3,6 +3,9 @@ package io.github.rcrida.jcsp.constraints.unary;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
+import io.github.rcrida.jcsp.domains.DiscreteDomain;
+import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.domains.IntervalDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
@@ -77,6 +80,29 @@ public class UnaryComparatorConstraintTest {
         var result = UnaryComparatorConstraint.of(DX, Operator.LT, 7.0).propagate(domains(0.0, 10.0));
         assertThat(result).isPresent();
         assertThat(narrowed(result.get()).getMax()).isEqualTo(7.0);
+    }
+
+    @Test void propagate_lt_discrete_deletesTheBoundItself() {
+        Variable<Integer> x = F.create("x_lt");
+        var result = UnaryComparatorConstraint.of(x, Operator.LT, 1).propagate(Map.of(x, IntRangeDomain.of(0, 3))).orElseThrow();
+        assertThat(((DiscreteDomain<Integer>) result.get(x)).toList()).containsExactly(0);
+    }
+
+    @Test void propagate_gt_discreteAlreadyWithinBounds_deletesTheBoundItself() {
+        Variable<Integer> x = F.create("x_gt");
+        var result = UnaryComparatorConstraint.of(x, Operator.GT, 1).propagate(Map.of(x, IntRangeDomain.of(1, 3))).orElseThrow();
+        assertThat(((DiscreteDomain<Integer>) result.get(x)).toList()).containsExactly(2, 3);
+    }
+
+    @Test void propagate_gt_onlyTheBoundLeft_infeasible() {
+        Variable<Integer> x = F.create("x_gt1");
+        assertThat(UnaryComparatorConstraint.of(x, Operator.GT, 1).propagate(Map.of(x, IntRangeDomain.of(1, 1)))).isEmpty();
+    }
+
+    @Test void propagate_lt_discreteWithoutTheBound_noChange() {
+        Variable<Integer> x = F.create("x_lt2");
+        assertThat(UnaryComparatorConstraint.of(x, Operator.LT, 5).propagate(Map.of(x, NumericDiscreteDomain.of(0, 2)))
+                .orElseThrow()).isEmpty();
     }
 
     @Test void propagate_eq_pinsDomain() {
