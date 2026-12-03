@@ -18,7 +18,7 @@ and constraints; get back a lazy `Stream` of solutions, or the optimum of an obj
 - **Streams and parallelism.** Solutions arrive as a `Stream<Assignment>`, independent
   subproblems are solved concurrently, and local-search restarts run in parallel.
 - **Decisions on the record.** 100% instruction and branch coverage is a build gate, and
-  [79 architecture decision records](docs/adr/README.md) explain why the solver works the way it
+  [architecture decision records](docs/adr/README.md) explain why the solver works the way it
   does, including what was measured and rejected.
 
 ## Features
