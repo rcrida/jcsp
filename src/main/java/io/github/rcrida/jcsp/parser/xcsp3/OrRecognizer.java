@@ -3,6 +3,7 @@ package io.github.rcrida.jcsp.parser.xcsp3;
 import io.github.rcrida.jcsp.constraints.Constraint;
 import io.github.rcrida.jcsp.constraints.LogicOperator;
 import io.github.rcrida.jcsp.constraints.Operator;
+import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.nary.AtLeastNConstraint;
 import io.github.rcrida.jcsp.constraints.nary.PredicateConstraint;
 import io.github.rcrida.jcsp.constraints.nary.RelationLogicConstraint;
@@ -27,7 +28,7 @@ import java.util.function.Function;
  * reifies each into a fresh indicator, and combines via {@link AtLeastNConstraint} with {@code
  * n=1} -- a genuine N-ary OR primitive, avoiding the extra indicator-per-fold-step a pairwise
  * {@code BinaryLogicConstraint} chain would need (that class isn't used anywhere in this design --
- * it isn't {@link io.github.rcrida.jcsp.consistency.Propagatable}, so reifying it would get zero
+ * it isn't {@link Propagatable}, so reifying it would get zero
  * incremental narrowing until every literal is already singleton). Declining any one son declines
  * the whole node, always safe, just less propagated -- falls through to the generic fallback
  * unchanged.

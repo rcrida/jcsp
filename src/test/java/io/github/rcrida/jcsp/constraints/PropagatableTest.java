@@ -1,4 +1,4 @@
-package io.github.rcrida.jcsp.consistency;
+package io.github.rcrida.jcsp.constraints;
 
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.variables.Variable;

@@ -2,6 +2,7 @@ package io.github.rcrida.jcsp.constraints.nary;
 
 import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.constraints.NumericBounds;
+import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.domains.BoundedDomain;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
@@ -62,7 +63,7 @@ public class RangeNogoodConstraint extends NaryConstraint implements NogoodConst
      * Builds a nogood citing every one of {@code variables}' current domain bounds (a degenerate
      * point range for an already-singleton domain). Sound whenever the constraint these variables
      * jointly belong to has just reported infeasibility via
-     * {@link io.github.rcrida.jcsp.consistency.Propagatable#propagate}: that return value already
+     * {@link Propagatable#propagate}: that return value already
      * means no combination drawn from these exact current domains satisfies it, which is exactly
      * this class's falsified condition — no propagator-specific reasoning is needed beyond that.
      * Unlike a propagator's own {@code explainInfeasible}, this never requires any variable to be

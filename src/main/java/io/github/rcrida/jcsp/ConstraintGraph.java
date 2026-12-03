@@ -1,6 +1,6 @@
 package io.github.rcrida.jcsp;
 
-import io.github.rcrida.jcsp.consistency.arc.Arc;
+import io.github.rcrida.jcsp.constraints.binary.Arc;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 import lombok.Value;

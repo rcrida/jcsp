@@ -2,6 +2,7 @@ package io.github.rcrida.jcsp.benchmark;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.assignments.NogoodStore;
+import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.control.SolverLimits;
 import io.github.rcrida.jcsp.control.Statistics;
 import io.github.rcrida.jcsp.constraints.Operator;
@@ -93,7 +94,7 @@ import java.util.concurrent.TimeUnit;
  * effect. Root cause: {@code DomWdegLubySearch} only calls {@code selector.incrementWeights}/{@code
  * conflictExplainer.explain} inside the branch where {@code inference.apply} (propagation) returns
  * empty, and neither {@code ExactlyOneConstraint} nor {@code AtMostOneConstraint} was registered as
- * a {@link io.github.rcrida.jcsp.consistency.Propagatable} in {@code
+ * a {@link Propagatable} in {@code
  * FixpointPropagation.PROPAGATORS} -- only their pairwise-NAND {@code BinaryDecomposable}
  * decomposition fed {@code AC3}, which can force individual variables but can never detect "zero
  * holes assigned true" as a domain wipeout (an inherently global/counting condition). So every

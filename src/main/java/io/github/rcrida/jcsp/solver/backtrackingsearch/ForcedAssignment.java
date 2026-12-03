@@ -3,6 +3,7 @@ package io.github.rcrida.jcsp.solver.backtrackingsearch;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.assignments.Assignment;
 import io.github.rcrida.jcsp.constraints.Constraint;
+import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.variables.Variable;
@@ -20,7 +21,7 @@ import java.util.Set;
  * value, so that the search spends no node, consistency check or inference per forced value.
  * <p>
  * Sound because assigning a variable whose domain is already {@code {v}} cannot narrow anything:
- * every {@link io.github.rcrida.jcsp.consistency.Propagatable} reads domains only, and the domain
+ * every {@link Propagatable} reads domains only, and the domain
  * already holds {@code {v}}. The intermediate per-variable checks could only have rejected earlier,
  * so {@link #extend} runs one batch check over the union of constraints touching all the newly
  * assigned variables instead.

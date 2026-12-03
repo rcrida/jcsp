@@ -1,4 +1,4 @@
-package io.github.rcrida.jcsp.consistency;
+package io.github.rcrida.jcsp.constraints;
 
 import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
 import io.github.rcrida.jcsp.domains.Domain;
@@ -57,7 +57,7 @@ public interface Propagatable {
      */
     default PropagationResult propagateWithReasons(Map<Variable<?>, Domain<?>> domains) {
         return propagate(domains)
-                .map(updated -> PropagationResult.feasible(updated, null))
+                .map(PropagationResult::feasible)
                 .orElseGet(() -> PropagationResult.infeasible(explainInfeasible(domains).orElse(null)));
     }
 

@@ -11,7 +11,7 @@ import io.github.rcrida.jcsp.consistency.ConstraintConsistency;
 import io.github.rcrida.jcsp.consistency.Inference;
 import io.github.rcrida.jcsp.consistency.arc.AC3;
 import io.github.rcrida.jcsp.consistency.arc.AC3BitRm;
-import io.github.rcrida.jcsp.consistency.arc.Arc;
+import io.github.rcrida.jcsp.constraints.binary.Arc;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.domains.ObjectSingletonDomain;
 import io.github.rcrida.jcsp.parser.xcsp3.Xcsp3Parser;

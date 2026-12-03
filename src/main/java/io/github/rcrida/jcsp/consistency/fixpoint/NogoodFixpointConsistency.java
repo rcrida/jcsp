@@ -3,6 +3,7 @@ package io.github.rcrida.jcsp.consistency.fixpoint;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.consistency.ConsistencyResult;
 import io.github.rcrida.jcsp.consistency.ConstraintConsistency;
+import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.extern.slf4j.Slf4j;
@@ -30,7 +31,7 @@ import java.util.Set;
  * <p>{@link #apply(ConstraintSatisfactionProblem, Set)} exploits the hint {@link
  * io.github.rcrida.jcsp.solver.FixpointPropagation#applyFixpoint} now threads through its outer
  * loop: a {@link
- * NogoodConstraint}'s {@link io.github.rcrida.jcsp.consistency.Propagatable#propagate} result
+ * NogoodConstraint}'s {@link Propagatable#propagate} result
  * depends only on the current domains of its own {@link io.github.rcrida.jcsp.constraints.Constraint#getVariables()}
  * (never on any other variable), so a nogood whose variables are all untouched since the last time
  * it was checked is provably unable to have produced a different result -- re-checking it is pure
@@ -166,10 +167,10 @@ public final class NogoodFixpointConsistency implements ConstraintConsistency {
 
     /**
      * Single-pass combination of {@link #apply} and the old separate {@code explainConflict}
-     * traversal: calls each nogood's plain {@link io.github.rcrida.jcsp.consistency.Propagatable#propagate}
+     * traversal: calls each nogood's plain {@link Propagatable#propagate}
      * exactly once — identical cost to {@link #apply} on the feasible path — and only on the nogood
      * that actually causes a wipeout does it call {@link
-     * io.github.rcrida.jcsp.consistency.Propagatable#explainInfeasible}. Unlike {@link
+     * Propagatable#explainInfeasible}. Unlike {@link
      * FixpointConsistency#applyWithReason}'s generic two-tier reasoning, there is only ever one
      * tier here: every {@link NogoodConstraint} implementation's own {@code explainInfeasible}
      * unconditionally returns {@code Optional.of(this)} — a falsified nogood is always its own

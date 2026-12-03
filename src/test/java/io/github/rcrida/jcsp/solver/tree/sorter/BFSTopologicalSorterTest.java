@@ -1,7 +1,7 @@
 package io.github.rcrida.jcsp.solver.tree.sorter;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
-import io.github.rcrida.jcsp.consistency.arc.Arc;
+import io.github.rcrida.jcsp.constraints.binary.Arc;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

@@ -2,6 +2,7 @@ package io.github.rcrida.jcsp.constraints.nary;
 
 import io.github.rcrida.jcsp.assignments.Assignment;
 import io.github.rcrida.jcsp.assignments.Valuation;
+import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.variables.Variable;
@@ -82,8 +83,8 @@ public class GroundNogoodConstraint extends NaryConstraint implements NogoodCons
     }
 
     /**
-     * Converts a raw ground-value reason map, as built by {@link io.github.rcrida.jcsp.consistency.Propagatable#addIfSingleton}
-     * or {@link io.github.rcrida.jcsp.consistency.Propagatable#allSingletonReason}, into the
+     * Converts a raw ground-value reason map, as built by {@link Propagatable#addIfSingleton}
+     * or {@link Propagatable#allSingletonReason}, into the
      * {@code explainInfeasible}-ready shape: {@link Optional#empty()} if {@code reason} is empty
      * (no explanation available), otherwise {@link #of} wrapped in {@link Optional#of}. The
      * mechanical wrapper every {@code explainInfeasible} override that still builds a plain ground

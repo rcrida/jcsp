@@ -1,7 +1,5 @@
-package io.github.rcrida.jcsp.consistency;
+package io.github.rcrida.jcsp.domains;
 
-import io.github.rcrida.jcsp.domains.Domain;
-import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
 

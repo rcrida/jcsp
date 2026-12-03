@@ -6,6 +6,7 @@ import io.github.rcrida.jcsp.assignments.Assignment;
 import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.constraints.Constraint;
 import io.github.rcrida.jcsp.constraints.Operator;
+import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.binary.AbsoluteDifferenceConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryComparatorConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryElementConstraint;
@@ -1203,7 +1204,7 @@ final class Xcsp3CallbackHandler implements XCallbacks2 {
      * -- rather than bridging each literal through its own boolean indicator variable and
      * reification constraint the way this used to work; see {@link ValueDisjunctionConstraint}'s
      * own Javadoc for why. {@link ValueDisjunctionConstraint} is a registered {@link
-     * io.github.rcrida.jcsp.consistency.Propagatable} (unlike {@link PredicateConstraint}, checked
+     * Propagatable} (unlike {@link PredicateConstraint}, checked
      * only once every variable is assigned), so once every literal but one has been excluded it
      * forces the last remaining one -- real unit propagation, not just a satisfaction check.
      * <p>
@@ -2517,7 +2518,7 @@ final class Xcsp3CallbackHandler implements XCallbacks2 {
      * variable's original declared domain by the time this callback runs. Reified, "the whole fixed
      * assignment holds" genuinely needs one {@link Constraint} object standing for the conjunction of
      * every pin -- {@link ValueConjunctionConstraint} exists specifically for this shape (see its own
-     * Javadoc): a single real {@link io.github.rcrida.jcsp.consistency.Propagatable} object, unlike
+     * Javadoc): a single real {@link Propagatable} object, unlike
      * the {@code AndConstraint.of(Set.of(UnaryValueConstraint...))} this used to build, which silently
      * dropped every conjunct's propagation ({@code UnaryConstraint} isn't itself {@code Propagatable},
      * and {@link AndConstraint#propagate} skips any conjunct that isn't).

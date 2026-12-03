@@ -1,7 +1,6 @@
-package io.github.rcrida.jcsp.consistency.arc;
+package io.github.rcrida.jcsp.constraints.binary;
 
 import lombok.Value;
-import io.github.rcrida.jcsp.assignments.Assignment;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
 
@@ -21,13 +20,6 @@ public class Arc {
         assert from != to;
         this.from = from;
         this.to = to;
-    }
-
-    public Assignment toAssignment(@NonNull Object fromValue, @NonNull Object toValue) {
-        return Assignment.builder()
-                .value(from, fromValue)
-                .value(to, toValue)
-                .build();
     }
 
     @Override

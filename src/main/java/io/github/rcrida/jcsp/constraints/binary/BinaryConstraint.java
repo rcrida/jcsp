@@ -6,7 +6,6 @@ import lombok.experimental.NonFinal;
 import lombok.experimental.SuperBuilder;
 import io.github.rcrida.jcsp.assignments.Assignment;
 import io.github.rcrida.jcsp.assignments.Valuation;
-import io.github.rcrida.jcsp.consistency.arc.Arc;
 import io.github.rcrida.jcsp.constraints.Constraint;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;

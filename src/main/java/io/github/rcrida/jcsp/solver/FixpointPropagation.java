@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.solver;
 
+import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.control.Cancellation;
 import lombok.AccessLevel;
 import lombok.Builder;
@@ -12,7 +13,7 @@ import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.control.Statistics;
 import io.github.rcrida.jcsp.consistency.ConsistencyResult;
 import io.github.rcrida.jcsp.consistency.ConstraintConsistency;
-import io.github.rcrida.jcsp.consistency.DomainOverlay;
+import io.github.rcrida.jcsp.domains.DomainOverlay;
 import io.github.rcrida.jcsp.consistency.fixpoint.FixpointConsistency;
 import io.github.rcrida.jcsp.consistency.fixpoint.NogoodFixpointConsistency;
 import io.github.rcrida.jcsp.consistency.arc.AC3;
@@ -124,7 +125,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * complete {@link #PROPAGATORS} catalog, used as the unfiltered fallback for direct/manual use and
  * by {@link Solver.Factory#FULL_PROPAGATION_INFERENCE}.
  *
- * <p>To add a new propagator for a {@link io.github.rcrida.jcsp.consistency.Propagatable} constraint
+ * <p>To add a new propagator for a {@link Propagatable} constraint
  * type, append {@code FixpointConsistency.of(MyConstraint.class)} to {@link #PROPAGATORS}: it is
  * automatically picked up both by {@link #FULL} and by {@link Factory#forProblem}'s filtering, with
  * no second place to update.

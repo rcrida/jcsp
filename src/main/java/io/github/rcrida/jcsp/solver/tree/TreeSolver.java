@@ -9,7 +9,7 @@ import io.github.rcrida.jcsp.control.Statistics;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.consistency.arc.AC3;
-import io.github.rcrida.jcsp.consistency.arc.Arc;
+import io.github.rcrida.jcsp.constraints.binary.Arc;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.order.DomainValuesOrderer;
 import io.github.rcrida.jcsp.control.Cancellation;
 import io.github.rcrida.jcsp.solver.Solver;

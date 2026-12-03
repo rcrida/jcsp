@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.domains;
 
+import io.github.rcrida.jcsp.constraints.Propagatable;
 import org.jspecify.annotations.NonNull;
 
 import java.util.Comparator;
@@ -36,7 +37,7 @@ import java.util.Set;
  * The narrowing methods below return {@code SetBoundedDomain<E>} rather than the weaker {@code
  * Domain<Set<E>>}, matching {@link BoundedDomain#withBounds}'s own return type ({@code
  * BoundedDomain<T>}, not {@code Domain<T>}) for the same reason: a caller that narrows more than
- * once within a single {@link io.github.rcrida.jcsp.consistency.Propagatable#propagate} pass (e.g. force an element into the lower bound, then
+ * once within a single {@link Propagatable#propagate} pass (e.g. force an element into the lower bound, then
  * check whether {@code |lowerBound| == getMaxCardinality()}, and if so trim the upper bound to
  * match) never needs an intermediate cast back to this interface. That chaining is set
  * propagation's main source of strength, so the return type matters more here than it might first

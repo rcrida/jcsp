@@ -2,7 +2,7 @@ package io.github.rcrida.jcsp.solver.tree.sorter;
 
 import lombok.val;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
-import io.github.rcrida.jcsp.consistency.arc.Arc;
+import io.github.rcrida.jcsp.constraints.binary.Arc;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
 

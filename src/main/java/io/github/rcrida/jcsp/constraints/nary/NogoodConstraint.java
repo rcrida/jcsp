@@ -1,7 +1,7 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
 import io.github.rcrida.jcsp.constraints.Constraint;
-import io.github.rcrida.jcsp.consistency.Propagatable;
+import io.github.rcrida.jcsp.constraints.Propagatable;
 
 /**
  * A learned nogood: a constraint recording that some combination of variable states, discovered

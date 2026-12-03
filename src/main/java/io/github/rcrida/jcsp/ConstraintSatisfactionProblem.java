@@ -1,6 +1,7 @@
 package io.github.rcrida.jcsp;
 
-import io.github.rcrida.jcsp.consistency.arc.Arc;
+import io.github.rcrida.jcsp.constraints.binary.Arc;
+import io.github.rcrida.jcsp.constraints.Propagatable;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -111,10 +112,8 @@ import org.jspecify.annotations.Nullable;
 import java.math.BigInteger;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -154,9 +153,9 @@ public class ConstraintSatisfactionProblem {
      *       already gates on {@code instanceof DiscreteDomain} and no-ops otherwise.</li>
      *   <li>{@link io.github.rcrida.jcsp.constraints.binary.BinaryPredicateConstraint},
      *       {@link PredicateConstraint}, {@link ImplicationConstraint} — none of these implement
-     *       {@link io.github.rcrida.jcsp.consistency.Propagatable} or {@link BinaryDecomposable}, so
+     *       {@link Propagatable} or {@link BinaryDecomposable}, so
      *       no propagator ever sees them.</li>
-     *   <li>{@link ReifiedConstraint} — likewise not {@link io.github.rcrida.jcsp.consistency.Propagatable}; its {@link BinaryDecomposable}
+     *   <li>{@link ReifiedConstraint} — likewise not {@link Propagatable}; its {@link BinaryDecomposable}
      *       output only exists when the body is a {@link io.github.rcrida.jcsp.constraints.unary.UnaryConstraint}, and AC3 gates that arc on
      *       {@link io.github.rcrida.jcsp.domains.DiscreteDomain} the same way as above.</li>
      *   <li>{@link NaryElementConstraint} — the one exception that's already explicitly defensive:

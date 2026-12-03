@@ -1,4 +1,4 @@
-package io.github.rcrida.jcsp.consistency.arc;
+package io.github.rcrida.jcsp.constraints.binary;
 
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,12 +28,5 @@ public class ArcTest {
     @Test
     void testToString() {
         assertThat(arc).asString().isEqualTo("(from -> to)");
-    }
-
-    @Test
-    void toAssignment_mapsFromAndToValues() {
-        var assignment = arc.toAssignment("fromValue", "toValue");
-        assertThat(assignment.getValue(from)).contains("fromValue");
-        assertThat(assignment.getValue(to)).contains("toValue");
     }
 }

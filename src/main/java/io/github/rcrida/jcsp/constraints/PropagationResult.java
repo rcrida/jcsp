@@ -1,4 +1,4 @@
-package io.github.rcrida.jcsp.consistency;
+package io.github.rcrida.jcsp.constraints;
 
 import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
 import io.github.rcrida.jcsp.domains.Domain;
@@ -14,9 +14,9 @@ import java.util.Map;
  * When {@link #isInfeasible()} is true the constraint detected a domain wipeout; {@link #reason}
  * is the nogood that explains it, or {@code null} if the propagator doesn't (yet) provide one —
  * the caller is responsible for choosing a fallback nogood in that case.
- * When feasible, {@link #updatedDomains} is non-null and {@link #reason} is always {@code null}: no
- * implementor overrides {@code propagateWithReasons} itself to report anything on the feasible
- * path, only {@link Propagatable#explainInfeasible} on the infeasible one.
+ * When feasible, {@link #updatedDomains} is non-null and {@link #reason} is {@code null}, which
+ * {@link #feasible} guarantees by taking no reason: only {@link Propagatable#explainInfeasible}, on
+ * the infeasible path, explains anything.
  */
 public record PropagationResult(
         @Nullable Map<Variable<?>, Domain<?>> updatedDomains,
@@ -26,9 +26,8 @@ public record PropagationResult(
         updatedDomains = updatedDomains == null ? null : Map.copyOf(updatedDomains);
     }
 
-    public static PropagationResult feasible(Map<Variable<?>, Domain<?>> domains,
-                                             @Nullable NogoodConstraint reason) {
-        return new PropagationResult(domains, reason);
+    public static PropagationResult feasible(Map<Variable<?>, Domain<?>> domains) {
+        return new PropagationResult(domains, null);
     }
 
     public static PropagationResult infeasible(@Nullable NogoodConstraint reason) {

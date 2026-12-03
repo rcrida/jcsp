@@ -1,6 +1,6 @@
-package io.github.rcrida.jcsp.consistency;
+package io.github.rcrida.jcsp.domains;
 
-import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;

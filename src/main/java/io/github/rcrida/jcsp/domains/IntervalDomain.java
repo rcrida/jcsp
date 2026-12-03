@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.domains;
 
+import io.github.rcrida.jcsp.constraints.Propagatable;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Optional;
@@ -31,7 +32,7 @@ import java.util.Optional;
  * {@link io.github.rcrida.jcsp.constraints.nary.ReifiedConstraint},
  * {@link io.github.rcrida.jcsp.constraints.nary.ImplicationConstraint} (both indirectly: no
  * bounds arithmetic of their own, but when their indicator is forced {@code true} they delegate
- * straight to a {@link io.github.rcrida.jcsp.consistency.Propagatable} body's own
+ * straight to a {@link Propagatable} body's own
  * {@code propagate}, so a body like {@link io.github.rcrida.jcsp.constraints.unary.UnaryComparatorConstraint}
  * still gets real interval narrowing through the reification/implication).
  * <p>

@@ -1,6 +1,6 @@
 package io.github.rcrida.jcsp.constraints.unary;
 
-import io.github.rcrida.jcsp.consistency.Propagatable;
+import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.ComparableBounds;
 import io.github.rcrida.jcsp.constraints.Negatable;
 import io.github.rcrida.jcsp.constraints.Operator;
