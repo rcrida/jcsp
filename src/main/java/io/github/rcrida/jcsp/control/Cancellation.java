@@ -4,6 +4,7 @@ import io.github.rcrida.jcsp.solver.FixpointPropagation;
 import io.github.rcrida.jcsp.solver.RaceLocalSolver;
 import io.github.rcrida.jcsp.solver.SetBranchingSolver;
 import io.github.rcrida.jcsp.solver.SolverCancelledException;
+import io.github.rcrida.jcsp.solver.tree.decomposition.AssignmentDomain;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -12,7 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * Checked frequently — once per local-search step ({@link RaceLocalSolver}'s original use), once
  * per main-chain search node, once per {@link SetBranchingSolver} branch step, once per cutset
  * assignment {@link io.github.rcrida.jcsp.solver.tree.cutsetconditioning.CutsetConditioningSolver}
- * tries, once per combination {@link io.github.rcrida.jcsp.domains.AssignmentDomain#of} enumerates
+ * tries, once per combination {@link AssignmentDomain#of} enumerates
  * for a clique, once per node {@link io.github.rcrida.jcsp.solver.tree.TreeSolver} visits, and once per propagator within {@link FixpointPropagation}'s fixpoint loop — the same way
  * {@link SolverLimits} is checked throughout the backtracking
  * solvers; cheap enough to leave in place unconditionally.

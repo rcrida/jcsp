@@ -1,6 +1,10 @@
-package io.github.rcrida.jcsp.domains;
+package io.github.rcrida.jcsp.solver.tree.decomposition;
 
 import io.github.rcrida.jcsp.control.Cancellation;
+import io.github.rcrida.jcsp.domains.BoundedDomain;
+import io.github.rcrida.jcsp.domains.DiscreteDomain;
+import io.github.rcrida.jcsp.domains.DiscreteSetDomain;
+import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.solver.tree.decomposition.decomposer.TreeDecomposer;
 import lombok.val;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
