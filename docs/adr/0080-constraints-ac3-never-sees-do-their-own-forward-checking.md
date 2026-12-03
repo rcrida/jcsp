@@ -42,6 +42,11 @@ entailment of its own, count without being assigned.
 With these, jcsp's propagation after each of Choco's first 17 Slant decisions matches Choco's
 exactly.
 
+On the benchmark set (73 instances, 3 seeds, 60s), `Slant-03` goes from 0/3 solved to 3/3
+(1.9–11.4s); no other instance changes solved count or median time by more than 25%. `Slant-04`
+and `Slant-07` stay unsolved, which is search: Choco solves them only through its restart
+portfolio.
+
 ## Rejected alternatives
 
 - **Full support filtering when neither side is a single value.** Exact arc consistency on `EQ`
