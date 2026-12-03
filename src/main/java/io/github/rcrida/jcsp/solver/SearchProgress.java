@@ -21,22 +21,22 @@ import java.math.BigInteger;
  * record of what earlier restarts refuted, so two descents' explored fractions overlap and summing
  * them would overcount. Not thread-safe: one instance belongs to one search.
  */
-final class SearchProgress {
+public final class SearchProgress {
 
     private double explored;
 
     /** Fraction of the current descent's tree already resolved, from 0.0 to 1.0. */
-    double explored() {
+    public double explored() {
         return explored;
     }
 
     /** Discards the current descent's progress, for a solver about to restart from the root. */
-    void reset() {
+    public void reset() {
         explored = 0.0;
     }
 
     /** Records that a child subtree of the given weight will not be visited again. */
-    void complete(double weight) {
+    public void complete(double weight) {
         explored += weight;
     }
 
@@ -46,7 +46,7 @@ final class SearchProgress {
      * many small weights, so it can drift a little past 1.0 on a long descent, and a negative or
      * oversized "remaining" figure would be worse than a slightly imprecise one.
      */
-    BigInteger remainingOf(BigInteger rootSpace) {
+    public BigInteger remainingOf(BigInteger rootSpace) {
         double unexplored = Math.min(1.0, Math.max(0.0, 1.0 - explored));
         return new BigDecimal(rootSpace).multiply(BigDecimal.valueOf(unexplored)).toBigInteger();
     }

@@ -17,15 +17,15 @@ import static java.util.Spliterators.spliteratorUnknownSize;
  * Not safe for concurrent use.
  */
 @Value
-class LazyList<T> {
+public class LazyList<T> {
     Iterator<T> source;
     List<T> cache = new ArrayList<>();
 
-    LazyList(Stream<T> stream) {
+    public LazyList(Stream<T> stream) {
         this.source = stream.iterator();
     }
 
-    Stream<T> stream() {
+    public Stream<T> stream() {
         return StreamSupport.stream(spliteratorUnknownSize(new Iterator<>() {
             int index = 0;
 

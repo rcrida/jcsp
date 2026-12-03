@@ -36,6 +36,15 @@ class ArchitectureTest {
         check(slices().matching(ROOT + ".(*)..").should().beFreeOfCycles());
     }
 
+    /**
+     * The top-level {@code solver} package is left out: it holds the API and {@code Solver.Factory},
+     * which builds every solver, so it and its subpackages necessarily depend on each other.
+     */
+    @Test
+    void solverSubpackagesAreFreeOfCycles() {
+        check(slices().matching(ROOT + ".solver.(*)..").should().beFreeOfCycles());
+    }
+
     @Test
     void packagesDependOnlyOnLayersBelowThem() {
         check(layeredArchitecture()
