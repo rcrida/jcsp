@@ -6,6 +6,7 @@ import io.github.rcrida.jcsp.search.NogoodStore;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.DomWdegLubySearch;
 import io.github.rcrida.jcsp.solver.local.LocalSolver;
 import io.github.rcrida.jcsp.solver.optimization.BisectionConditioningSolver;
+import io.github.rcrida.jcsp.solver.propagation.SetBranchingSolver;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -379,7 +380,7 @@ public class ConstraintSatisfactionProblem {
      * <p>
      * The domains are a {@link DomainMap}, which keeps declaration order exactly and copies only an
      * array of domains, not a hash map of them. The order matters and is not a detail: {@link
-     * Map#copyOf}'s deliberately unspecified order once silently broke {@link io.github.rcrida.jcsp.solver.SetBranchingSolver#findMostUndeterminedSet}'s
+     * Map#copyOf}'s deliberately unspecified order once silently broke {@link SetBranchingSolver#findMostUndeterminedSet}'s
      * (and any other iteration-order-sensitive tie-breaking's) reproducibility, so variable
      * iteration order needs to stay exactly what it was declared as.
      */

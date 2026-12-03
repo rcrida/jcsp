@@ -1,4 +1,4 @@
-package io.github.rcrida.jcsp.solver;
+package io.github.rcrida.jcsp.solver.propagation;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.search.Assignment;
@@ -7,6 +7,10 @@ import io.github.rcrida.jcsp.control.Statistics;
 import io.github.rcrida.jcsp.control.Cancellation;
 import io.github.rcrida.jcsp.domains.SetBoundedDomain;
 import io.github.rcrida.jcsp.search.listener.SolverListener;
+import io.github.rcrida.jcsp.solver.BoundSolver;
+import io.github.rcrida.jcsp.solver.Solver;
+import io.github.rcrida.jcsp.solver.SolverCancelledException;
+import io.github.rcrida.jcsp.solver.SolverDecorator;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.DomWdegLubySearch;
 import io.github.rcrida.jcsp.solver.optimization.BisectionConditioningSolver;
 import io.github.rcrida.jcsp.solver.optimization.BranchAndBoundSolver;

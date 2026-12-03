@@ -68,6 +68,7 @@ import io.github.rcrida.jcsp.solver.optimization.BranchAndBoundSolver;
 import io.github.rcrida.jcsp.control.Cancellation;
 import io.github.rcrida.jcsp.solver.LinearObjective;
 import io.github.rcrida.jcsp.solver.optimization.lp.LpModelBuilder;
+import io.github.rcrida.jcsp.solver.propagation.FixpointPropagation;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.Nullable;
 import org.xcsp.common.Condition;
@@ -1346,7 +1347,7 @@ final class Xcsp3CallbackHandler implements XCallbacks2 {
      * encoding) -- {@code matrix.length + matrix[0].length} separate {@link AllDiffConstraint}s, one
      * per row plus one per column. Unreified, these are added directly as top-level constraints
      * rather than through {@link #addOrReify}: each stays its own entry the shared per-CSP
-     * propagation fixpoint (see {@link io.github.rcrida.jcsp.solver.FixpointPropagation#PROPAGATORS})
+     * propagation fixpoint (see {@link FixpointPropagation#PROPAGATORS})
      * can re-run independently, rather than all being nested inside one {@link AndConstraint} whose
      * own internal fixpoint (see that class's Javadoc) would re-propagate every row/column together
      * on every visit instead of just the ones actually affected. Reified, "the whole matrix is

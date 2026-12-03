@@ -6,6 +6,7 @@ import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.control.Cancellation;
 import io.github.rcrida.jcsp.domains.DomainOverlay;
 import io.github.rcrida.jcsp.search.NogoodStore;
+import io.github.rcrida.jcsp.solver.propagation.FixpointPropagation;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.Nullable;
 
@@ -28,7 +29,7 @@ public interface ConstraintConsistency {
     /**
      * Variant of {@link #apply(ConstraintSatisfactionProblem)} that accepts a hint of which
      * variables' domains changed since this consistency pass last ran in the current fixpoint
-     * loop (see {@link io.github.rcrida.jcsp.solver.FixpointPropagation#applyFixpoint}), or {@code null} meaning "unknown
+     * loop (see {@link FixpointPropagation#applyFixpoint}), or {@code null} meaning "unknown
      * — assume everything may have changed". A pass with nothing to skip inherits this default,
      * which simply ignores the hint and delegates to {@link #apply}. Three implementors override
      * it. {@link io.github.rcrida.jcsp.consistency.arc.AC3} (and {@link
@@ -121,7 +122,7 @@ public interface ConstraintConsistency {
     /**
      * Every variable whose narrowing could let this pass prune something, or {@code null} for "any
      * variable might -- always re-run me". Used by {@link
-     * io.github.rcrida.jcsp.solver.FixpointPropagation}'s propagator worklist to decide which
+     * FixpointPropagation}'s propagator worklist to decide which
      * propagators a given domain change needs to wake, instead of re-running every one of them.
      * <p>
      * The {@code null} default is the safe answer, not a degenerate one: over-waking a pass only
@@ -142,7 +143,7 @@ public interface ConstraintConsistency {
     /**
      * Whether this pass leaves its own constraints at a fixpoint before returning, so that nothing it
      * narrowed itself can give it more to do. {@link
-     * io.github.rcrida.jcsp.solver.FixpointPropagation}'s propagator worklist uses this to skip
+     * FixpointPropagation}'s propagator worklist uses this to skip
      * re-waking a pass for its own changes -- the difference between converging in one invocation and
      * being re-entered once per wave of narrowing, which on a problem with thousands of constraints of
      * one type is the difference between a win and a regression.

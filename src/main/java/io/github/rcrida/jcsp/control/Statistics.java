@@ -4,6 +4,9 @@ import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.search.NogoodStore;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.DomWdegLubySearch;
 import io.github.rcrida.jcsp.solver.optimization.BranchAndBoundSolver;
+import io.github.rcrida.jcsp.solver.propagation.FixpointPropagation;
+import io.github.rcrida.jcsp.solver.propagation.PropagationFixpointSolver;
+import io.github.rcrida.jcsp.solver.propagation.SetBranchingSolver;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.ToString;
@@ -39,7 +42,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * <ul>
  *   <li>{@link #nodesExplored} — variable assignments attempted (incremented by {@link Assignment#withValue}),
  *       plus, since {@link #incrementNodesExplored} is public, {@link
- *       io.github.rcrida.jcsp.solver.SetBranchingSolver}'s own branch steps (which never build an
+ *       SetBranchingSolver}'s own branch steps (which never build an
  *       {@link Assignment}), so this reflects the whole solve's search effort, not just the
  *       terminal solver's part</li>
  *   <li>{@link #constraintChecks} — constraint evaluations performed (incremented by {@link Assignment#isConsistent})</li>
@@ -53,7 +56,7 @@ import java.util.concurrent.atomic.AtomicReference;
  *       specifically (not some other constraint) was the one that caused a rejection, counted at
  *       both of its two detection sites: a direct {@code isSatisfiedBy} violation ({@link
  *       Assignment#isConsistentAmong}) and a propagation-detected domain wipeout ({@link
- *       io.github.rcrida.jcsp.solver.FixpointPropagation#applyFixpointWithReason}'s {@code
+ *       FixpointPropagation#applyFixpointWithReason}'s {@code
  *       NogoodFixpointConsistency} entry). A purely additive, observational counter — it doesn't
  *       change how a nogood-caused rejection is treated by search itself (still folded into
  *       {@link #backtracks} exactly like any other constraint's rejection, per {@link
@@ -62,7 +65,7 @@ import java.util.concurrent.atomic.AtomicReference;
  *   <li>{@link #rootSearchSpace} — the whole problem's search space once the chain's one-time
  *       preprocessing fixpoint converged, recorded before any search node is explored, so it is
  *       stable across runs of the same instance and answers "how much did propagation shrink this
- *       problem". Written by {@link io.github.rcrida.jcsp.solver.PropagationFixpointSolver}, with
+ *       problem". Written by {@link PropagationFixpointSolver}, with
  *       {@link DomWdegLubySearch} recording its own root as a fallback
  *       for a directly-constructed solver that never ran the chain's preprocessing.</li>
  *   <li>{@link #remainingSearchSpace} — {@link #rootSearchSpace} scaled by the unexplored fraction

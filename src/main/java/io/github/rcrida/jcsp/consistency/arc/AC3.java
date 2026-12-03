@@ -1,6 +1,7 @@
 package io.github.rcrida.jcsp.consistency.arc;
 
 import io.github.rcrida.jcsp.constraints.binary.Arc;
+import io.github.rcrida.jcsp.solver.propagation.FixpointPropagation;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
@@ -125,7 +126,7 @@ public class AC3 implements ConstraintConsistency {
      * Relies on the same per-round invariant {@link
      * io.github.rcrida.jcsp.consistency.fixpoint.FixpointConsistency#apply(ConstraintSatisfactionProblem, Set)}
      * already relies on (see docs/adr/0019): a propagator running earlier in the <em>same</em>
-     * {@link io.github.rcrida.jcsp.solver.FixpointPropagation} round may narrow a variable this call
+     * {@link FixpointPropagation} round may narrow a variable this call
      * therefore skips, but that narrowing lands in the next round's {@code changedSinceLastRun} diff,
      * and the fixpoint loop only exits after a whole round changes nothing -- so no arc is ever
      * dropped, only deferred by at most one round.
@@ -232,7 +233,7 @@ public class AC3 implements ConstraintConsistency {
      * {@link ConstraintSatisfactionProblem} on <em>every</em> call, including the overwhelmingly common
      * one where no arc revises anything at all. Returning {@code problem} itself unchanged in that case
      * also gives callers a correct {@code O(1)} reference-equality test for "this pass changed
-     * nothing", which {@link io.github.rcrida.jcsp.solver.FixpointPropagation}'s propagator worklist
+     * nothing", which {@link FixpointPropagation}'s propagator worklist
      * relies on to decide whether to wake anything -- {@link
      * io.github.rcrida.jcsp.consistency.fixpoint.FixpointConsistency} already had this property via its
      * own accumulator, and AC3 was the one propagator that did not.

@@ -1,6 +1,11 @@
-package io.github.rcrida.jcsp.solver;
+package io.github.rcrida.jcsp.solver.propagation;
 
 import io.github.rcrida.jcsp.control.Cancellation;
+import io.github.rcrida.jcsp.solver.BoundSolver;
+import io.github.rcrida.jcsp.solver.Inference;
+import io.github.rcrida.jcsp.solver.Solver;
+import io.github.rcrida.jcsp.solver.SolverCancelledException;
+import io.github.rcrida.jcsp.solver.SolverDecorator;
 import io.github.rcrida.jcsp.solver.optimization.BisectionConditioningSolver;
 import lombok.Builder;
 import lombok.EqualsAndHashCode;
@@ -9,9 +14,14 @@ import lombok.extern.slf4j.Slf4j;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.control.Statistics;
 import io.github.rcrida.jcsp.domains.BoundedDomain;
+import io.github.rcrida.jcsp.domains.IntervalDomain;
 import io.github.rcrida.jcsp.search.listener.SolverListener;
+import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
+import java.util.Comparator;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -79,11 +89,11 @@ public class PropagationFixpointSolver extends SolverDecorator {
             changed = FixpointPropagation.domainSum(result.get()) < FixpointPropagation.domainSum(current);
             current = result.get();
             if (!changed && snap) {
-                var snapTarget = BisectionConditioningSolver.findWidestBounded(current);
+                var snapTarget = findWidestBounded(current);
                 if (snapTarget != null) {
                     BoundedDomain<?> bd = (BoundedDomain<?>) current.getDomain(snapTarget);
                     double mid = (bd.getMin().doubleValue() + bd.getMax().doubleValue()) / 2.0;
-                    current = BisectionConditioningSolver.withSnapped(current, snapTarget, mid);
+                    current = withSnapped(current, snapTarget, mid);
                     changed = true;
                 }
             }
@@ -91,5 +101,27 @@ public class PropagationFixpointSolver extends SolverDecorator {
         log.debug("PropagationFixpoint converged; domain-sum={}", FixpointPropagation.domainSum(current));
         statistics.updateRootSearchSpace(current.getSearchSpace());
         return Optional.of(current);
+    }
+
+    /**
+     * The variable with the widest non-singleton {@link BoundedDomain}, or {@code null} if none is
+     * open: what the snap resolves next, and what {@link BisectionConditioningSolver} splits.
+     */
+    public static @Nullable Variable<?> findWidestBounded(ConstraintSatisfactionProblem csp) {
+        return csp.getVariableDomains().entrySet().stream()
+                .filter(e -> e.getValue() instanceof BoundedDomain<?> bd && !bd.isSingleton())
+                .max(Comparator.comparingDouble(e ->
+                        ((BoundedDomain<?>) e.getValue()).getMax().doubleValue()
+                        - ((BoundedDomain<?>) e.getValue()).getMin().doubleValue()))
+                .map(Map.Entry::getKey)
+                .orElse(null);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ConstraintSatisfactionProblem withSnapped(ConstraintSatisfactionProblem csp,
+                                                             Variable<?> target, double mid) {
+        return csp.toBuilder()
+                .variableDomainEntry((Variable) target, IntervalDomain.of(mid, mid))
+                .build();
     }
 }

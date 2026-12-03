@@ -3,7 +3,7 @@ package io.github.rcrida.jcsp.solver.optimization;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.DomWdegLubySearch;
-import io.github.rcrida.jcsp.solver.FixpointPropagation;
+import io.github.rcrida.jcsp.solver.propagation.FixpointPropagation;
 import io.github.rcrida.jcsp.solver.InconclusiveSearchException;
 import io.github.rcrida.jcsp.solver.LinearObjective;
 import io.github.rcrida.jcsp.solver.RestartRandomization;

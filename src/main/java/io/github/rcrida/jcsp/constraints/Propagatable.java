@@ -2,6 +2,7 @@ package io.github.rcrida.jcsp.constraints;
 
 import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.solver.propagation.FixpointPropagation;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -29,7 +30,7 @@ public interface Propagatable {
     /**
      * Variant of {@link #propagate(Map)} that accepts a hint of which variables' domains changed
      * since this constraint last propagated in the current fixpoint loop (see {@link
-     * io.github.rcrida.jcsp.solver.FixpointPropagation#applyFixpoint}), or {@code null} meaning
+     * FixpointPropagation#applyFixpoint}), or {@code null} meaning
      * "unknown -- assume everything may have changed". Mirrors {@link
      * io.github.rcrida.jcsp.consistency.ConstraintConsistency#apply(io.github.rcrida.jcsp.ConstraintSatisfactionProblem, Set)}'s
      * own hint, but one level deeper: that one lets a {@link

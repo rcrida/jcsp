@@ -6,6 +6,7 @@ import io.github.rcrida.jcsp.consistency.ConstraintConsistency;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
 import io.github.rcrida.jcsp.search.NogoodStore;
+import io.github.rcrida.jcsp.solver.propagation.FixpointPropagation;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -21,7 +22,7 @@ import java.util.Set;
 
 /**
  * A {@link ConstraintConsistency} specialized for {@link NogoodConstraint}: unlike every other
- * entry in {@link io.github.rcrida.jcsp.solver.FixpointPropagation#PROPAGATORS} (each backed by a
+ * entry in {@link FixpointPropagation#PROPAGATORS} (each backed by a
  * fixed, small constraint count set at CSP-build time), the nogood set grows unboundedly over the
  * course of a search (see
  * {@link NogoodStore}'s eviction cap, up to {@code 20 * variableCount}), so re-checking every one
@@ -30,7 +31,7 @@ import java.util.Set;
  * UNSAT proofs, see {@code NogoodPropagationBenchmark}).
  *
  * <p>{@link #apply(ConstraintSatisfactionProblem, Set)} exploits the hint {@link
- * io.github.rcrida.jcsp.solver.FixpointPropagation#applyFixpoint} now threads through its outer
+ * FixpointPropagation#applyFixpoint} now threads through its outer
  * loop: a {@link
  * NogoodConstraint}'s {@link Propagatable#propagate} result
  * depends only on the current domains of its own {@link io.github.rcrida.jcsp.constraints.Constraint#getVariables()}

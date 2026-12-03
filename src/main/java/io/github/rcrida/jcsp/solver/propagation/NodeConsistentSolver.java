@@ -1,5 +1,6 @@
-package io.github.rcrida.jcsp.solver;
+package io.github.rcrida.jcsp.solver.propagation;
 
+import io.github.rcrida.jcsp.solver.SolverDecorator;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.SuperBuilder;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;

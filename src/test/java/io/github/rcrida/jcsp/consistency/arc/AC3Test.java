@@ -1,6 +1,7 @@
 package io.github.rcrida.jcsp.consistency.arc;
 
 import io.github.rcrida.jcsp.constraints.binary.Arc;
+import io.github.rcrida.jcsp.solver.propagation.FixpointPropagation;
 import lombok.val;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.constraints.Operator;
@@ -360,7 +361,7 @@ public class AC3Test {
     }
 
     /**
-     * The contract {@link io.github.rcrida.jcsp.solver.FixpointPropagation}'s propagator worklist
+     * The contract {@link FixpointPropagation}'s propagator worklist
      * relies on to tell, in O(1), that a pass changed nothing and so woke nothing. An already
      * arc-consistent problem must come back as the very same object, not an equal copy.
      */

@@ -9,7 +9,7 @@ import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.control.Cancellation;
-import io.github.rcrida.jcsp.solver.FixpointPropagation;
+import io.github.rcrida.jcsp.solver.propagation.FixpointPropagation;
 import io.github.rcrida.jcsp.solver.Solver;
 import io.github.rcrida.jcsp.solver.SolverCancelledException;
 import io.github.rcrida.jcsp.search.listener.SolverListener;

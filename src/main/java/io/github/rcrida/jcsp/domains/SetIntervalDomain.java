@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.domains;
 
+import io.github.rcrida.jcsp.solver.propagation.SetBranchingSolver;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -129,7 +130,7 @@ public record SetIntervalDomain<E>(Set<E> lowerBound, Set<E> upperBound, int min
      * that particular run (reproduced directly against AssertJ, no Maven/JaCoCo involved, ruling
      * those out first). Iteration order is still deterministically sorted (via the internal
      * {@link TreeSet}), preserving this class's own determinism guarantee for callers like {@link
-     * io.github.rcrida.jcsp.solver.SetBranchingSolver} — only the {@link SortedSet} <em>interface</em>
+     * SetBranchingSolver} — only the {@link SortedSet} <em>interface</em>
      * (and the special handling library code gives it) is withheld.
      */
     private static final class TrustedSortedSet<E> extends AbstractSet<E> {

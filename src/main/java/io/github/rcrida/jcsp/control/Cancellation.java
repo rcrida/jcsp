@@ -1,8 +1,8 @@
 package io.github.rcrida.jcsp.control;
 
-import io.github.rcrida.jcsp.solver.FixpointPropagation;
+import io.github.rcrida.jcsp.solver.propagation.FixpointPropagation;
 import io.github.rcrida.jcsp.solver.local.RaceLocalSolver;
-import io.github.rcrida.jcsp.solver.SetBranchingSolver;
+import io.github.rcrida.jcsp.solver.propagation.SetBranchingSolver;
 import io.github.rcrida.jcsp.solver.SolverCancelledException;
 import io.github.rcrida.jcsp.solver.tree.decomposition.AssignmentDomain;
 

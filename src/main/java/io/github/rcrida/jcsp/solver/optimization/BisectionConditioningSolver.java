@@ -8,7 +8,8 @@ import io.github.rcrida.jcsp.domains.BoundedDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.IntervalDomain;
 import io.github.rcrida.jcsp.search.listener.SolverListener;
-import io.github.rcrida.jcsp.solver.FixpointPropagation;
+import io.github.rcrida.jcsp.solver.propagation.FixpointPropagation;
+import io.github.rcrida.jcsp.solver.propagation.PropagationFixpointSolver;
 import io.github.rcrida.jcsp.solver.IndependentSubproblemSolver;
 import io.github.rcrida.jcsp.solver.LazyList;
 import io.github.rcrida.jcsp.solver.LinearObjective;
@@ -21,9 +22,7 @@ import lombok.experimental.SuperBuilder;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.jspecify.annotations.NonNull;
-import org.jspecify.annotations.Nullable;
 
-import java.util.Comparator;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -88,7 +87,7 @@ public class BisectionConditioningSolver extends SolverDecorator {
      * itself is unaffected -- it always seeds {@link Double#MAX_VALUE}.
      */
     Stream<Assignment> getSolutions(@NonNull ConstraintSatisfactionProblem csp, double incumbentSeed) {
-        val target = findWidestBounded(csp);
+        val target = PropagationFixpointSolver.findWidestBounded(csp);
         if (target == null) {
             return getInner().getSolutions(csp);
         }
@@ -167,7 +166,7 @@ public class BisectionConditioningSolver extends SolverDecorator {
         if (lowerBound(csp) >= incumbent[0]) {
             return Stream.empty();
         }
-        val target = findWidestBounded(csp);
+        val target = PropagationFixpointSolver.findWidestBounded(csp);
         if (target == null) {
             // All bounded domains are singletons. If fully determined, validate and return the
             // forced assignment; otherwise delegate remaining discrete variables to inner.
@@ -271,25 +270,6 @@ public class BisectionConditioningSolver extends SolverDecorator {
         BoundedDomain<N> bounded = (BoundedDomain<N>) domain;
         double bound = coefficient >= 0 ? bounded.getMin().doubleValue() : bounded.getMax().doubleValue();
         return coefficient * bound;
-    }
-
-    @Nullable
-    public static Variable<?> findWidestBounded(ConstraintSatisfactionProblem csp) {
-        return csp.getVariableDomains().entrySet().stream()
-                .filter(e -> e.getValue() instanceof BoundedDomain<?> bd && !bd.isSingleton())
-                .max(Comparator.comparingDouble(e ->
-                        ((BoundedDomain<?>) e.getValue()).getMax().doubleValue()
-                        - ((BoundedDomain<?>) e.getValue()).getMin().doubleValue()))
-                .map(Map.Entry::getKey)
-                .orElse(null);
-    }
-
-    @SuppressWarnings("unchecked")
-    public static ConstraintSatisfactionProblem withSnapped(ConstraintSatisfactionProblem csp,
-                                                     Variable<?> target, double mid) {
-        return csp.toBuilder()
-                .variableDomainEntry((Variable) target, IntervalDomain.of(mid, mid))
-                .build();
     }
 
 }

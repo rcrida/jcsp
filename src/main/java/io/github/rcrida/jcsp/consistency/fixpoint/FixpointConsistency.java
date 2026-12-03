@@ -9,6 +9,7 @@ import io.github.rcrida.jcsp.constraints.Constraint;
 import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
 import io.github.rcrida.jcsp.constraints.nary.RangeNogoodConstraint;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.solver.propagation.FixpointPropagation;
 import io.github.rcrida.jcsp.variables.Variable;
 import io.github.rcrida.jcsp.variables.IncidenceIndex;
 import io.github.rcrida.jcsp.variables.VariableMap;
@@ -34,7 +35,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * returning {@link Optional#empty()} as soon as any propagator signals infeasibility.
  *
  * <p>Use the {@link #of} factory to create instances. Adding a new propagator to the solver
- * chains ({@link io.github.rcrida.jcsp.solver.FixpointPropagation#PROPAGATORS}, {@code
+ * chains ({@link FixpointPropagation#PROPAGATORS}, {@code
  * LocalSolver.Factory.PREPROCESSORS})
  * requires only a single {@code FixpointConsistency.of(MyConstraint.class)} entry.
  */
@@ -123,7 +124,7 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
      * Whether {@code csp} contains at least one {@link #constraintType} instance -- i.e. whether
      * this propagator could possibly do anything for it. Reuses {@link #filteredConstraints}'s own
      * per-{@link ConstraintSatisfactionProblem} cache, so a caller deciding whether to include this
-     * propagator at all (see {@link io.github.rcrida.jcsp.solver.FixpointPropagation.Factory}) pays
+     * propagator at all (see {@link FixpointPropagation.Factory}) pays
      * no extra cost beyond what {@link #apply}/{@link #applyWithReason} would compute anyway.
      *
      * <p>Also checks {@link ConstraintSatisfactionProblem#getAllBinaryConstraints()}, not just
@@ -134,7 +135,7 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
      * PartitionConstraint}'s pairwise {@code DisjointConstraint}s -- as real structural constraints,
      * even though the original constraint they came from is dropped once it straddles the cut. A
      * filter computed once from the whole-solve top-level CSP (see {@link
-     * io.github.rcrida.jcsp.solver.FixpointPropagation.Factory#forProblem}) would otherwise never
+     * FixpointPropagation.Factory#forProblem}) would otherwise never
      * see those concrete types if the top-level CSP has no matching constraint of its own, silently
      * losing propagation on exactly the sub-problems decomposition was meant to make tractable. Safe
      * to check unconditionally for every {@link #constraintType}: {@link
@@ -283,7 +284,7 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
      * constraints share each variable -- the old shape rescanned hundreds of constraints per pass to
      * find the handful that could still prune.
      * <p>
-     * Converging internally is also what lets {@link io.github.rcrida.jcsp.solver.FixpointPropagation}'s
+     * Converging internally is also what lets {@link FixpointPropagation}'s
      * own propagator worklist skip re-waking this pass for changes it made itself (see {@link
      * ConstraintConsistency#convergesInternally}): when this returns, no constraint of this type can
      * prune further against the domains it produced.

@@ -4,6 +4,7 @@ import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.control.Cancellation;
 import io.github.rcrida.jcsp.search.listener.SolverListener;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.DomWdegLubySearch;
+import io.github.rcrida.jcsp.solver.propagation.PropagationFixpointSolver;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
 

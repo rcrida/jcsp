@@ -45,7 +45,7 @@ import io.github.rcrida.jcsp.constraints.binary.IntersectionCardinalityConstrain
 import io.github.rcrida.jcsp.constraints.nary.SumBoundConstraint;
 import io.github.rcrida.jcsp.constraints.nary.SumVariableConstraint;
 import io.github.rcrida.jcsp.constraints.unary.UnaryComparatorConstraint;
-import io.github.rcrida.jcsp.solver.FixpointPropagation;
+import io.github.rcrida.jcsp.solver.propagation.FixpointPropagation;
 import io.github.rcrida.jcsp.solver.local.assignmentfactory.InitialAssignmentFactory;
 import io.github.rcrida.jcsp.search.listener.LocalSolverListener;
 import lombok.val;

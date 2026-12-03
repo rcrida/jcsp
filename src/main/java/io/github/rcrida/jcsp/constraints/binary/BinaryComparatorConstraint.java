@@ -12,6 +12,7 @@ import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.solver.Inference;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.DomWdegLubySearch;
+import io.github.rcrida.jcsp.solver.propagation.PropagationFixpointSolver;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.SuperBuilder;
@@ -198,7 +199,7 @@ public class BinaryComparatorConstraint<T extends Comparable<T>> extends BinaryC
      *     variables): no benefit. {@link #propagate} is a no-op for these (delegates entirely
      *     to AC3), so this method's infeasible branch is unreachable.</li>
      *     <li>Bounded/bounded pairs: usually no benefit either. A conflict between two intervals
-     *     is typically caught during preprocessing — {@link io.github.rcrida.jcsp.solver.PropagationFixpointSolver}'s
+     *     is typically caught during preprocessing — {@link PropagationFixpointSolver}'s
      *     snap-then-reconverge loop, run once before search — which reports the CSP UNSAT
      *     directly from the solver-decorator chain without ever invoking
      *     {@link Inference#applyWithReason} (that only runs inside {@link DomWdegLubySearch}'s

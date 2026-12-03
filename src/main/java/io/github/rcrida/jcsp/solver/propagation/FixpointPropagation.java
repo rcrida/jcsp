@@ -1,8 +1,11 @@
-package io.github.rcrida.jcsp.solver;
+package io.github.rcrida.jcsp.solver.propagation;
 
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.control.Cancellation;
 import io.github.rcrida.jcsp.search.Assignment;
+import io.github.rcrida.jcsp.solver.Inference;
+import io.github.rcrida.jcsp.solver.Solver;
+import io.github.rcrida.jcsp.solver.SolverCancelledException;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.DomWdegLubySearch;
 import lombok.AccessLevel;
 import lombok.Builder;
