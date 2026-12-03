@@ -2,6 +2,7 @@ package io.github.rcrida.jcsp.solver.backtrackingsearch.selector;
 
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.constraints.Constraint;
+import io.github.rcrida.jcsp.solver.backtrackingsearch.DomWdegLubySearch;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -12,7 +13,7 @@ import java.util.Set;
 /**
  * An {@link UnassignedVariableSelector} that also watches the search it is ordering, so it can
  * learn from conflicts and shed what it learned when restarts stop making progress.
- * {@link io.github.rcrida.jcsp.solver.DomWdegLubySearch} drives one of these;
+ * {@link DomWdegLubySearch} drives one of these;
  * {@link MinimumRemainingValuesSelector} and the other plain selectors stay on the base interface,
  * which is why these hooks are declared here rather than added there.
  * <p>

@@ -7,6 +7,7 @@ import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.search.NogoodStore;
 import io.github.rcrida.jcsp.solver.RestartRandomization;
+import io.github.rcrida.jcsp.solver.backtrackingsearch.DomWdegLubySearch;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -178,7 +179,7 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
      * accumulated before this point -- dom/wdeg's response to
      * {@link AdaptiveVariableSelector#onStagnation}.
      * <p>
-     * Raised only by {@link io.github.rcrida.jcsp.solver.DomWdegLubySearch#getSolution}, and only
+     * Raised only by {@link DomWdegLubySearch#getSolution}, and only
      * after a run of restarts that made no progress -- weights surviving a restart is what makes
      * each one build on the last, so discarding them pays only once that accumulation is
      * demonstrably steering every restart back into the same dead region. Affects variable ordering

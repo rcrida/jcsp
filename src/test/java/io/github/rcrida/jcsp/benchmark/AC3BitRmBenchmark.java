@@ -15,7 +15,7 @@ import io.github.rcrida.jcsp.constraints.binary.Arc;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.domains.ObjectSingletonDomain;
 import io.github.rcrida.jcsp.parser.xcsp3.Xcsp3Parser;
-import io.github.rcrida.jcsp.solver.DomWdegLubySearch;
+import io.github.rcrida.jcsp.solver.backtrackingsearch.DomWdegLubySearch;
 import io.github.rcrida.jcsp.solver.FixpointPropagation;
 import io.github.rcrida.jcsp.solver.LimitExceededException;
 import io.github.rcrida.jcsp.solver.NodeConsistentSolver;

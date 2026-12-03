@@ -3,6 +3,7 @@ package io.github.rcrida.jcsp.solver;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.control.Cancellation;
 import io.github.rcrida.jcsp.search.Assignment;
+import io.github.rcrida.jcsp.solver.backtrackingsearch.DomWdegLubySearch;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.EqualsAndHashCode;

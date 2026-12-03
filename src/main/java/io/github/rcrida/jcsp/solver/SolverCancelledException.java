@@ -2,6 +2,7 @@ package io.github.rcrida.jcsp.solver;
 
 import io.github.rcrida.jcsp.control.Statistics;
 import io.github.rcrida.jcsp.control.Cancellation;
+import io.github.rcrida.jcsp.solver.backtrackingsearch.DomWdegLubySearch;
 
 /**
  * The {@link InconclusiveSearchException} for a caller-supplied {@link Cancellation} token being

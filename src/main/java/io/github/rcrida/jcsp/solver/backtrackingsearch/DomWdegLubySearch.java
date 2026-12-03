@@ -1,4 +1,4 @@
-package io.github.rcrida.jcsp.solver;
+package io.github.rcrida.jcsp.solver.backtrackingsearch;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.search.Assignment;
@@ -12,7 +12,13 @@ import io.github.rcrida.jcsp.constraints.nary.GroundNogoodConstraint;
 import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
 import io.github.rcrida.jcsp.control.Cancellation;
 import io.github.rcrida.jcsp.search.listener.SolverListener;
-import io.github.rcrida.jcsp.solver.backtrackingsearch.ForcedAssignment;
+import io.github.rcrida.jcsp.solver.Inference;
+import io.github.rcrida.jcsp.solver.LimitExceededException;
+import io.github.rcrida.jcsp.solver.RestartRandomization;
+import io.github.rcrida.jcsp.solver.RestartsExhaustedException;
+import io.github.rcrida.jcsp.solver.SearchProgress;
+import io.github.rcrida.jcsp.solver.Solver;
+import io.github.rcrida.jcsp.solver.SolverCancelledException;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.order.DomainValuesOrderer;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.order.PhaseMemory;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.selector.AdaptiveVariableSelector;

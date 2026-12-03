@@ -2,6 +2,7 @@ package io.github.rcrida.jcsp.control;
 
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.search.NogoodStore;
+import io.github.rcrida.jcsp.solver.backtrackingsearch.DomWdegLubySearch;
 import io.github.rcrida.jcsp.solver.optimization.BranchAndBoundSolver;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -62,7 +63,7 @@ import java.util.concurrent.atomic.AtomicReference;
  *       preprocessing fixpoint converged, recorded before any search node is explored, so it is
  *       stable across runs of the same instance and answers "how much did propagation shrink this
  *       problem". Written by {@link io.github.rcrida.jcsp.solver.PropagationFixpointSolver}, with
- *       {@link io.github.rcrida.jcsp.solver.DomWdegLubySearch} recording its own root as a fallback
+ *       {@link DomWdegLubySearch} recording its own root as a fallback
  *       for a directly-constructed solver that never ran the chain's preprocessing.</li>
  *   <li>{@link #remainingSearchSpace} — {@link #rootSearchSpace} scaled by the unexplored fraction
  *       of the depth-first descent in progress when an incomplete solve stopped. Recorded by both

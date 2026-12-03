@@ -1,4 +1,4 @@
-package io.github.rcrida.jcsp.solver;
+package io.github.rcrida.jcsp.solver.backtrackingsearch;
 
 import org.junit.jupiter.api.Test;
 

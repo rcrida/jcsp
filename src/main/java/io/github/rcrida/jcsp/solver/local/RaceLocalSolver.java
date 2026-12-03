@@ -3,7 +3,7 @@ package io.github.rcrida.jcsp.solver.local;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.control.Cancellation;
-import io.github.rcrida.jcsp.solver.DomWdegLubySearch;
+import io.github.rcrida.jcsp.solver.backtrackingsearch.DomWdegLubySearch;
 import lombok.Builder;
 import lombok.Singular;
 import lombok.Value;

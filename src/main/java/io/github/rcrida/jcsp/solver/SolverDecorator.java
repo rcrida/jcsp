@@ -1,6 +1,7 @@
 package io.github.rcrida.jcsp.solver;
 
 import io.github.rcrida.jcsp.search.NogoodStore;
+import io.github.rcrida.jcsp.solver.backtrackingsearch.DomWdegLubySearch;
 import lombok.Value;
 import lombok.experimental.NonFinal;
 import lombok.experimental.SuperBuilder;

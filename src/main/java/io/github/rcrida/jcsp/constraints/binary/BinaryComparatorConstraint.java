@@ -11,6 +11,7 @@ import io.github.rcrida.jcsp.domains.BoundedDomain;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.solver.Inference;
+import io.github.rcrida.jcsp.solver.backtrackingsearch.DomWdegLubySearch;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.SuperBuilder;
@@ -200,7 +201,7 @@ public class BinaryComparatorConstraint<T extends Comparable<T>> extends BinaryC
      *     is typically caught during preprocessing — {@link io.github.rcrida.jcsp.solver.PropagationFixpointSolver}'s
      *     snap-then-reconverge loop, run once before search — which reports the CSP UNSAT
      *     directly from the solver-decorator chain without ever invoking
-     *     {@link Inference#applyWithReason} (that only runs inside {@link io.github.rcrida.jcsp.solver.DomWdegLubySearch}'s
+     *     {@link Inference#applyWithReason} (that only runs inside {@link DomWdegLubySearch}'s
      *     search loop).</li>
      *     <li>Mixed discrete/bounded pairs: the one case with real payoff. By the time search
      *     runs, the bounded side is already snapped to a singleton; if a live discrete variable's

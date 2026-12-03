@@ -10,6 +10,7 @@ import io.github.rcrida.jcsp.constraints.nary.GroundNogoodConstraint;
 import io.github.rcrida.jcsp.domains.BoundedDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.SetBoundedDomain;
+import io.github.rcrida.jcsp.solver.backtrackingsearch.DomWdegLubySearch;
 import io.github.rcrida.jcsp.solver.optimization.BisectionConditioningSolver;
 import io.github.rcrida.jcsp.solver.optimization.BoundedFirstSolution;
 import io.github.rcrida.jcsp.solver.optimization.BranchAndBoundSolver;

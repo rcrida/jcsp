@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.solver.tree.cutsetconditioning;
 
+import io.github.rcrida.jcsp.solver.backtrackingsearch.DomWdegLubySearch;
 import io.github.rcrida.jcsp.solver.optimization.BranchAndBoundSolver;
 import lombok.Builder;
 import lombok.EqualsAndHashCode;
@@ -115,7 +116,7 @@ public class CutsetConditioningSolver extends SolverDecorator {
      * The cutset-solution enumeration below (recursively decomposing, then trying every cutset
      * assignment against {@link #treeSolver} until one extends to a full solution) is this
      * decorator's own search algorithm -- not simply {@code getSolutions().findFirst()} -- so, like
-     * {@link io.github.rcrida.jcsp.solver.DomWdegLubySearch#getSolution}, it needs its own {@link
+     * {@link DomWdegLubySearch#getSolution}, it needs its own {@link
      * #cancellation} check rather than relying solely on {@code getInner()}'s inner search to
      * notice a cancellation: for a constraint graph whose cutset conditioning turns out far more
      * expensive than {@link #isComplexityDecreased} estimated, the combinatorial (cutset assignment
@@ -125,7 +126,7 @@ public class CutsetConditioningSolver extends SolverDecorator {
      * silently via {@link Stream#takeWhile}, matching {@link Stream}'s own contract elsewhere in
      * this codebase; this method instead throws {@link SolverCancelledException} once cancellation
      * is detected and no solution was found, the same distinguishing signal {@link
-     * io.github.rcrida.jcsp.solver.DomWdegLubySearch#getSolution} gives its own caller, so a cancelled
+     * DomWdegLubySearch#getSolution} gives its own caller, so a cancelled
      * search isn't misreported as genuine UNSAT. Processed via {@link #solveByCutsetBatches} rather
      * than one big {@code .parallel()} stream over {@link #getSolutions(ConstraintSatisfactionProblem)}
      * directly -- both a {@link Stream#takeWhile} gate and a per-element check inside {@code

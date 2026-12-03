@@ -2,6 +2,7 @@ package io.github.rcrida.jcsp.solver.backtrackingsearch.order;
 
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.assignments.Valuation;
+import io.github.rcrida.jcsp.solver.backtrackingsearch.DomWdegLubySearch;
 import io.github.rcrida.jcsp.solver.optimization.BranchAndBoundSolver;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
@@ -13,7 +14,7 @@ import java.util.List;
  * Remembers the value each variable most recently descended into, so a later visit tries that value
  * first -- phase saving (Pipatsrisawat &amp; Darwiche 2007), in its solution-guided form.
  * <p>
- * Exists for {@link io.github.rcrida.jcsp.solver.DomWdegLubySearch#getSolution}, which restarts on a
+ * Exists for {@link DomWdegLubySearch#getSolution}, which restarts on a
  * Luby schedule and otherwise throws away everything it learned about <em>which values</em> worked:
  * weights and the shared nogood store already survive a restart, but the value ordering resets to
  * whatever {@link DomainValuesOrderer} says, so the search re-derives the same partial assignment
@@ -23,7 +24,7 @@ import java.util.List;
  * Only ever reorders candidate values, so it cannot affect soundness or completeness -- every value
  * is still tried, just in a different order. It does change <em>which</em> solution a
  * satisfiable problem returns first, which is why {@link
- * io.github.rcrida.jcsp.solver.DomWdegLubySearch#getSolutions} deliberately does not consult one:
+ * DomWdegLubySearch#getSolutions} deliberately does not consult one:
  * that method promises a complete stream, never restarts, and so has nothing to recover.
  * <p>
  * Holds the recorded {@link Assignment} itself rather than a copy of its entries: it is immutable,
@@ -40,7 +41,7 @@ public final class PhaseMemory {
 
     /**
      * Size of the deepest assignment recorded so far, or {@code 0} before anything is. Read by
-     * {@link io.github.rcrida.jcsp.solver.DomWdegLubySearch#getSolution} as its progress signal:
+     * {@link DomWdegLubySearch#getSolution} as its progress signal:
      * a restart that fails to raise it explored no further than its predecessors did.
      */
     public int bestDepth() {
@@ -57,7 +58,7 @@ public final class PhaseMemory {
      * everything else equal and varying only whether each attempt gets its own memory, independent
      * attempts solve it in 37 seconds while a shared one never does -- and a solution is only 80
      * nodes deep once the rotations it keeps re-committing to are abandoned. Called by
-     * {@link io.github.rcrida.jcsp.solver.DomWdegLubySearch#getSolution} on the same stagnation
+     * {@link DomWdegLubySearch#getSolution} on the same stagnation
      * trigger that resets the selector's weights, since both are state that correlates one restart
      * with the next.
      */

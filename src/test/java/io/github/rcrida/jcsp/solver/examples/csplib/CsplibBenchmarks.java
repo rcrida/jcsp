@@ -7,6 +7,7 @@ import io.github.rcrida.jcsp.solver.LimitExceededException;
 import io.github.rcrida.jcsp.solver.RestartRandomization;
 import io.github.rcrida.jcsp.solver.Solver;
 import io.github.rcrida.jcsp.solver.SolverConfig;
+import io.github.rcrida.jcsp.solver.backtrackingsearch.DomWdegLubySearch;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;
@@ -41,7 +42,7 @@ import java.util.stream.IntStream;
  * <p>Every {@code @Benchmark} method passes {@link #deterministicConfig()} rather than a bare
  * {@code createSolver(csp)}/{@code createSolver(csp, objective)} call: {@code SolverConfig}
  * defaults to {@link RestartRandomization#seeded} with a fresh random base seed per construction
- * (see {@link io.github.rcrida.jcsp.solver.DomWdegLubySearch}'s own Javadoc), which would otherwise
+ * (see {@link DomWdegLubySearch}'s own Javadoc), which would otherwise
  * make each JMH iteration search a genuinely different workload (different node counts, not just
  * timing noise around the same one) — exactly the kind of variance this benchmark's own
  * warmup/measurement iterations exist to filter *out* of a before/after comparison, not reintroduce

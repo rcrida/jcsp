@@ -4,7 +4,7 @@ import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.solver.optimization.BranchAndBoundSolver;
-import io.github.rcrida.jcsp.solver.DomWdegLubySearch;
+import io.github.rcrida.jcsp.solver.backtrackingsearch.DomWdegLubySearch;
 import io.github.rcrida.jcsp.solver.SetBranchingSolver;
 import io.github.rcrida.jcsp.variables.Variable;
 

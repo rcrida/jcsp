@@ -1,4 +1,4 @@
-package io.github.rcrida.jcsp.solver;
+package io.github.rcrida.jcsp.solver.backtrackingsearch;
 
 /**
  * Whether {@link DomWdegLubySearch} remembers, when it abandons a run at its restart cutoff, which

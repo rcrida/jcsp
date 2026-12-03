@@ -1,4 +1,4 @@
-package io.github.rcrida.jcsp.solver;
+package io.github.rcrida.jcsp.solver.backtrackingsearch;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.search.NogoodStore;
@@ -6,6 +6,8 @@ import io.github.rcrida.jcsp.control.Statistics;
 import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.search.listener.SolverListener;
+import io.github.rcrida.jcsp.solver.Inference;
+import io.github.rcrida.jcsp.solver.Solver;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.order.LeastConstrainingValueOrderer;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
@@ -39,7 +41,7 @@ class RestartNogoodsSearchTest {
     }
 
     private static DomWdegLubySearch.DomWdegLubySearchBuilder search(RestartNogoods restartNogoods, NogoodStore store,
-                                                                       Statistics statistics) {
+                                                                     Statistics statistics) {
         return DomWdegLubySearch.builder()
                 .lubyUnit(1)
                 .maxRestarts(10_000)

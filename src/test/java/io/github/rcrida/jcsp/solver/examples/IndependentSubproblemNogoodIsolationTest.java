@@ -5,6 +5,7 @@ import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.search.NogoodStore;
 import io.github.rcrida.jcsp.solver.Solver;
+import io.github.rcrida.jcsp.solver.backtrackingsearch.DomWdegLubySearch;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
 
@@ -18,7 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Regression coverage for a real bug: {@code Solver.Factory}'s satisfaction chain used to build one
- * {@link io.github.rcrida.jcsp.solver.DomWdegLubySearch} (and one shared
+ * {@link DomWdegLubySearch} (and one shared
  * {@link NogoodStore}) and reuse it for every independent
  * sub-problem {@code IndependentSubproblemSolver} discovers. A nogood learned solving one sub-problem
  * would get recorded into the shared store, then crash ({@code IllegalArgumentException}: unknown

@@ -3,6 +3,7 @@ package io.github.rcrida.jcsp;
 import io.github.rcrida.jcsp.constraints.binary.Arc;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.search.NogoodStore;
+import io.github.rcrida.jcsp.solver.backtrackingsearch.DomWdegLubySearch;
 import io.github.rcrida.jcsp.solver.local.LocalSolver;
 import io.github.rcrida.jcsp.solver.optimization.BisectionConditioningSolver;
 import lombok.AccessLevel;
@@ -534,7 +535,7 @@ public class ConstraintSatisfactionProblem {
      * that one variable, instead of rescanning all of {@link #getConstraints()} and discarding the
      * overwhelming majority via a per-constraint disjointness test. Sound for that use because an
      * assignment extended by one variable can only newly violate a constraint that variable
-     * participates in; see {@link io.github.rcrida.jcsp.solver.DomWdegLubySearch}'s own call site.
+     * participates in; see {@link DomWdegLubySearch}'s own call site.
      * <p>
      * The structural half is memoized against this problem's {@link ConstraintGraph} (via {@link
      * #computeAuxiliaryCacheIfAbsent}), which every domain narrowing and every {@link #withNogoods}
