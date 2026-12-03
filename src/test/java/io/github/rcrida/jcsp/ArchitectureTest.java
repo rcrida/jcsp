@@ -1,0 +1,80 @@
+package io.github.rcrida.jcsp;
+
+import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.core.importer.ImportOption;
+import com.tngtech.archunit.lang.ArchRule;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import static com.tngtech.archunit.library.Architectures.layeredArchitecture;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
+import static com.tngtech.archunit.library.freeze.FreezingArchRule.freeze;
+
+/**
+ * The package layering, checked against the compiled main classes. Layers, bottom to top:
+ * {@code variables}; {@code assignments} (values) and {@code control} (cancellation, limits,
+ * statistics); {@code domains}; {@code constraints}; the root package; {@code consistency};
+ * {@code search} (search state and listeners); {@code solver}; {@code parser}. Each may depend only
+ * on layers below it.
+ */
+class ArchitectureTest {
+    private static final String ROOT = "io.github.rcrida.jcsp";
+
+    private static JavaClasses classes;
+
+    @BeforeAll
+    static void importClasses() {
+        classes = new ClassFileImporter()
+                .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+                .importPackages(ROOT);
+    }
+
+    @Test
+    void topLevelPackagesAreFreeOfCycles() {
+        check(slices().matching(ROOT + ".(*)..").should().beFreeOfCycles());
+    }
+
+    @Test
+    void packagesDependOnlyOnLayersBelowThem() {
+        check(layeredArchitecture()
+                .consideringOnlyDependenciesInLayers()
+                .withOptionalLayers(true)
+                .layer("Variables").definedBy(ROOT + ".variables..")
+                .layer("Assignments").definedBy(ROOT + ".assignments..")
+                .layer("Control").definedBy(ROOT + ".control..")
+                .layer("Domains").definedBy(ROOT + ".domains..")
+                .layer("Constraints").definedBy(ROOT + ".constraints..")
+                .layer("Root").definedBy(ROOT)
+                .layer("Consistency").definedBy(ROOT + ".consistency..")
+                .layer("Search").definedBy(ROOT + ".search..")
+                .layer("Solver").definedBy(ROOT + ".solver..")
+                .layer("Parser").definedBy(ROOT + ".parser..")
+                .whereLayer("Parser").mayNotBeAccessedByAnyLayer()
+                .whereLayer("Solver").mayOnlyBeAccessedByLayers("Parser")
+                .whereLayer("Search").mayOnlyBeAccessedByLayers("Solver", "Parser")
+                .whereLayer("Consistency").mayOnlyBeAccessedByLayers("Search", "Solver", "Parser")
+                .whereLayer("Root").mayOnlyBeAccessedByLayers("Consistency", "Search", "Solver", "Parser")
+                .whereLayer("Constraints").mayOnlyBeAccessedByLayers(
+                        "Root", "Consistency", "Search", "Solver", "Parser")
+                .whereLayer("Domains").mayOnlyBeAccessedByLayers(
+                        "Constraints", "Root", "Consistency", "Search", "Solver", "Parser")
+                .whereLayer("Control").mayOnlyBeAccessedByLayers(
+                        "Domains", "Constraints", "Root", "Consistency", "Search", "Solver", "Parser")
+                .whereLayer("Assignments").mayOnlyBeAccessedByLayers(
+                        "Domains", "Constraints", "Root", "Consistency", "Search", "Solver", "Parser")
+                .whereLayer("Variables").mayOnlyBeAccessedByLayers(
+                        "Assignments", "Domains", "Constraints", "Root", "Consistency", "Search", "Solver", "Parser"));
+    }
+
+    @Test
+    void ojAlgoIsConfinedToTheLpRelaxation() {
+        check(noClasses().that().resideOutsideOfPackage(ROOT + ".solver.lp..")
+                .should().dependOnClassesThat().resideInAPackage("org.ojalgo.."));
+    }
+
+    private static void check(ArchRule rule) {
+        freeze(rule).check(classes);
+    }
+}
