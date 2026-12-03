@@ -132,7 +132,7 @@ import java.util.concurrent.atomic.AtomicReference;
  *
  * <p>Not a free-standing static utility, despite being called from three structurally different
  * places -- {@link PropagationFixpointSolver}'s own one-time preprocessing pass (before search
- * starts), the per-solve {@link io.github.rcrida.jcsp.consistency.Inference} built in {@link
+ * starts), the per-solve {@link Inference} built in {@link
  * Solver.Factory} (applied at every search node), and {@link SetBranchingSolver}'s branch
  * re-propagation for set-domain variables (a different class entirely) -- because each of those
  * three needs the same solve's filtered {@link #propagators} list, not the full catalog; each holds
@@ -356,7 +356,7 @@ public class FixpointPropagation {
 
     /**
      * Runs {@link #propagators} to a combined fixpoint without snapping bounded domains. Called by
-     * the per-solve {@link io.github.rcrida.jcsp.consistency.Inference} {@link
+     * the per-solve {@link Inference} {@link
      * io.github.rcrida.jcsp.solver.Solver.Factory#propagationInference} builds to apply {@link
      * #propagators} during backtracking search, not just as a preprocessing pass.
      * <p>

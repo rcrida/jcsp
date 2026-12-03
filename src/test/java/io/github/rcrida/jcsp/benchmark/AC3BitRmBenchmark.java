@@ -8,7 +8,7 @@ import io.github.rcrida.jcsp.control.Statistics;
 import io.github.rcrida.jcsp.constraints.nary.GroundNogoodConstraint;
 import io.github.rcrida.jcsp.consistency.ConsistencyResult;
 import io.github.rcrida.jcsp.consistency.ConstraintConsistency;
-import io.github.rcrida.jcsp.consistency.Inference;
+import io.github.rcrida.jcsp.solver.Inference;
 import io.github.rcrida.jcsp.consistency.arc.AC3;
 import io.github.rcrida.jcsp.consistency.arc.AC3BitRm;
 import io.github.rcrida.jcsp.constraints.binary.Arc;

@@ -2,9 +2,8 @@ package io.github.rcrida.jcsp.consistency.arc;
 
 import lombok.val;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
-import io.github.rcrida.jcsp.assignments.Assignment;
+import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.consistency.ConsistencyResult;
-import io.github.rcrida.jcsp.consistency.Inference;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.ObjectSingletonDomain;
 import io.github.rcrida.jcsp.variables.Variable;
@@ -17,8 +16,8 @@ import java.util.Queue;
  * Represents the Maintaining Arc Consistency (MAC) inference algorithm which is used in constraint satisfaction problems (CSPs).
  * This class ensures arc consistency for a given assignment of a variable by enforcing constraints on binary relations.
  */
-public class MAC implements Inference {
-    public static final Inference INSTANCE = new MAC();
+public class MAC {
+    public static final MAC INSTANCE = new MAC();
 
     private MAC() {}
 
@@ -32,8 +31,7 @@ public class MAC implements Inference {
      * @return An {@link Optional} containing the updated constraint satisfaction problem if inference
      *         is successful and maintains consistency; otherwise, an empty {@link Optional}.
      */
-    @Override
-    public Optional<ConstraintSatisfactionProblem> apply(ConstraintSatisfactionProblem problem, Variable<?> variable, Assignment assignment) {
+    public Optional<ConstraintSatisfactionProblem> apply(ConstraintSatisfactionProblem problem, Variable<?> variable, Valuation assignment) {
         return AC3.INSTANCE.run(
                 problem.withDomain(variable, assignedDomain(variable, assignment)),
                 seedQueue(problem, variable, assignment));
@@ -43,7 +41,7 @@ public class MAC implements Inference {
      * The singleton domain {@link #apply} narrows {@code variable} to: the value {@code assignment}
      * gave it.
      */
-    public static Domain<?> assignedDomain(Variable<?> variable, Assignment assignment) {
+    public static Domain<?> assignedDomain(Variable<?> variable, Valuation assignment) {
         return new ObjectSingletonDomain<>(assignment.getValue(variable).orElseThrow());
     }
 
@@ -53,7 +51,7 @@ public class MAC implements Inference {
      * apply that narrowing itself then needn't build a problem for it.
      */
     public static boolean revisesNothing(ConstraintSatisfactionProblem problem, Variable<?> variable,
-                                          Assignment assignment) {
+                                          Valuation assignment) {
         for (AC3.ArcEntry entry : AC3.INSTANCE.arcsInto(problem, variable)) {
             if (!assignment.isAssigned(entry.arc().getFrom())) return false;
         }
@@ -66,8 +64,7 @@ public class MAC implements Inference {
      * wipeout is found rather than a second, from-scratch traversal — identical arc-revision cost
      * to {@link #apply} on the feasible path.
      */
-    @Override
-    public ConsistencyResult applyWithReason(ConstraintSatisfactionProblem problem, Variable<?> variable, Assignment assignment) {
+    public ConsistencyResult applyWithReason(ConstraintSatisfactionProblem problem, Variable<?> variable, Valuation assignment) {
         return AC3.INSTANCE.runWithReason(
                 problem.withDomain(variable, assignedDomain(variable, assignment)),
                 seedQueue(problem, variable, assignment));
@@ -87,7 +84,7 @@ public class MAC implements Inference {
      * comparisons per node to find the handful incident on one variable.
      */
     private static Queue<AC3.ArcEntry> seedQueue(ConstraintSatisfactionProblem problem, Variable<?> variable,
-                                                  Assignment assignment) {
+                                                  Valuation assignment) {
         val queue = new ArrayDeque<AC3.ArcEntry>();
         for (AC3.ArcEntry entry : AC3.INSTANCE.arcsInto(problem, variable)) {
             if (!assignment.isAssigned(entry.arc().getFrom())) queue.add(entry);

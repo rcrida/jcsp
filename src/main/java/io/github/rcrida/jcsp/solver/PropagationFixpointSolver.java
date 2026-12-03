@@ -29,7 +29,7 @@ import java.util.Optional;
  *
  * <p>The propagation algorithm itself -- the propagator list and the fixpoint loop that runs it to
  * convergence -- lives in {@link FixpointPropagation}, not here: that logic is also called from
- * the per-solve {@link io.github.rcrida.jcsp.consistency.Inference} built by {@link
+ * the per-solve {@link Inference} built by {@link
  * Solver.Factory#propagationInference} (per search node) and
  * {@link SetBranchingSolver#repropagate} (per branch step), neither of which has an instance of
  * this class to call it on. This class only owns the parts specific to being a chain preprocessing

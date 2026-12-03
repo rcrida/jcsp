@@ -9,6 +9,7 @@ import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.domains.BooleanDomain;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.solver.DomWdegLubySearch;
+import io.github.rcrida.jcsp.solver.Inference;
 import io.github.rcrida.jcsp.solver.LimitExceededException;
 import io.github.rcrida.jcsp.solver.NodeConsistentSolver;
 import io.github.rcrida.jcsp.solver.PropagationFixpointSolver;
@@ -266,9 +267,9 @@ public final class NogoodPropagationBenchmark {
      * treewidth above the tree-decomposition threshold, so those decorators would be pure passthrough). */
     private static Solver buildChain(NogoodStore nogoodStore, SolverLimits limits, boolean nogoodLearningEnabled,
                                      Statistics statistics, RestartRandomization restartRandomization) {
-        io.github.rcrida.jcsp.consistency.Inference inference = nogoodLearningEnabled
+        Inference inference = nogoodLearningEnabled
                 ? Solver.Factory.FULL_PROPAGATION_INFERENCE
-                : io.github.rcrida.jcsp.consistency.Inference.withoutReasonTracking(Solver.Factory.FULL_PROPAGATION_INFERENCE);
+                : Inference.withoutReasonTracking(Solver.Factory.FULL_PROPAGATION_INFERENCE);
         DomWdegLubySearch domWdegLubySearch = DomWdegLubySearch.builder()
                 .domainValuesOrderer(LeastConstrainingValueOrderer.INSTANCE)
                 .inference(inference)

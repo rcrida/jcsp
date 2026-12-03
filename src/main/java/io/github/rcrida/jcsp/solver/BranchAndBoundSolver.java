@@ -14,7 +14,6 @@ import io.github.rcrida.jcsp.assignments.NogoodStore;
 import io.github.rcrida.jcsp.control.SolverLimits;
 import io.github.rcrida.jcsp.control.Statistics;
 import io.github.rcrida.jcsp.consistency.ConsistencyResult;
-import io.github.rcrida.jcsp.consistency.Inference;
 import io.github.rcrida.jcsp.constraints.Constraint;
 import io.github.rcrida.jcsp.constraints.nary.LinearBoundConstraint;
 import io.github.rcrida.jcsp.domains.BoundedDomain;

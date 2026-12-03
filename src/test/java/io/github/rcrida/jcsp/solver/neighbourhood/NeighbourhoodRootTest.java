@@ -2,7 +2,7 @@ package io.github.rcrida.jcsp.solver.neighbourhood;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.assignments.Assignment;
-import io.github.rcrida.jcsp.consistency.Inference;
+import io.github.rcrida.jcsp.solver.Inference;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;

@@ -3,6 +3,7 @@ package io.github.rcrida.jcsp.consistency;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.constraints.PropagationResult;
 import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
+import io.github.rcrida.jcsp.solver.Inference;
 import org.jspecify.annotations.Nullable;
 
 /**

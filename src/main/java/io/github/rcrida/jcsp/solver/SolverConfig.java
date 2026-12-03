@@ -34,10 +34,10 @@ import java.util.concurrent.ThreadLocalRandom;
  * DomWdegLubySearch} and the optimization chain's {@link BranchAndBoundSolver}, which also folds a
  * {@link io.github.rcrida.jcsp.assignments.NogoodStore} into its search since 2026-07-18. {@code Solver.Factory} reads this once, at
  * construction time, via the shared {@code Solver.Factory#nogoodLearningInference} helper, to
- * decide which {@link io.github.rcrida.jcsp.consistency.Inference} to hand the terminal solver --
- * the per-solve {@link io.github.rcrida.jcsp.consistency.Inference} built by {@code
+ * decide which {@link Inference} to hand the terminal solver --
+ * the per-solve {@link Inference} built by {@code
  * Solver.Factory#propagationInference} when {@code true}, or {@link
- * io.github.rcrida.jcsp.consistency.Inference#withoutReasonTracking} wrapping it when {@code
+ * Inference#withoutReasonTracking} wrapping it when {@code
  * false} -- rather than either terminal solver branching on the flag itself; either way {@code
  * false} disables CDCL entirely: no explanation computation, no accumulation, e.g. for problem
  * shapes where learned nogoods rarely get reused. The flag also decides (via {@code
