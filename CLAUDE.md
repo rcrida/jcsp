@@ -15,7 +15,7 @@ Before adding a paragraph here, check whether it's actually Javadoc-shaped (put 
 <dependency>
     <groupId>io.github.rcrida</groupId>
     <artifactId>jcsp</artifactId>
-    <version>5.1.0</version>
+    <version>6.0.0</version>
 </dependency>
 ```
 
@@ -45,6 +45,24 @@ mvn clean verify -Dorg.slf4j.simpleLogger.log.io.github.rcrida.jcsp=error       
 ## Architecture Overview
 
 A Constraint Satisfaction Problem solver library. Define a `ConstraintSatisfactionProblem` (variables + domains + constraints), then call `Solver.Factory.INSTANCE.createSolver(csp).getSolutions()` for a lazy `Stream` of `Assignment` solutions, or `createSolver(csp, objective)` for optimization.
+
+### Packages
+
+Layered bottom to top, each depending only on those below and none in a cycle, enforced by `ArchitectureTest` ([ADR-0079](docs/adr/0079-packages-are-layered-and-acyclic.md)):
+
+| Package | Holds |
+|---|---|
+| `variables` | `Variable` and its indexed maps |
+| `assignments`, `control` | `Valuation`; `Cancellation`, `SolverLimits`, `Statistics` |
+| `domains` | domains, `DomainOverlay` |
+| `constraints` | constraints, `Propagatable`, `PropagationResult`, `Arc` (`constraints.binary`) |
+| root | `ConstraintSatisfactionProblem`, `ConstraintGraph`, `DomainMap` |
+| `consistency` | propagators over a whole problem (`AC3`, `MAC`, `FixpointConsistency`, …) |
+| `search` | `Assignment` (the search state), `NogoodStore`, `search.listener` |
+| `solver` | the API and `Solver.Factory`, over `propagation`, `backtrackingsearch`, `optimization` (with `lp`, `neighbourhood`), `local`, `tree`, `redundant` |
+| `parser` | XCSP3 |
+
+`solver`'s subpackages are also acyclic among themselves; the top-level `solver` package is exempt, since `Solver.Factory` builds every solver.
 
 ### Domains
 

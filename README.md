@@ -526,11 +526,41 @@ InitialAssignmentFactory factory = FallbackAssignmentFactory.builder()
 <dependency>
     <groupId>io.github.rcrida</groupId>
     <artifactId>jcsp</artifactId>
-    <version>5.1.0</version>
+    <version>6.0.0</version>
 </dependency>
 ```
 
 jcsp pulls in [ojAlgo](https://www.ojalgo.org/) (MIT-licensed) as a transitive compile-scope dependency, used for the LP relaxation behind `LinearObjective`-driven optimization (see above), and [xcsp3-tools](https://github.com/xcsp3team/XCSP3-Java-Tools) (MIT-licensed) as a transitive compile-scope dependency, used for `Xcsp3Parser` (see above).
+
+### Upgrading from 5.1
+
+6.0.0 reorganises packages so that each depends only on those below it, with no cycles, and splits `solver` into subpackages. Behaviour is unchanged; most code only needs its imports updated:
+
+| Type | Was in `io.github.rcrida.jcsp.` | Now in `io.github.rcrida.jcsp.` |
+|---|---|---|
+| `Cancellation` | `solver` | `control` |
+| `SolverLimits`, `Statistics` | `assignments` | `control` |
+| `Assignment`, `NogoodStore` | `assignments` | `search` |
+| `SolverListener`, `SearchTreeListener`, `PropagationListener`, `OptimizationListener`, `LocalSolverListener` | `solver.listener` | `search.listener` |
+| `Propagatable`, `PropagationResult` | `consistency` | `constraints` |
+| `Arc` | `consistency.arc` | `constraints.binary` |
+| `DomainOverlay` | `consistency` | `domains` |
+| `Inference` | `consistency` | `solver` |
+| `AssignmentDomain` | `domains` | `solver.tree.decomposition` |
+| `LocalSolver`, `LocalSolverConfig`, `MinConflictsSolver`, `TabuSearchSolver`, `WalkSATSolver`, `RaceLocalSolver`, `IndependentSubproblemLocalSolver`, `LargeNeighborhoodSolver`, `SetDomainMoves` | `solver` | `solver.local` |
+| `InitialAssignmentFactory`, `RandomAssignmentFactory`, `GreedyAssignmentFactory`, `FallbackAssignmentFactory` | `solver.assignmentfactory` | `solver.local.assignmentfactory` |
+| `BranchAndBoundSolver`, `NeighbourhoodSearchSolver`, `BoundedFirstSolution`, `IncumbentSeeder`, `ObjectiveCut`, `BisectionConditioningSolver` | `solver` | `solver.optimization` |
+| `LpBound`, `LpModelBuilder` | `solver.lp` | `solver.optimization.lp` |
+| `LargeNeighbourhoodSearch`, `NeighbourhoodSchedule`, `NeighbourhoodGenerator`, `NeighbourhoodRoot`, `DecisionSource` | `solver.neighbourhood` | `solver.optimization.neighbourhood` |
+| `DomWdegLubySearch`, `RestartSchedule`, `RestartNogoods` | `solver` | `solver.backtrackingsearch` |
+| `FixpointPropagation`, `PropagationFixpointSolver`, `NodeConsistentSolver`, `SetBranchingSolver` | `solver` | `solver.propagation` |
+
+`Solver`, `BoundSolver`, `SolverConfig`, `LinearObjective`, `RestartRandomization` and the exceptions stay in `solver`; `Valuation` stays in `assignments`.
+
+Signature changes:
+- **`PropagationResult.feasible(domains)`** takes no reason: a feasible result never carried one.
+- **`MAC`** takes a `Valuation` and no longer implements `Inference`; `MAC.INSTANCE` is typed `MAC`.
+- **Removed:** `Arc.toAssignment`.
 
 ### Upgrading from 5.0
 

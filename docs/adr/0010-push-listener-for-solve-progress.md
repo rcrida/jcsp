@@ -113,6 +113,8 @@ A push/streaming listener, not a pull/query API and not a strategy interface:
   previously `assignments` had zero imports from `solver`. Accepted as the minimal-plumbing choice:
   `Assignment` is the one place `Statistics`-style token-threading already lives, and duplicating
   that machinery elsewhere just to avoid the new edge would be worse than the edge itself.
+  Since revised: [ADR-0079](0079-packages-are-layered-and-acyclic.md) moves the listeners to
+  `search.listener`, beside `Assignment`, which removes the edge.
 - Fixed, incidentally, while wiring `onNodeExplored`: `MinConflictsSolver`/`TabuSearchSolver` were
   using `Assignment#withValue` (which increments `Statistics#nodesExplored`) for *candidate*
   evaluation but plain `toBuilder()` (no increment) for the *real* accepted move — the reverse of
