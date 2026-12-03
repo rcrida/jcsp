@@ -10,7 +10,6 @@ import org.junit.jupiter.api.Test;
 import static com.tngtech.archunit.library.Architectures.layeredArchitecture;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
-import static com.tngtech.archunit.library.freeze.FreezingArchRule.freeze;
 
 /**
  * The package layering, checked against the compiled main classes. Layers, bottom to top:
@@ -49,7 +48,6 @@ class ArchitectureTest {
     void packagesDependOnlyOnLayersBelowThem() {
         check(layeredArchitecture()
                 .consideringOnlyDependenciesInLayers()
-                .withOptionalLayers(true)
                 .layer("Variables").definedBy(ROOT + ".variables..")
                 .layer("Assignments").definedBy(ROOT + ".assignments..")
                 .layer("Control").definedBy(ROOT + ".control..")
@@ -84,6 +82,6 @@ class ArchitectureTest {
     }
 
     private static void check(ArchRule rule) {
-        freeze(rule).check(classes);
+        rule.check(classes);
     }
 }
