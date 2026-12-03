@@ -1,12 +1,12 @@
 package io.github.rcrida.jcsp.solver.examples;
-import io.github.rcrida.jcsp.solver.MinConflictsSolver;
+import io.github.rcrida.jcsp.solver.local.MinConflictsSolver;
 import io.github.rcrida.jcsp.solver.Solver;
 
 import lombok.val;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
-import io.github.rcrida.jcsp.solver.assignmentfactory.RandomAssignmentFactory;
+import io.github.rcrida.jcsp.solver.local.assignmentfactory.RandomAssignmentFactory;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
 

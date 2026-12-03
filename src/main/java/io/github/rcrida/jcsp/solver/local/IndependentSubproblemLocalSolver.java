@@ -1,4 +1,4 @@
-package io.github.rcrida.jcsp.solver;
+package io.github.rcrida.jcsp.solver.local;
 
 import lombok.Builder;
 import lombok.Value;

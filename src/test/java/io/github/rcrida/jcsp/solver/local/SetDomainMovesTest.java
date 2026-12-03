@@ -1,4 +1,4 @@
-package io.github.rcrida.jcsp.solver;
+package io.github.rcrida.jcsp.solver.local;
 
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;

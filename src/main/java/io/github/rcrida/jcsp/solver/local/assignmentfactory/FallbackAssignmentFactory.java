@@ -1,4 +1,4 @@
-package io.github.rcrida.jcsp.solver.assignmentfactory;
+package io.github.rcrida.jcsp.solver.local.assignmentfactory;
 
 import lombok.Builder;
 import lombok.EqualsAndHashCode;

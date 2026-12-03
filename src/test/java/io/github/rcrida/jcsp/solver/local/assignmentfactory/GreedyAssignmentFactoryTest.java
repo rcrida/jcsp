@@ -1,9 +1,9 @@
-package io.github.rcrida.jcsp.solver.assignmentfactory;
+package io.github.rcrida.jcsp.solver.local.assignmentfactory;
 
 import lombok.val;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.domains.SetIntervalDomain;
-import io.github.rcrida.jcsp.solver.MinConflictsSolver;
+import io.github.rcrida.jcsp.solver.local.MinConflictsSolver;
 import io.github.rcrida.jcsp.solver.examples.csplib.Prob054NQueensTest;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;

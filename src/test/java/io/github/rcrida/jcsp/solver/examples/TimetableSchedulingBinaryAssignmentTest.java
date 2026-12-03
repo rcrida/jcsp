@@ -1,5 +1,5 @@
 package io.github.rcrida.jcsp.solver.examples;
-import io.github.rcrida.jcsp.solver.LocalSolver;
+import io.github.rcrida.jcsp.solver.local.LocalSolver;
 
 import lombok.val;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;

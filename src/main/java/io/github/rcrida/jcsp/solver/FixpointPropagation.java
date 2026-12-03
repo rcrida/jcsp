@@ -753,8 +753,8 @@ public class FixpointPropagation {
     }
 
     /** {@code before}/{@code after} {@link #domainSum} results, and whether it actually decreased. */
-    record SumComparison(double before, double after) {
-        boolean reduced() {
+    public record SumComparison(double before, double after) {
+        public boolean reduced() {
             return after < before;
         }
     }
@@ -772,7 +772,7 @@ public class FixpointPropagation {
      * cheap-when-unregistered gate (their sentinel {@code NONE} constants aren't comparable through
      * the shared {@link PropagationListener} type) -- callers keep that check themselves.
      */
-    static SumComparison notifyIfDomainSumReduced(@NonNull ConstraintConsistency propagator,
+    public static SumComparison notifyIfDomainSumReduced(@NonNull ConstraintConsistency propagator,
                                                    @NonNull ConstraintSatisfactionProblem before,
                                                    @NonNull ConstraintSatisfactionProblem after,
                                                    @NonNull PropagationListener listener) {

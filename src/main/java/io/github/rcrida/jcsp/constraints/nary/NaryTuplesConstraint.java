@@ -4,6 +4,7 @@ import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.solver.local.RaceLocalSolver;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -46,7 +47,7 @@ public class NaryTuplesConstraint extends NaryConstraint implements Propagatable
      * {@code j} set iff {@code tuples}' {@code j}-th tuple assigns {@code v = val}. Computed once
      * per constraint instance (a pure function of the immutable {@link #tuples} field) and read-only
      * thereafter, so it's safe to share across concurrently-executing search threads (e.g. {@link
-     * io.github.rcrida.jcsp.solver.RaceLocalSolver} runs multiple local-search strategies over the
+     * RaceLocalSolver} runs multiple local-search strategies over the
      * same constraint objects in parallel) with no synchronization beyond the initial
      * compare-and-set -- unlike classic STR2 (Lecoutre 2011), which relies on a mutable
      * "current tuple list" restored via search-backtracking hooks, a shape that doesn't fit this

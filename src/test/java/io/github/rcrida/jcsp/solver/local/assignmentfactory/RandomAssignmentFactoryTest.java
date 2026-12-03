@@ -1,4 +1,4 @@
-package io.github.rcrida.jcsp.solver.assignmentfactory;
+package io.github.rcrida.jcsp.solver.local.assignmentfactory;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;

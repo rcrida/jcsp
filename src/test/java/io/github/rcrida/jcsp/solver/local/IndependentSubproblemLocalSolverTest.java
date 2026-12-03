@@ -1,13 +1,11 @@
-package io.github.rcrida.jcsp.solver;
+package io.github.rcrida.jcsp.solver.local;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
-import io.github.rcrida.jcsp.solver.assignmentfactory.GreedyAssignmentFactory;
+import io.github.rcrida.jcsp.solver.local.assignmentfactory.GreedyAssignmentFactory;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.val;
 import org.junit.jupiter.api.Test;
-
-import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

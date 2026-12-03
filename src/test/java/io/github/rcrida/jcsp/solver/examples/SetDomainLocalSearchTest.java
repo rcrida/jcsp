@@ -2,9 +2,9 @@ package io.github.rcrida.jcsp.solver.examples;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.domains.SetIntervalDomain;
-import io.github.rcrida.jcsp.solver.LocalSolver;
-import io.github.rcrida.jcsp.solver.assignmentfactory.GreedyAssignmentFactory;
-import io.github.rcrida.jcsp.solver.assignmentfactory.RandomAssignmentFactory;
+import io.github.rcrida.jcsp.solver.local.LocalSolver;
+import io.github.rcrida.jcsp.solver.local.assignmentfactory.GreedyAssignmentFactory;
+import io.github.rcrida.jcsp.solver.local.assignmentfactory.RandomAssignmentFactory;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.val;
 import org.junit.jupiter.api.Test;

@@ -6,6 +6,7 @@ import io.github.rcrida.jcsp.constraints.binary.BinaryConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryEqualsConstraint;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.solver.local.LocalSolver;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.SuperBuilder;
@@ -37,7 +38,7 @@ import java.util.stream.Collectors;
  * than needing up to {@code n} outer fixpoint rounds for a restriction to propagate end-to-end
  * along an {@code n}-long chain (a real cost for, e.g., a 300-variable {@code allEqual}). Because
  * the decomposition is lossless, {@link #getAsBinaryConstraints} still offers it — {@link
- * io.github.rcrida.jcsp.solver.LocalSolver local search}'s per-pair conflict scoring benefits from
+ * LocalSolver local search}'s per-pair conflict scoring benefits from
  * the finer granularity a single n-ary check can't give it.
  */
 @SuperBuilder

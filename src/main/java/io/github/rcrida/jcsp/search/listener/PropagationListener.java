@@ -3,7 +3,7 @@ package io.github.rcrida.jcsp.search.listener;
 import io.github.rcrida.jcsp.consistency.ConstraintConsistency;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.solver.FixpointPropagation;
-import io.github.rcrida.jcsp.solver.LocalSolver;
+import io.github.rcrida.jcsp.solver.local.LocalSolver;
 import io.github.rcrida.jcsp.variables.Variable;
 
 import java.util.Map;

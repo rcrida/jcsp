@@ -1,4 +1,4 @@
-package io.github.rcrida.jcsp.solver.assignmentfactory;
+package io.github.rcrida.jcsp.solver.local.assignmentfactory;
 
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -8,7 +8,7 @@ import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.SetBoundedDomain;
-import io.github.rcrida.jcsp.solver.SetDomainMoves;
+import io.github.rcrida.jcsp.solver.local.SetDomainMoves;
 import org.jspecify.annotations.NonNull;
 
 import java.util.concurrent.ThreadLocalRandom;

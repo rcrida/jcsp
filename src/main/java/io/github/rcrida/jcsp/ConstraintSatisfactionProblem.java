@@ -3,6 +3,7 @@ package io.github.rcrida.jcsp;
 import io.github.rcrida.jcsp.constraints.binary.Arc;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.search.NogoodStore;
+import io.github.rcrida.jcsp.solver.local.LocalSolver;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -1282,7 +1283,7 @@ public class ConstraintSatisfactionProblem {
          * values is still possible; it only fails when all variables are assigned and fewer than
          * {@code n} are {@code true}. Suitable for use with {@link io.github.rcrida.jcsp.domains.BooleanDomain}.
          *
-         * <p><b>Solver recommendation:</b> preferred for local search via {@link io.github.rcrida.jcsp.solver.LocalSolver}, where
+         * <p><b>Solver recommendation:</b> preferred for local search via {@link LocalSolver}, where
          * it participates directly in conflict detection and value weighting without the overhead of
          * auxiliary variables. For backtracking search via {@link io.github.rcrida.jcsp.solver.Solver.Factory},
          * consider {@link #atLeastNConstraintWithCounting(Set, int)} to enable AC3 and node consistency
@@ -2045,7 +2046,7 @@ public class ConstraintSatisfactionProblem {
          *
          * <p><b>Solver recommendation:</b> use with {@link io.github.rcrida.jcsp.solver.Solver.Factory}
          * (backtracking search), where node consistency and AC3 propagate through the chain and prune
-         * the search space. For local search via {@link io.github.rcrida.jcsp.solver.LocalSolver}, prefer the plain
+         * the search space. For local search via {@link LocalSolver}, prefer the plain
          * {@link #atLeastNConstraint(Set, int)} — the extra chain variables increase repair cost
          * without providing propagation benefit.
          *

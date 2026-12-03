@@ -1,8 +1,10 @@
-package io.github.rcrida.jcsp.solver;
+package io.github.rcrida.jcsp.solver.local;
 
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.SetBoundedDomain;
+import io.github.rcrida.jcsp.solver.local.assignmentfactory.GreedyAssignmentFactory;
+import io.github.rcrida.jcsp.solver.local.assignmentfactory.RandomAssignmentFactory;
 import org.jspecify.annotations.NonNull;
 
 import java.util.ArrayList;
@@ -24,7 +26,7 @@ import java.util.stream.Stream;
  * Public and placed in {@code io.github.rcrida.jcsp.solver} — rather than added to the
  * package-private {@link LocalSearchSupport} — because its consumers span both this package
  * ({@link MinConflictsSolver}, {@link TabuSearchSolver}) and the {@code solver.assignmentfactory}
- * subpackage ({@link io.github.rcrida.jcsp.solver.assignmentfactory.RandomAssignmentFactory}, {@link io.github.rcrida.jcsp.solver.assignmentfactory.GreedyAssignmentFactory}); package-private
+ * subpackage ({@link RandomAssignmentFactory}, {@link GreedyAssignmentFactory}); package-private
  * visibility doesn't reach a subpackage. Same precedent as {@link io.github.rcrida.jcsp.constraints.NumericBounds}, which lives one
  * package above its own consumers for the identical reason.
  */
@@ -69,7 +71,7 @@ public final class SetDomainMoves {
      * assignment: {@code lowerBound} padded up to {@code minCardinality} and {@code upperBound}
      * trimmed down to {@code maxCardinality} (both using {@code domain.getComparator()} so the
      * choice is reproducible), plus {@code randomSampleSize} random draws via {@link #randomValue}.
-     * Deliberately not exhaustive — see {@link io.github.rcrida.jcsp.solver.assignmentfactory.GreedyAssignmentFactory}'s Javadoc for why a short
+     * Deliberately not exhaustive — see {@link GreedyAssignmentFactory}'s Javadoc for why a short
      * representative list is preferred over both full enumeration (infeasible) and a bare {@link
      * #randomValue} fallback (would make greedy seeding no better than random for exactly the
      * variable kind — tight cardinality/disjointness — that benefits most from it).

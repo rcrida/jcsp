@@ -7,8 +7,8 @@ import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
-import io.github.rcrida.jcsp.solver.assignmentfactory.GreedyAssignmentFactory;
-import io.github.rcrida.jcsp.solver.LocalSolver;
+import io.github.rcrida.jcsp.solver.local.assignmentfactory.GreedyAssignmentFactory;
+import io.github.rcrida.jcsp.solver.local.LocalSolver;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
 

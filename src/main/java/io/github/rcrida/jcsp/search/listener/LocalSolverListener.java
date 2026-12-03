@@ -1,13 +1,13 @@
 package io.github.rcrida.jcsp.search.listener;
 
 import io.github.rcrida.jcsp.search.Assignment;
-import io.github.rcrida.jcsp.solver.IndependentSubproblemLocalSolver;
-import io.github.rcrida.jcsp.solver.LargeNeighborhoodSolver;
-import io.github.rcrida.jcsp.solver.LocalSolver;
-import io.github.rcrida.jcsp.solver.LocalSolverConfig;
-import io.github.rcrida.jcsp.solver.MinConflictsSolver;
-import io.github.rcrida.jcsp.solver.TabuSearchSolver;
-import io.github.rcrida.jcsp.solver.WalkSATSolver;
+import io.github.rcrida.jcsp.solver.local.IndependentSubproblemLocalSolver;
+import io.github.rcrida.jcsp.solver.local.LargeNeighborhoodSolver;
+import io.github.rcrida.jcsp.solver.local.LocalSolver;
+import io.github.rcrida.jcsp.solver.local.LocalSolverConfig;
+import io.github.rcrida.jcsp.solver.local.MinConflictsSolver;
+import io.github.rcrida.jcsp.solver.local.TabuSearchSolver;
+import io.github.rcrida.jcsp.solver.local.WalkSATSolver;
 
 /**
  * Registered before calling {@link LocalSolver#getLocalSolution} via {@link LocalSolverConfig} to

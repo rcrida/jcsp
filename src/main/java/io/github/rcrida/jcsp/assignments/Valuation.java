@@ -4,6 +4,7 @@ import io.github.rcrida.jcsp.control.Cancellation;
 import io.github.rcrida.jcsp.control.Statistics;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.search.listener.SolverListener;
+import io.github.rcrida.jcsp.solver.local.LargeNeighborhoodSolver;
 import io.github.rcrida.jcsp.variables.Variable;
 import io.github.rcrida.jcsp.variables.VariableMap;
 import org.jspecify.annotations.NonNull;
@@ -120,7 +121,7 @@ public interface Valuation {
      * constraint's own handful of variables, far smaller than the full valuation (profiling
      * {@link io.github.rcrida.jcsp.constraints.nary.UniformNaryConstraint#isSatisfiedBy}, this
      * method's dominant caller, found the original O(|values|)-per-call scan to be the runaway
-     * cost in {@link io.github.rcrida.jcsp.solver.LargeNeighborhoodSolver}'s per-combo,
+     * cost in {@link LargeNeighborhoodSolver}'s per-combo,
      * per-constraint violation checking).
      * Backed by a plain {@link java.util.HashMap}: entry order is unspecified.
      */

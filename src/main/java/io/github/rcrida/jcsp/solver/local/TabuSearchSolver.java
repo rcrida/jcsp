@@ -1,4 +1,4 @@
-package io.github.rcrida.jcsp.solver;
+package io.github.rcrida.jcsp.solver.local;
 
 import io.github.rcrida.jcsp.control.Cancellation;
 import io.github.rcrida.jcsp.control.SolverLimits;
@@ -13,7 +13,7 @@ import lombok.val;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.constraints.Constraint;
-import io.github.rcrida.jcsp.solver.assignmentfactory.InitialAssignmentFactory;
+import io.github.rcrida.jcsp.solver.local.assignmentfactory.InitialAssignmentFactory;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.selector.ConflictedVariableSelector;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.selector.UnassignedVariableSelector;
 import io.github.rcrida.jcsp.search.listener.LocalSolverListener;

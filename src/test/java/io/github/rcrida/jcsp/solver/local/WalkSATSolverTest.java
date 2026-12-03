@@ -1,4 +1,4 @@
-package io.github.rcrida.jcsp.solver;
+package io.github.rcrida.jcsp.solver.local;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.search.Assignment;
@@ -6,8 +6,8 @@ import io.github.rcrida.jcsp.constraints.binary.BinaryNotEqualsConstraint;
 import io.github.rcrida.jcsp.domains.BooleanDomain;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.IntervalDomain;
-import io.github.rcrida.jcsp.solver.assignmentfactory.InitialAssignmentFactory;
-import io.github.rcrida.jcsp.solver.assignmentfactory.RandomAssignmentFactory;
+import io.github.rcrida.jcsp.solver.local.assignmentfactory.InitialAssignmentFactory;
+import io.github.rcrida.jcsp.solver.local.assignmentfactory.RandomAssignmentFactory;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
 
