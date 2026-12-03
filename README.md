@@ -1,32 +1,25 @@
-# CSP — Constraint Satisfaction Problem Solver
+# jcsp — constraint solving for modern Java
 
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.rcrida/jcsp)](https://central.sonatype.com/artifact/io.github.rcrida/jcsp)
 
-A Java library implementing classic AI algorithms for solving Constraint Satisfaction Problems (CSPs).
+jcsp is a constraint programming solver for Java 21+. Describe a problem as variables, domains
+and constraints; get back a lazy `Stream` of solutions, or the optimum of an objective.
 
-## 🧠 Why `jcsp`?
+## Why jcsp
 
-Traditional Java constraint satisfaction problem (CSP) solvers were designed over two decades ago. While powerful for single-threaded tasks, they rely heavily on **global mutable state**, **in-place arrays**, and **imperative trailing stacks**. This legacy architecture makes multi-threading dangerous, cloud integration clunky, and debugging a nightmare.
-
-`jcsp` is built from scratch for **Modern Java (21+)**, reimagining constraint solving through a pure functional and immutable lens.
-
-### 🚀 Key Architectural Advantages
-
-* **Immutable Core Objects:** Variables, domains, solver assignments, and constraint objects are deeply immutable — safe to share across threads. Each `getSolutions()` stream must be consumed sequentially; for concurrent search, create independent solver instances per thread or use the built-in parallel local search restarts.
-* **Parallel Local Search:** All local search restart attempts run concurrently via parallel streams, so increasing `maxAttempts` automatically exploits multiple CPU cores. Independent subproblems are also solved concurrently during both systematic and local search.
-* **Lazy Streaming API:** `jcsp` exposes solutions as a native, lazy `Stream<Assignment>` rather than callbacks or blocking calls. Map, filter, limit, and collect solutions incrementally using standard Java Stream pipelines.
-* **Isolated State Architecture:** Traditional solvers anchor their search to a single, mutable global state. In `jcsp`, the search engine passes lightweight, isolated state objects down the execution path, making search logic predictable and easy to test.
-* **100% Instruction and Branch Coverage:** Every production code path is executed and every branch is covered by the test suite — enforced as a build gate by JaCoCo.
-
-### 🛠️ The Architecture at a Glance
-
-| Feature | Traditional Java Solvers | `jcsp` Solver |
-| :--- | :--- | :--- |
-| **State Model** | Stateful & Mutable (Trailing) | **Deeply Immutable Value Objects** |
-| **Concurrency** | Dangerous / Requires Wrappers | **Immutable Core; Parallel Local Search Restarts** |
-| **API Paradigm** | Imperative / Event Observers | **Functional / Lazy Streams** |
-| **Java Baseline** | Legacy Compatibility (JDK 8/11) | **Modern Java Baseline (JDK 21+)** |
-| **Best For** | Heavy, Monolithic CPU Grinds | **Cloud Microservices, Streaming APIs, Parallel Search** |
+- **Values, not mutable state.** Variables, domains, constraints and assignments are immutable,
+  so a solve's state can be shared, inspected and tested without trailing or undo. jcsp trades
+  some raw speed for that.
+- **Answers you can trust.** `getSolution()` returning `Optional.empty()` is a proof that no
+  solution exists; running out of time or being cancelled throws instead. A drained optimization
+  stream is a proof of optimality.
+- **Real-world inputs.** It reads XCSP3 competition instances directly, and every solution its
+  corpus runner finds is checked by the XCSP3 project's own `SolutionChecker`.
+- **Streams and parallelism.** Solutions arrive as a `Stream<Assignment>`, independent
+  subproblems are solved concurrently, and local-search restarts run in parallel.
+- **Decisions on the record.** 100% instruction and branch coverage is a build gate, and
+  [79 architecture decision records](docs/adr/README.md) explain why the solver works the way it
+  does, including what was measured and rejected.
 
 ## Features
 
@@ -36,7 +29,6 @@ Traditional Java constraint satisfaction problem (CSP) solvers were designed ove
 - **A wide constraint catalog**: unary, binary and n-ary constraints, reification, real-valued (`IntervalDomain`) and set (`SetIntervalDomain`) variables.
 - **Local search**: min-conflicts and tabu raced in parallel, WalkSAT, and large neighbourhood search.
 - **XCSP3**: `Xcsp3Parser` reads competition instances directly, and `Xcsp3ProblemRunner` runs one as the competition does.
-- **Honest answers**: `getSolution()` returning `Optional.empty()` means *proved unsatisfiable*; every early stop (limit, cancellation) throws instead.
 
 ## Quick start
 
