@@ -35,7 +35,7 @@ Signature changes:
 
 Two behaviour changes made alongside it, outside the reorganisation:
 
-- **A false reification indicator now propagates.** While a `ReifiedConstraint`'s indicator is false, a `Negatable` body (equality, disequality, offset, comparators, absolute difference) has its negation propagated, where it used to be checked only once every body variable was assigned. The answers are the same, but the search can differ and node counts may change.
+- **A false reification indicator now propagates.** While a `ReifiedConstraint`'s indicator is false, a `Negatable` body (equality, disequality, offset, comparators, absolute difference) has its negation propagated, where it used to be checked only once every body variable was assigned. The solution set is unchanged, but the search can differ: node counts change, and an instance may now be answered within a time limit it used to exceed.
 - **A narrowing that leaves no value is a wipeout.** Five propagators (`DisjunctiveConstraint`'s start windows, and the variable-target `Among`, `Count`, `Max` and `Min`) stored an empty domain when bounds fell between the values of a domain with gaps. That could fail with "empty domain has no minimum" during search; it now reports infeasibility.
 
 ## Upgrading from 5.0
