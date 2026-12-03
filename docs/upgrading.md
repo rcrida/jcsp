@@ -4,7 +4,7 @@ What changes for a caller in each release that changed anything visible. Newest 
 
 ## Upgrading from 5.1
 
-6.0.0 reorganises packages so that each depends only on those below it, with no cycles, and splits `solver` into subpackages. Behaviour is unchanged; most code only needs its imports updated:
+6.0.0 reorganises packages so that each depends only on those below it, with no cycles, and splits `solver` into subpackages. The reorganisation changes no behaviour; most code only needs its imports updated:
 
 | Type | Was in `io.github.rcrida.jcsp.` | Now in `io.github.rcrida.jcsp.` |
 |---|---|---|
@@ -31,6 +31,12 @@ Signature changes:
 - **`PropagationResult.feasible(domains)`** takes no reason: a feasible result never carried one.
 - **`MAC`** takes a `Valuation` and no longer implements `Inference`; `MAC.INSTANCE` is typed `MAC`.
 - **Removed:** `Arc.toAssignment`.
+- **`FixpointConsistency` is generic**, `FixpointConsistency<C extends Constraint & Propagatable>`, and `of(Class<C>)` accepts only a type that is both. Every constraint jcsp ships is; a custom `Propagatable` that is not a `Constraint` no longer compiles there.
+
+Two behaviour changes made alongside it, outside the reorganisation:
+
+- **A false reification indicator now propagates.** While a `ReifiedConstraint`'s indicator is false, a `Negatable` body (equality, disequality, offset, comparators, absolute difference) has its negation propagated, where it used to be checked only once every body variable was assigned. The answers are the same, but the search can differ and node counts may change.
+- **A narrowing that leaves no value is a wipeout.** Five propagators (`DisjunctiveConstraint`'s start windows, and the variable-target `Among`, `Count`, `Max` and `Min`) stored an empty domain when bounds fell between the values of a domain with gaps. That could fail with "empty domain has no minimum" during search; it now reports infeasibility.
 
 ## Upgrading from 5.0
 
