@@ -2,13 +2,13 @@ package io.github.rcrida.jcsp.solver.examples.csplib;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.assignments.Assignment;
-import io.github.rcrida.jcsp.assignments.Statistics;
+import io.github.rcrida.jcsp.control.Statistics;
 import io.github.rcrida.jcsp.consistency.ConsistencyResult;
 import io.github.rcrida.jcsp.consistency.ConstraintConsistency;
 import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
-import io.github.rcrida.jcsp.solver.Cancellation;
+import io.github.rcrida.jcsp.control.Cancellation;
 import io.github.rcrida.jcsp.solver.FixpointPropagation;
 import io.github.rcrida.jcsp.solver.Solver;
 import io.github.rcrida.jcsp.solver.SolverCancelledException;

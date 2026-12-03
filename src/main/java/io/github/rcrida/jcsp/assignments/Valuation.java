@@ -1,5 +1,7 @@
 package io.github.rcrida.jcsp.assignments;
 
+import io.github.rcrida.jcsp.control.Cancellation;
+import io.github.rcrida.jcsp.control.Statistics;
 import io.github.rcrida.jcsp.variables.Variable;
 import io.github.rcrida.jcsp.variables.VariableMap;
 import org.jspecify.annotations.NonNull;
@@ -19,7 +21,7 @@ import java.util.stream.StreamSupport;
  * An immutable mapping from variables to values, and nothing else: the part of an {@link
  * Assignment} that can be kept, compared and shared without dragging along the {@link Statistics},
  * {@link io.github.rcrida.jcsp.solver.listener.SolverListener} and {@link
- * io.github.rcrida.jcsp.solver.Cancellation} of the solve it came from.
+ * Cancellation} of the solve it came from.
  * <p>
  * The values are reached only through the accessors below, never as a {@link Map}, so an
  * implementation is free to store them however is cheapest to extend. Entry order is unspecified.

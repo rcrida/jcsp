@@ -1,5 +1,6 @@
-package io.github.rcrida.jcsp.assignments;
+package io.github.rcrida.jcsp.control;
 
+import io.github.rcrida.jcsp.assignments.Assignment;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.ToString;
@@ -117,7 +118,7 @@ public class Statistics {
         nodesExplored.incrementAndGet();
     }
 
-    void incrementConstraintChecks() {
+    public void incrementConstraintChecks() {
         constraintChecks.incrementAndGet();
     }
 
@@ -202,7 +203,7 @@ public class Statistics {
         remainingSearchSpace.set(null);
     }
 
-    void add(Statistics other) {
+    public void add(Statistics other) {
         nodesExplored.addAndGet(other.nodesExplored.get());
         constraintChecks.addAndGet(other.constraintChecks.get());
         backtracks.addAndGet(other.backtracks.get());

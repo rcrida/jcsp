@@ -1,6 +1,5 @@
-package io.github.rcrida.jcsp.assignments;
+package io.github.rcrida.jcsp.control;
 
-import io.github.rcrida.jcsp.solver.Cancellation;
 import lombok.AccessLevel;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;

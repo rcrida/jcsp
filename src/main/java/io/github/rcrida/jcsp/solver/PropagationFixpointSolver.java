@@ -1,11 +1,12 @@
 package io.github.rcrida.jcsp.solver;
 
+import io.github.rcrida.jcsp.control.Cancellation;
 import lombok.Builder;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.SuperBuilder;
 import lombok.extern.slf4j.Slf4j;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
-import io.github.rcrida.jcsp.assignments.Statistics;
+import io.github.rcrida.jcsp.control.Statistics;
 import io.github.rcrida.jcsp.domains.BoundedDomain;
 import io.github.rcrida.jcsp.solver.listener.SolverListener;
 import org.jspecify.annotations.NonNull;

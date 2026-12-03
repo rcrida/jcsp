@@ -1,6 +1,9 @@
 package io.github.rcrida.jcsp.solver;
 
 import io.github.rcrida.jcsp.assignments.Assignment;
+import io.github.rcrida.jcsp.control.Cancellation;
+import io.github.rcrida.jcsp.control.SolverLimits;
+import io.github.rcrida.jcsp.control.Statistics;
 
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -11,8 +14,8 @@ import java.util.stream.Stream;
  *
  * <p>For satisfaction solvers, {@link #getSolution()} returns a feasible solution or
  * {@link Optional#empty()} when the problem is UNSAT; throws {@link LimitExceededException}
- * (with {@link io.github.rcrida.jcsp.assignments.Statistics}) if a
- * {@link io.github.rcrida.jcsp.assignments.SolverLimits} is exceeded before the search completes,
+ * (with {@link Statistics}) if a
+ * {@link SolverLimits} is exceeded before the search completes,
  * or {@link SolverCancelledException} if a caller-supplied {@link Cancellation} (registered via
  * {@code SolverConfig.getCancellation()}) is cancelled first.
  *

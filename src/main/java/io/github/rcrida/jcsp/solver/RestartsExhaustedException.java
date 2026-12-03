@@ -1,6 +1,7 @@
 package io.github.rcrida.jcsp.solver;
 
-import io.github.rcrida.jcsp.assignments.Statistics;
+import io.github.rcrida.jcsp.control.Statistics;
+import io.github.rcrida.jcsp.control.SolverLimits;
 
 /**
  * The {@link InconclusiveSearchException} for {@link DomWdegLubySearch} using up its restart
@@ -9,7 +10,7 @@ import io.github.rcrida.jcsp.assignments.Statistics;
  * <p>Every restart is cut off by a failure budget, so an abandoned one proves nothing: running out
  * of restarts says only that no attempt was ever given enough budget to finish. The satisfaction
  * chain sets {@code maxRestarts} to {@link Integer#MAX_VALUE} precisely so that {@link
- * io.github.rcrida.jcsp.assignments.SolverLimits} stays the only thing that bounds a search there,
+ * SolverLimits} stays the only thing that bounds a search there,
  * which makes this unreachable from {@code createSolver(csp)}; it is reachable for a caller that
  * embeds that search as one bounded phase of a larger one, as {@link BranchAndBoundSolver}'s
  * first-solution search does.

@@ -2,7 +2,7 @@ package io.github.rcrida.jcsp.domains;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.assignments.Assignment;
-import io.github.rcrida.jcsp.solver.Cancellation;
+import io.github.rcrida.jcsp.control.Cancellation;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

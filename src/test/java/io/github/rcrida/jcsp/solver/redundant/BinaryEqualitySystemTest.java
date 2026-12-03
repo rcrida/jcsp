@@ -1,6 +1,6 @@
 package io.github.rcrida.jcsp.solver.redundant;
 
-import io.github.rcrida.jcsp.solver.Cancellation;
+import io.github.rcrida.jcsp.control.Cancellation;
 import io.github.rcrida.jcsp.solver.redundant.BinaryEqualitySystem.Result;
 import io.github.rcrida.jcsp.solver.redundant.BinaryEqualitySystem.Split;
 import io.github.rcrida.jcsp.solver.redundant.BinaryEqualitySystem.Status;

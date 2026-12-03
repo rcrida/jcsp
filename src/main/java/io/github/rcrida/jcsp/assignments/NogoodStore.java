@@ -2,6 +2,7 @@ package io.github.rcrida.jcsp.assignments;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
+import io.github.rcrida.jcsp.control.SolverLimits;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.AccessLevel;
 import lombok.EqualsAndHashCode;

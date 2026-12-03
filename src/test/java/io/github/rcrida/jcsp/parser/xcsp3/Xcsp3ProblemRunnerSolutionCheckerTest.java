@@ -1,13 +1,12 @@
 package io.github.rcrida.jcsp.parser.xcsp3;
 
-import io.github.rcrida.jcsp.solver.Cancellation;
+import io.github.rcrida.jcsp.control.Cancellation;
 import io.github.rcrida.jcsp.solver.listener.SolverListener;
 import org.junit.jupiter.api.Test;
 import org.xcsp.parser.callbacks.SolutionChecker;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.io.PrintStream;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;

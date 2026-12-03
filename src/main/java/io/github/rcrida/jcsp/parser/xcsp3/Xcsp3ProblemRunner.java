@@ -2,10 +2,10 @@ package io.github.rcrida.jcsp.parser.xcsp3;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.assignments.Assignment;
-import io.github.rcrida.jcsp.assignments.Statistics;
+import io.github.rcrida.jcsp.control.Statistics;
 import io.github.rcrida.jcsp.solver.BoundSolver;
 import io.github.rcrida.jcsp.solver.BranchAndBoundSolver;
-import io.github.rcrida.jcsp.solver.Cancellation;
+import io.github.rcrida.jcsp.control.Cancellation;
 import io.github.rcrida.jcsp.solver.RestartRandomization;
 import io.github.rcrida.jcsp.solver.Solver;
 import io.github.rcrida.jcsp.solver.InconclusiveSearchException;

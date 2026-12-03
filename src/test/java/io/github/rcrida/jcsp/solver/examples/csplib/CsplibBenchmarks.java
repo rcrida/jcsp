@@ -1,7 +1,7 @@
 package io.github.rcrida.jcsp.solver.examples.csplib;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
-import io.github.rcrida.jcsp.assignments.SolverLimits;
+import io.github.rcrida.jcsp.control.SolverLimits;
 import io.github.rcrida.jcsp.parser.xcsp3.Xcsp3Parser;
 import io.github.rcrida.jcsp.solver.LimitExceededException;
 import io.github.rcrida.jcsp.solver.RestartRandomization;

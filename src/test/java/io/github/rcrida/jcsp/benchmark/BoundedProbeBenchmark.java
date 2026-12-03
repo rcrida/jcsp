@@ -2,10 +2,10 @@ package io.github.rcrida.jcsp.benchmark;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.assignments.Assignment;
-import io.github.rcrida.jcsp.assignments.Statistics;
+import io.github.rcrida.jcsp.control.Statistics;
 import io.github.rcrida.jcsp.parser.xcsp3.Xcsp3Instance;
 import io.github.rcrida.jcsp.parser.xcsp3.Xcsp3Parser;
-import io.github.rcrida.jcsp.solver.Cancellation;
+import io.github.rcrida.jcsp.control.Cancellation;
 import io.github.rcrida.jcsp.solver.InconclusiveSearchException;
 import io.github.rcrida.jcsp.solver.LinearObjective;
 import io.github.rcrida.jcsp.solver.ObjectiveCut;

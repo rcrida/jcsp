@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.parser.xcsp3;
 
+import io.github.rcrida.jcsp.control.Cancellation;
 import org.xcsp.parser.callbacks.SolutionChecker;
 
 import java.io.ByteArrayInputStream;
@@ -63,7 +64,7 @@ public final class Xcsp3CompetitionRunner {
     /**
      * Extra time beyond {@code timeLimitSeconds} allowed before a child process is forcibly
      * killed. {@link Xcsp3ProblemRunner} enforces its own budget internally via {@link
-     * io.github.rcrida.jcsp.solver.Cancellation}, so a well-behaved child should exit at or just
+     * Cancellation}, so a well-behaved child should exit at or just
      * after {@code timeLimitSeconds} regardless — this margin only guards against a genuinely
      * wedged JVM (e.g. a bug that leaves search unresponsive to cancellation), which this harness
      * should report as a hang rather than block the whole batch on forever.
@@ -294,11 +295,11 @@ public final class Xcsp3CompetitionRunner {
      * <timeLimitSeconds>} and captures its output. {@link Process#waitFor(long, TimeUnit)} is
      * called (and enforced with {@link Process#destroyForcibly()} on timeout) <em>before</em>
      * draining the child's output, not after -- reading first would let a genuinely wedged child
-     * (unresponsive to its own internal {@link io.github.rcrida.jcsp.solver.Cancellation} budget)
+     * (unresponsive to its own internal {@link Cancellation} budget)
      * block this call forever, since {@link java.io.InputStream#readAllBytes()} has no timeout of
      * its own. The child's output goes to a temporary file, not a pipe, which is what makes waiting
      * first safe: a pipe fills at 64KB, and the child then blocks on the write before it can exit
-     * or reach its {@link io.github.rcrida.jcsp.solver.Cancellation} check, a deadlock this harness
+     * or reach its {@link Cancellation} check, a deadlock this harness
      * would report as the child having "HUNG". Two things have produced that much output: an
      * optimization solver logging every incumbent at INFO (suppressed by
      * {@code -Dorg.slf4j.simpleLogger.defaultLogLevel=error}), and a satisfiable instance with

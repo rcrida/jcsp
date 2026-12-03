@@ -1,11 +1,10 @@
 package io.github.rcrida.jcsp.solver.tree.decomposition.decomposer;
 
 import lombok.val;
-import io.github.rcrida.jcsp.assignments.Assignment;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
-import io.github.rcrida.jcsp.solver.Cancellation;
+import io.github.rcrida.jcsp.control.Cancellation;
 import io.github.rcrida.jcsp.solver.tree.decomposition.decomposer.variableselector.ArbitraryVariableSelector;
 import io.github.rcrida.jcsp.solver.tree.decomposition.decomposer.variableselector.MinimumDegreeVariableSelector;
 import io.github.rcrida.jcsp.variables.Variable;

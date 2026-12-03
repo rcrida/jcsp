@@ -1,5 +1,7 @@
 package io.github.rcrida.jcsp.solver;
 
+import io.github.rcrida.jcsp.control.Cancellation;
+import io.github.rcrida.jcsp.control.SolverLimits;
 import lombok.Builder;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -62,7 +64,7 @@ public class MinConflictsSolver implements LocalSolver, CancellableLocalSolver {
     /**
      * Cooperative cancellation, only ever set by {@link RaceLocalSolver} via {@link #withCancellation}.
      * Excluded from equals/hashCode/toString since it's ephemeral race state, not configuration —
-     * same reasoning as {@link io.github.rcrida.jcsp.assignments.SolverLimits}'s limitReached field.
+     * same reasoning as {@link SolverLimits}'s limitReached field.
      */
     @Builder.Default
     @EqualsAndHashCode.Exclude

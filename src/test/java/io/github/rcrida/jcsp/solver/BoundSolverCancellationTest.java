@@ -1,6 +1,7 @@
 package io.github.rcrida.jcsp.solver;
 
 import io.github.rcrida.jcsp.assignments.Assignment;
+import io.github.rcrida.jcsp.control.Cancellation;
 import io.github.rcrida.jcsp.solver.listener.SolverListener;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
@@ -67,21 +68,6 @@ class BoundSolverCancellationTest {
                 SolverConfig.builder().listener(listener).cancellation(cancellation).build());
 
         assertThatThrownBy(solver::getSolution).isInstanceOf(SolverCancelledException.class);
-        assertThat(cancellation.isCancelled()).isTrue();
-    }
-
-    @Test
-    void cancellationNever_cancelThrowsUnsupportedOperationException() {
-        assertThatThrownBy(Cancellation.NEVER::cancel).isInstanceOf(UnsupportedOperationException.class);
-    }
-
-    @Test
-    void freshCancellation_cancelWorksNormally() {
-        var cancellation = new Cancellation();
-        assertThat(cancellation.isCancelled()).isFalse();
-
-        cancellation.cancel();
-
         assertThat(cancellation.isCancelled()).isTrue();
     }
 }

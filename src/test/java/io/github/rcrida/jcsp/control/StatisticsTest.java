@@ -1,4 +1,4 @@
-package io.github.rcrida.jcsp.assignments;
+package io.github.rcrida.jcsp.control;
 
 import lombok.val;
 import org.junit.jupiter.api.Test;

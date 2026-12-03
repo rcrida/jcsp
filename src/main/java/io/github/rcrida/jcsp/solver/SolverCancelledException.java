@@ -1,6 +1,7 @@
 package io.github.rcrida.jcsp.solver;
 
-import io.github.rcrida.jcsp.assignments.Statistics;
+import io.github.rcrida.jcsp.control.Statistics;
+import io.github.rcrida.jcsp.control.Cancellation;
 
 /**
  * The {@link InconclusiveSearchException} for a caller-supplied {@link Cancellation} token being

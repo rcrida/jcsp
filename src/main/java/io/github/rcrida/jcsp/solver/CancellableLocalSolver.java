@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.solver;
 
+import io.github.rcrida.jcsp.control.Cancellation;
 import org.jspecify.annotations.NonNull;
 
 /**

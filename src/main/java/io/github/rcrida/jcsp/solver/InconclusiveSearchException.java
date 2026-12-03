@@ -1,6 +1,8 @@
 package io.github.rcrida.jcsp.solver;
 
-import io.github.rcrida.jcsp.assignments.Statistics;
+import io.github.rcrida.jcsp.control.Statistics;
+import io.github.rcrida.jcsp.control.Cancellation;
+import io.github.rcrida.jcsp.control.SolverLimits;
 import lombok.Getter;
 
 /**
@@ -18,7 +20,7 @@ import lombok.Getter;
  *
  * <p>The subclasses say how the search stopped, and a caller that only cares <em>that</em> it
  * stopped catches this: {@link LimitExceededException} (a pre-configured {@link
- * io.github.rcrida.jcsp.assignments.SolverLimits} budget), {@link SolverCancelledException} (an
+ * SolverLimits} budget), {@link SolverCancelledException} (an
  * external {@link Cancellation} signal), {@link RestartsExhaustedException} (a restart cap reached).
  *
  * <p>{@link BoundSolver#getSolutions()} is unaffected and still truncates its stream silently, as

@@ -1,6 +1,6 @@
 package io.github.rcrida.jcsp.solver.redundant;
 
-import io.github.rcrida.jcsp.solver.Cancellation;
+import io.github.rcrida.jcsp.control.Cancellation;
 import org.jspecify.annotations.NonNull;
 
 import java.math.BigInteger;

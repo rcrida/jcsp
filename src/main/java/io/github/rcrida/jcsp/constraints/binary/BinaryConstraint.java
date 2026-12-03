@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.binary;
 
+import io.github.rcrida.jcsp.control.Statistics;
 import lombok.Value;
 import lombok.experimental.NonFinal;
 import lombok.experimental.SuperBuilder;
@@ -50,7 +51,7 @@ public abstract class BinaryConstraint<L, R> implements Constraint {
      * them up by variable. Exists for {@link io.github.rcrida.jcsp.consistency.arc.AC3#revise},
      * which checks every value pair in a domain product during arc revision — profiling found
      * building a fresh {@link Assignment} (with its own {@code @Singular} map and a new {@link
-     * io.github.rcrida.jcsp.assignments.Statistics} instance) per pair to be the dominant cost there.
+     * Statistics} instance) per pair to be the dominant cost there.
      */
     public boolean isSatisfiedByArcValues(@NonNull Arc arc, @NonNull Object fromValue, @NonNull Object toValue) {
         return isSatisfiedByArcValues(isArcFromLeft(arc), fromValue, toValue);

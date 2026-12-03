@@ -1,5 +1,7 @@
 package io.github.rcrida.jcsp.solver;
 
+import io.github.rcrida.jcsp.control.Cancellation;
+import io.github.rcrida.jcsp.control.Statistics;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Random;
@@ -72,7 +74,7 @@ public interface RestartRandomization {
      * running its own {@link DomWdegLubySearch} restart loop -- though the *order* in which
      * concurrent subproblems draw from the shared driver isn't deterministic, the same caveat that
      * already applies to those subproblems sharing one {@link Cancellation}/{@link
-     * io.github.rcrida.jcsp.assignments.Statistics}.
+     * Statistics}.
      * <p>
      * <b>{@code restartIndex} is deliberately ignored, and the consequence is sharper than it looks.</b>
      * Because the driver is stateful, what a caller gets back depends on how many times this has

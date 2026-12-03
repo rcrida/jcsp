@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.solver.backtrackingsearch.order;
 
+import io.github.rcrida.jcsp.control.Statistics;
 import lombok.val;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.assignments.Assignment;
@@ -31,7 +32,7 @@ import java.util.stream.Stream;
  * Satisfaction is tested through {@link BinaryConstraint#isSatisfiedByArcValues(boolean, Object,
  * Object)}, from two raw values, rather than by building an {@link Assignment} per pair. This
  * method evaluates a whole domain product per candidate value, and an {@link Assignment} carries
- * its own value map and {@link io.github.rcrida.jcsp.assignments.Statistics} instance: JFR on
+ * its own value map and {@link Statistics} instance: JFR on
  * {@code GraphColoring-3-fullins-4} put {@code Assignment.of} at 78.6% of the solve and
  * {@link #countEliminatedValues} at 97.8% of it. That is the same cost
  * {@link BinaryConstraint#isSatisfiedByArcValues(Arc, Object, Object)}'s own Javadoc records being

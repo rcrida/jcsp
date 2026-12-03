@@ -1,6 +1,6 @@
 package io.github.rcrida.jcsp.domains;
 
-import io.github.rcrida.jcsp.solver.Cancellation;
+import io.github.rcrida.jcsp.control.Cancellation;
 import io.github.rcrida.jcsp.solver.tree.decomposition.decomposer.TreeDecomposer;
 import lombok.val;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;

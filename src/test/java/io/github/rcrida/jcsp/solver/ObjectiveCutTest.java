@@ -3,6 +3,8 @@ package io.github.rcrida.jcsp.solver;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.constraints.nary.LinearBoundConstraint;
+import io.github.rcrida.jcsp.control.Cancellation;
+import io.github.rcrida.jcsp.control.Statistics;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.domains.IntervalDomain;
 import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
@@ -71,7 +73,7 @@ public class ObjectiveCutTest {
     static ConstraintSatisfactionProblem fixpoint(FixpointPropagation propagation,
                                                   ConstraintSatisfactionProblem csp) {
         return propagation.applyFixpoint(csp, null, io.github.rcrida.jcsp.solver.listener.SolverListener.NONE,
-                new io.github.rcrida.jcsp.assignments.Statistics(), new Cancellation()).orElseThrow();
+                new Statistics(), new Cancellation()).orElseThrow();
     }
 
     @Test

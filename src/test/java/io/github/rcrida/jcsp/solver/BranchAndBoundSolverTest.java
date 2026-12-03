@@ -1,11 +1,12 @@
 package io.github.rcrida.jcsp.solver;
 
+import io.github.rcrida.jcsp.control.Cancellation;
+import io.github.rcrida.jcsp.control.Statistics;
 import lombok.val;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.assignments.Assignment;
 import io.github.rcrida.jcsp.assignments.NogoodStore;
-import io.github.rcrida.jcsp.assignments.SolverLimits;
-import io.github.rcrida.jcsp.assignments.Statistics;
+import io.github.rcrida.jcsp.control.SolverLimits;
 import io.github.rcrida.jcsp.consistency.ConsistencyResult;
 import io.github.rcrida.jcsp.consistency.Inference;
 import io.github.rcrida.jcsp.constraints.Operator;
@@ -289,7 +290,7 @@ public class BranchAndBoundSolverTest {
 
     @Test
     void statisticsRemainReadableWhenNodeLimitLeavesNoImprovingSolution() {
-        io.github.rcrida.jcsp.assignments.Statistics statistics = new io.github.rcrida.jcsp.assignments.Statistics();
+        Statistics statistics = new Statistics();
         BranchAndBoundSolver limited = BranchAndBoundSolver.builder()
                 .objective(BranchAndBoundSolverTest::sum)
                 .selectorFactory(constraints -> MinimumRemainingValuesSelector.INSTANCE)
@@ -561,7 +562,7 @@ public class BranchAndBoundSolverTest {
                 .selectorFactory(constraints -> fixedOrder(LP_X, LP_Y, LP_Z))
                 .domainValuesOrderer(DefaultValueOrderer.INSTANCE)
                 .inference(narrowAssignedToSingleton())
-                .statistics(new io.github.rcrida.jcsp.assignments.Statistics())
+                .statistics(new Statistics())
                 .build();
     }
 
@@ -594,7 +595,7 @@ public class BranchAndBoundSolverTest {
                 .objective(objective)
                 .domainValuesOrderer(DefaultValueOrderer.INSTANCE)
                 .inference(narrowAssignedToSingleton())
-                .statistics(new io.github.rcrida.jcsp.assignments.Statistics())
+                .statistics(new Statistics())
                 .build();
         var improving = solver.getSolutions(csp).toList();
 
@@ -926,7 +927,7 @@ public class BranchAndBoundSolverTest {
                 .selectorFactory(constraints -> fixedOrder(CUT_X, CUT_Y, CUT_A))
                 .domainValuesOrderer(DefaultValueOrderer.INSTANCE)
                 .inference(narrowAssignedToSingleton())
-                .statistics(new io.github.rcrida.jcsp.assignments.Statistics())
+                .statistics(new Statistics())
                 .build();
     }
 
@@ -1201,7 +1202,7 @@ public class BranchAndBoundSolverTest {
         // stopped early would otherwise claim both slots and branch-and-bound's figures -- what
         // getRemainingSearchSpace documents them to be, and what the XCSP3 runner prints -- would be
         // silently discarded.
-        var statistics = new io.github.rcrida.jcsp.assignments.Statistics();
+        var statistics = new Statistics();
         var cancellation = new Cancellation();
         IncumbentSeeder probing = (csp, objective) -> {
             statistics.updateRemainingSearchSpace(java.math.BigInteger.valueOf(999));

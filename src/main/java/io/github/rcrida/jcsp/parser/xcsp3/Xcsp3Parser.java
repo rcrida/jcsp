@@ -1,6 +1,6 @@
 package io.github.rcrida.jcsp.parser.xcsp3;
 
-import io.github.rcrida.jcsp.solver.Cancellation;
+import io.github.rcrida.jcsp.control.Cancellation;
 
 import java.io.IOException;
 import java.nio.file.Path;

@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.solver;
 
+import io.github.rcrida.jcsp.control.Cancellation;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.EqualsAndHashCode;
@@ -8,7 +9,7 @@ import lombok.ToString;
 import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
-import io.github.rcrida.jcsp.assignments.Statistics;
+import io.github.rcrida.jcsp.control.Statistics;
 import io.github.rcrida.jcsp.consistency.ConsistencyResult;
 import io.github.rcrida.jcsp.consistency.ConstraintConsistency;
 import io.github.rcrida.jcsp.consistency.DomainOverlay;
@@ -263,7 +264,7 @@ public class FixpointPropagation {
             // and found not to hold: on two structurally different real XCSP3 instances (a fixed
             // RestartRandomization seed + SolverLimits#ofNodes(long) node budget, same methodology as
             // AC3's own measurement above), only a small fraction of backtracks were actually
-            // nogood-caused ({@link io.github.rcrida.jcsp.assignments.Statistics#nogoodRejections}
+            // nogood-caused ({@link io.github.rcrida.jcsp.control.Statistics#nogoodRejections}
             // confirmed this directly), so running everything else first -- against the widest
             // domains, but also the propagators most likely to prune them down -- then nogoods last
             // against whatever's left, won on both: StripPacking-C1P1 12-16% fewer wall-clock ms on
