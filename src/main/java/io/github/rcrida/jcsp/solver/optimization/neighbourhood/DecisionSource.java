@@ -26,7 +26,8 @@ public interface DecisionSource {
     /**
      * The decisions of {@code solution}, a complete solution of {@code csp}, in the order they would be made.
      * Free to be any subset of the variables: the ones not named are never fixed or freed by a neighbourhood
-     * run, so they are searched in every run, which stays sound.
+     * run, so they are searched in every run, which stays sound. Asked once per incumbent: every run from
+     * the same incumbent reuses the answer.
      */
     List<Variable<?>> decisionsOf(@NonNull ConstraintSatisfactionProblem csp, @NonNull Assignment solution);
 

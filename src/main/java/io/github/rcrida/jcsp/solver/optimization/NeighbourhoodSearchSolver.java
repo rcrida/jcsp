@@ -80,6 +80,8 @@ public class NeighbourhoodSearchSolver implements Solver {
         private final LpGate lpGate;
         private final RestartRandomization randomization = inner.getRestartRandomization().forSearch(1);
         private int runs;
+        private Assignment replayed;
+        private List<Variable<?>> replayedDecisions;
         private long unrestrictedNodes;
         private long neighbourhoodNodes;
 
@@ -133,13 +135,14 @@ public class NeighbourhoodSearchSolver implements Solver {
          * The search below the incumbent's neighbourhood: the decisions of the incumbent, all but the freed
          * ones fixed at its values under the objective's cut, and an ordinary bounded search from there. Empty
          * when the incumbent has fewer than two decisions or the fixed part is inconsistent. {@code setup}
-         * receives the propagations spent getting there, one to replay each decision and one to fix it.
+         * receives what the run is charged for getting there: two per decision, for a replay and a fixing,
+         * whether or not the incumbent's decisions were already known from an earlier run.
          */
         private Stream<Assignment> startFrom(Random random, int generator, BranchAndBoundSolver.RunState state,
                                              long[] setup) {
             try {
                 Assignment solution = search.incumbent.solution;
-                List<Variable<?>> decisionList = decisions.decisionsOf(search.csp, solution);
+                List<Variable<?>> decisionList = decisionsOf(solution);
                 setup[0] = 2L * decisionList.size();
                 if (decisionList.size() < 2) {
                     return Stream.empty();
@@ -158,6 +161,18 @@ public class NeighbourhoodSearchSolver implements Solver {
                 // Cancelled while replaying or fixing, which the search's own handling does not cover.
                 return Stream.empty();
             }
+        }
+
+        /**
+         * The decisions of {@code solution}, replayed only when it is not the solution last replayed: a replay
+         * is of the same problem, so the same solution gives the same decisions.
+         */
+        private List<Variable<?>> decisionsOf(Assignment solution) {
+            if (solution != replayed) {
+                replayedDecisions = decisions.decisionsOf(search.csp, solution);
+                replayed = solution;
+            }
+            return replayedDecisions;
         }
     }
 }

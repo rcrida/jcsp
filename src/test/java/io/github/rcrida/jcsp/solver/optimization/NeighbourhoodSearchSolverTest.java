@@ -20,6 +20,7 @@ import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -160,6 +161,43 @@ class NeighbourhoodSearchSolverTest {
 
         // Optimum: the largest variable gets 0 and so on up: 6*0 + 5*1 + 4*2 + 3*3 + 2*4 + 1*5 = 35.
         assertThat(costs.getLast()).isEqualTo(35.0);
+    }
+
+    @Test
+    void anIncumbentIsReplayedOnceHoweverManyRunsStartFromIt() {
+        // As in the failure-budget test, but long enough to prove that several neighbourhood runs fit in:
+        // the starting solution is already the optimum, so every run starts from the same incumbent.
+        int n = 8;
+        ConstraintSatisfactionProblem.ConstraintSatisfactionProblemBuilder permutation = ConstraintSatisfactionProblem.builder();
+        List<Variable<Integer>> vars = new ArrayList<>();
+        for (int i = 0; i < n; i++) vars.add(permutation.createVariable("p" + i, IntRangeDomain.of(0, n - 1)));
+        permutation.allDiffConstraint(new HashSet<>(vars));
+        ConstraintSatisfactionProblem problem = permutation.build();
+        // Linear, so that the objective cut makes the proof fail, and so restart, often.
+        LinearObjective.LinearObjectiveBuilder linear = LinearObjective.builder();
+        for (int i = 0; i < n; i++) linear.coefficient(vars.get(i), i + 1.0);
+        LinearObjective weighted = linear.build();
+        Map<Variable<?>, Object> descending = new HashMap<>();
+        for (int i = 0; i < n; i++) descending.put(vars.get(i), n - 1 - i);
+        Assignment optimum = Assignment.of(descending);
+        AtomicInteger replays = new AtomicInteger();
+        DecisionSource.Factory counting = (inference, selectors, root) -> {
+            DecisionSource replay = DecisionSource.Factory.REPLAY.create(inference, selectors, root);
+            return (c, solution) -> {
+                replays.incrementAndGet();
+                return replay.decisionsOf(c, solution);
+            };
+        };
+        LargeNeighbourhoodSearch search = new LargeNeighbourhoodSearch(0, 0.5, 1, 10_000, 1.0, 0.05, 20_000, 0.1,
+                counting, List.of(generator));
+        BranchAndBoundSolver plain = complete(weighted, (c, o) -> Optional.of(optimum), RestartRandomization.NONE,
+                Solver.Factory.FULL_PROPAGATION_INFERENCE);
+
+        List<Double> costs = costs(new NeighbourhoodSearchSolver(plain, search), problem, weighted);
+
+        assertThat(costs).containsExactly(weighted.applyAsDouble(optimum));
+        assertThat(generator.freed.get()).isGreaterThan(1);
+        assertThat(replays.get()).isEqualTo(1);
     }
 
     @Test
