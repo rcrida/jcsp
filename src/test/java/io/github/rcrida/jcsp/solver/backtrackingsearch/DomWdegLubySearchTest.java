@@ -29,11 +29,12 @@ import java.time.Duration;
 
 import java.util.ArrayList;
 import java.util.List;
+import io.github.rcrida.jcsp.SmallStack;
+
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -103,30 +104,20 @@ class DomWdegLubySearchTest {
     }
 
     @Test
-    void getSolution_searchDepthIsNotBoundedByTheThreadStack() throws InterruptedException {
+    void searchDepthIsNotBoundedByTheThreadStack() throws InterruptedException {
         // The search is as deep as the number of branching decisions. Recursing once per decision
-        // overflowed a default 2MB stack at about 3,500 variables (bmc-ibm-3-04_X2 has 14,930); a
-        // 256KB stack reaches the same failure at a depth cheap enough to build in a unit test.
+        // overflowed a default 2MB stack at about 3,500 variables (bmc-ibm-3-04_X2 has 14,930).
         int variables = 1500;
         var builder = ConstraintSatisfactionProblem.builder();
         for (int i = 0; i < variables; i++) {
             builder.variableDomain(VF.<Integer>create("deep" + i), IntRangeDomain.of(0, 1));
         }
         ConstraintSatisfactionProblem csp = builder.build();
-        var result = new AtomicReference<Optional<Assignment>>();
-        var failure = new AtomicReference<Throwable>();
-        var thread = new Thread(null, () -> {
-            try {
-                result.set(solver().getSolution(csp));
-            } catch (Throwable t) {
-                failure.set(t);
-            }
-        }, "small-stack", 256 * 1024);
-        thread.start();
-        thread.join();
 
-        assertThat(failure.get()).isNull();
-        assertThat(result.get()).hasValueSatisfying(solution -> assertThat(solution.size()).isEqualTo(variables));
+        assertThat(SmallStack.call(() -> solver().getSolution(csp)))
+                .hasValueSatisfying(solution -> assertThat(solution.size()).isEqualTo(variables));
+        assertThat(SmallStack.call(() -> solver().getSolutions(csp).findFirst()))
+                .hasValueSatisfying(solution -> assertThat(solution.size()).isEqualTo(variables));
     }
 
     @Test

@@ -9,8 +9,11 @@ What changes for a caller in each release that changed anything visible. Newest 
 - **`AndConstraint` is `Negatable`.** Its negation is the new `NotAndConstraint`, so a false indicator over a conjunction now propagates as a clause: once every conjunct but one holds, the last is forced to fail.
 
 - **Large neighbourhood search is on by default.** `SolverConfig.largeNeighbourhoodSearch` now defaults to `LargeNeighbourhoodSearch.DEFAULT`, so an optimization solve that runs past 50,000 nodes interleaves neighbourhood searches around its incumbent ([ADR-0082](adr/0082-large-neighbourhood-search-is-on-by-default.md)). Optimality is still proved by the complete search, but the order solutions are found in, node counts and solve times change; large instances that end without a proof usually finish with a better cost. Set `LargeNeighbourhoodSearch.OFF` for the previous behaviour. `Xcsp3ProblemRunner` follows the default and takes `nolns` (or `lns`) as its fourth argument to force it.
+- **Searches no longer overflow the thread stack.** `BranchAndBoundSolver` and `DomWdegLubySearch.getSolutions()` recursed a few stack frames per decision and threw `StackOverflowError` some thousands of decisions deep on a default stack; their depth now lives on the heap ([ADR-0083](adr/0083-search-depth-lives-on-the-heap.md)).
 
 None of these changes a solution set; node counts and solve times can change.
+
+- **XCSP3: an `eq`/`ne`/`iff` between an arithmetic expression and a variable kept its meaning.** Over domains too wide to tabulate, `eq(mul(x,30),y)` was parsed as "`x` is non-zero exactly when `y` is", and a variable declared wider than `{0,1}` in such a channel was read as `v == 1`. Instances using these shapes could get solutions that violate them. A lone `mul(var,const)` side is now a linear constraint, a wide variable in a channel is true when non-zero (and confined to 0 or 1 under `eq`), and a channel that `ne`s a wide variable over three or more variables now fails to parse rather than being mis-modelled.
 
 ## Upgrading from 5.1
 

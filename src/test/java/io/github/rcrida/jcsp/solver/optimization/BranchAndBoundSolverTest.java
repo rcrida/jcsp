@@ -8,6 +8,7 @@ import io.github.rcrida.jcsp.solver.Solver;
 import io.github.rcrida.jcsp.solver.SolverCancelledException;
 import lombok.val;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
+import io.github.rcrida.jcsp.SmallStack;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.search.NogoodStore;
 import io.github.rcrida.jcsp.control.SolverLimits;
@@ -86,6 +87,23 @@ public class BranchAndBoundSolverTest {
             assertThat(sum(improving.get(i))).isLessThan(sum(improving.get(i - 1)));
         }
         assertThat(sum(improving.getLast())).isEqualTo(6);
+    }
+
+    @Test
+    void searchDepthIsNotBoundedByTheThreadStack() throws InterruptedException {
+        // Unconstrained, so every variable is a decision of its own: one search level each. Recursing
+        // about fifteen frames a level overflowed a default 2MB stack some 4,500 levels down (PSP1).
+        int depth = 2_000;
+        ConstraintSatisfactionProblem.ConstraintSatisfactionProblemBuilder builder = ConstraintSatisfactionProblem.builder();
+        Variable<Integer> last = null;
+        for (int i = 0; i < depth; i++) {
+            last = builder.createVariable("v" + i, NumericDiscreteDomain.of(0, 1));
+        }
+        ConstraintSatisfactionProblem csp = builder.build();
+        Variable<Integer> objectiveVariable = last;
+        // Reads one variable, so a node costs O(1); all zeros, the first dive, is optimal.
+        assertThat(SmallStack.call(() -> solver(a -> a.getValue(objectiveVariable).orElse(0)).getSolution(csp)))
+                .hasValueSatisfying(solution -> assertThat(solution.size()).isEqualTo(depth));
     }
 
     // ── Fail-driven restarts ─────────────────────────────────────────────────

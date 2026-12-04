@@ -2,6 +2,7 @@ package io.github.rcrida.jcsp.solver.tree;
 
 import lombok.val;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
+import io.github.rcrida.jcsp.SmallStack;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.control.Statistics;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
@@ -22,9 +23,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -113,21 +112,8 @@ public class TreeSolverTest {
             builder.notEqualsConstraint(path.get(i), path.get(i + 1));
         }
         ConstraintSatisfactionProblem csp = builder.build();
-        AtomicReference<Optional<Assignment>> solution = new AtomicReference<>();
-        AtomicReference<Throwable> failure = new AtomicReference<>();
 
-        Thread smallStack = new Thread(null, () -> {
-            try {
-                solution.set(treeSolver.getSolution(csp));
-            } catch (Throwable t) {
-                failure.set(t);
-            }
-        }, "small-stack", 256 * 1024);
-        smallStack.start();
-        smallStack.join();
-
-        assertThat(failure.get()).isNull();
-        assertThat(solution.get()).hasValueSatisfying(found -> {
+        assertThat(SmallStack.call(() -> treeSolver.getSolution(csp))).hasValueSatisfying(found -> {
             for (int i = 0; i + 1 < path.size(); i++) {
                 assertThat(found.getValue(path.get(i))).isNotEqualTo(found.getValue(path.get(i + 1)));
             }

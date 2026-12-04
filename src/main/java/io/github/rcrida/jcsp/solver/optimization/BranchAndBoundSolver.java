@@ -21,6 +21,8 @@ import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.search.Assignment;
+import io.github.rcrida.jcsp.search.DepthFirst;
+import io.github.rcrida.jcsp.search.DepthFirst.Step;
 import io.github.rcrida.jcsp.search.NogoodStore;
 import io.github.rcrida.jcsp.control.SolverLimits;
 import io.github.rcrida.jcsp.control.Statistics;
@@ -424,8 +426,8 @@ public class BranchAndBoundSolver implements Solver {
             RunState run = RunState.unrestricted(failBudget(restartFailBase, restartGrowth, u), statistics);
             selector.onRestart(restartRandomization.randomFor(u));
             domainValuesOrderer.onRestart(u);
-            return new Run(run, search(csp, rootAssignment(), incumbent, deadline, 1.0, new SearchProgress(),
-                    selector, lpGate, hasContinuous, rootBound, run));
+            return new Run(run, DepthFirst.flatten(search(csp, rootAssignment(), incumbent, deadline, 1.0,
+                    new SearchProgress(), selector, lpGate, hasContinuous, rootBound, run)));
         }
 
         /**
@@ -434,8 +436,8 @@ public class BranchAndBoundSolver implements Solver {
          */
         Run restrictedRun(ConstraintSatisfactionProblem start, Assignment assignment, Bound bound,
                           AdaptiveVariableSelector ownSelector, LpGate ownGate, RunState state) {
-            return new Run(state, search(start, assignment, incumbent, deadline, 1.0, new SearchProgress(),
-                    ownSelector, ownGate, false, bound, state));
+            return new Run(state, DepthFirst.flatten(search(start, assignment, incumbent, deadline, 1.0,
+                    new SearchProgress(), ownSelector, ownGate, false, bound, state)));
         }
 
         /** The root bound tightened to the incumbent as it now stands. */
@@ -544,7 +546,7 @@ public class BranchAndBoundSolver implements Solver {
                 .flatMap(solution -> accept(solution, incumbent));
     }
 
-    private Stream<Assignment> search(ConstraintSatisfactionProblem csp,
+    private Stream<Step<Assignment>> search(ConstraintSatisfactionProblem csp,
                                        Assignment assignment,
                                        Incumbent incumbent,
                                        long deadline,
@@ -588,7 +590,7 @@ public class BranchAndBoundSolver implements Solver {
      * {@code appliedBound} is handed to the children so each can tell whether its own cut is already
      * applied -- see {@link Bound} and {@link #search}.
      */
-    private Stream<Assignment> searchCut(ConstraintSatisfactionProblem csp,
+    private Stream<Step<Assignment>> searchCut(ConstraintSatisfactionProblem csp,
                                          Set<Variable<?>> boundVariables,
                                          Bound appliedBound,
                                          Assignment assignment,
@@ -692,13 +694,13 @@ public class BranchAndBoundSolver implements Solver {
      * are the solutions <em>this</em> search found, so their values are evidence about where cheap
      * solutions live. {@link #seedIncumbent}'s solution is not, and is deliberately not recorded.
      */
-    private Stream<Assignment> resolveComplete(ConstraintSatisfactionProblem csp, Assignment assignment, Incumbent incumbent) {
+    private Stream<Step<Assignment>> resolveComplete(ConstraintSatisfactionProblem csp, Assignment assignment, Incumbent incumbent) {
         Optional<Assignment> complete = assignment.isComplete(csp)
                 ? Optional.of(assignment)
                 : resolveContinuousResidual(csp, assignment, incumbent.cost);
         Optional<Assignment> accepted = complete.flatMap(solution -> accept(solution, incumbent));
         accepted.ifPresent(solution -> phaseMemory.recordSolution(solution));
-        return accepted.stream();
+        return accepted.stream().map(DepthFirst::found);
     }
 
     /**
@@ -820,7 +822,7 @@ public class BranchAndBoundSolver implements Solver {
      * Wildcard-capture helper: binds {@code T} so that {@code getDomain(variable)} and
      * {@code withValue(variable, value)} share the same type argument, avoiding an unchecked cast.
      */
-    private <T> Stream<Assignment> searchValues(Variable<T> variable,
+    private <T> Stream<Step<Assignment>> searchValues(Variable<T> variable,
                                                  ConstraintSatisfactionProblem csp,
                                                  Set<Variable<?>> boundVariables,
                                                  Bound appliedBound,
@@ -835,8 +837,8 @@ public class BranchAndBoundSolver implements Solver {
                                                  RunState run) {
         // Merged once for the direct check below, which reads the store's live by-variable index and
         // so sees everything recorded since. The merged constraint *set* a fixpoint propagates is a
-        // snapshot, though, so the one handed to the inference is re-taken per candidate inside the
-        // flatMap -- as DomWdegLubySearch does, and for the same reason: a nogood learned while
+        // snapshot, though, so the one handed to the inference is re-taken per candidate, as each
+        // is descended into -- as DomWdegLubySearch does, and for the same reason: a nogood learned while
         // backtracking one sibling value must be visible to every later sibling's propagation, that
         // being the branch most likely to re-derive the same failure.
         ConstraintSatisfactionProblem cspWithNogoods = nogoodStore.apply(csp);
@@ -869,8 +871,8 @@ public class BranchAndBoundSolver implements Solver {
                     }
                     return true;
                 })
-                .flatMap(next -> {
-                    Stream<Assignment> child;
+                .map(next -> {
+                    Stream<Step<Assignment>> child;
                     try {
                         Optional<ConstraintSatisfactionProblem> propagated =
                                 inferOrExplain(nogoodStore.apply(csp), variable, next, boundVariables, selector);
@@ -886,9 +888,9 @@ public class BranchAndBoundSolver implements Solver {
                     } catch (SolverCancelledException e) {
                         child = Stream.empty();
                     }
-                    // flatMap consumes each mapped stream fully and then closes it (try-with-resources
-                    // in ReferencePipeline), so this fires exactly when this child's subtree is done.
-                    return child.onClose(() -> progress.complete(childWeight));
+                    // DepthFirst closes a level once it is exhausted, so this fires exactly when this
+                    // child's subtree is done.
+                    return DepthFirst.descend(child.onClose(() -> progress.complete(childWeight)));
                 });
     }
 

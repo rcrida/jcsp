@@ -144,3 +144,4 @@ section instead.
 | [0080](0080-constraints-ac3-never-sees-do-their-own-forward-checking.md) | Constraints AC3 never sees do their own forward checking | Accepted |
 | [0081](0081-chocos-winning-search-arm-reproduced-in-jcsp.md) | Choco's winning search arm, reproduced in jcsp | Rejected |
 | [0082](0082-large-neighbourhood-search-is-on-by-default.md) | Large neighbourhood search is on by default | Accepted |
+| [0083](0083-search-depth-lives-on-the-heap.md) | Search depth lives on the heap | Accepted |

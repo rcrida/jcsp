@@ -252,19 +252,11 @@ public final class Xcsp3ProblemRunner {
      * Stream#forEach} rather than {@code collect} (or an explicit {@link java.util.Iterator}) so
      * each improving solution's {@code o} line prints as soon as {@link BranchAndBoundSolver} finds
      * it, matching the real XCSP3/SAT competition convention of progressive {@code o} lines during
-     * search. {@code forEach} matters specifically here, not just as a style choice: {@link
-     * BranchAndBoundSolver#search}'s recursive, per-search-tree-level {@code flatMap} chain is
-     * genuinely lazy end to end, but converting a deeply-nested {@code flatMap} pipeline like that
-     * into a pull-based {@link java.util.Iterator} (what {@code Stream#iterator} does internally) is
-     * a real, confirmed JDK limitation -- it buffers a large prefix of results (in this codebase's
-     * case, every improving solution the whole search ever finds) before yielding even the first one
-     * to the caller, silently defeating the "print each as found" goal despite the underlying
-     * pipeline itself never being restructured into anything eager. {@code forEach} is a push-based
-     * terminal operation that matches the pipeline's own {@code Sink}-based evaluation model, so it
-     * doesn't go through that buffering translation at all -- confirmed via a minimal JDK-only
-     * reproduction of {@code search}'s exact recursive shape (12 nested {@code flatMap} levels):
-     * {@code iterator()} buffered ~16,800 results for ~200ms before yielding the first one, while
-     * {@code forEach} delivered each within a fraction of a millisecond of its own production.
+     * search. {@code forEach} matters specifically here, not just as a style choice: the solve's
+     * runs are joined with {@code flatMap}, and pulling a {@code flatMap} pipeline through a {@link
+     * java.util.Iterator} (what {@code Stream#iterator} does internally) buffers each mapped stream
+     * whole before yielding its first element -- here, every improving solution a run finds. {@code
+     * forEach} pushes each element through as it is produced, so nothing waits.
      */
     private static void solveOptimization(Xcsp3Instance instance, Cancellation cancellation, SolverListener listener,
                                            @Nullable RestartRandomization restartRandomization,

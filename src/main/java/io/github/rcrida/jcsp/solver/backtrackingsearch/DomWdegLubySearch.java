@@ -2,6 +2,8 @@ package io.github.rcrida.jcsp.solver.backtrackingsearch;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.search.Assignment;
+import io.github.rcrida.jcsp.search.DepthFirst;
+import io.github.rcrida.jcsp.search.DepthFirst.Step;
 import io.github.rcrida.jcsp.search.NogoodStore;
 import io.github.rcrida.jcsp.control.SolverLimits;
 import io.github.rcrida.jcsp.control.Statistics;
@@ -207,7 +209,9 @@ public class DomWdegLubySearch implements Solver {
     public Stream<Assignment> getSolutions(@NonNull ConstraintSatisfactionProblem csp) {
         var selector = selectorFactory.createSelector(csp.getConstraints());
         long deadline = limits.deadlineNanos();
-        return searchStream(csp, Assignment.builder().statistics(statistics).listener(listener).cancellation(cancellation).build(), selector, deadline);
+        return DepthFirst.flatten(searchStream(csp,
+                Assignment.builder().statistics(statistics).listener(listener).cancellation(cancellation).build(),
+                selector, deadline));
     }
 
     @Override
@@ -278,11 +282,16 @@ public class DomWdegLubySearch implements Solver {
         throw new RestartsExhaustedException(maxRestarts, statistics);
     }
 
+    /**
+     * One level of {@link #getSolutions}'s search, for {@link DepthFirst} to walk: each candidate yields
+     * at most one step, the level below it, so the {@code flatMap} here never nests one level inside
+     * another.
+     */
     @SuppressWarnings("unchecked")
-    private Stream<Assignment> searchStream(@NonNull ConstraintSatisfactionProblem csp,
-                                            @NonNull Assignment assignment,
-                                            @NonNull AdaptiveVariableSelector selector,
-                                            long deadline) {
+    private Stream<Step<Assignment>> searchStream(@NonNull ConstraintSatisfactionProblem csp,
+                                                  @NonNull Assignment assignment,
+                                                  @NonNull AdaptiveVariableSelector selector,
+                                                  long deadline) {
         Optional<Assignment> forced = ForcedAssignment.extend(csp, assignment);
         if (forced.isEmpty()) {
             return Stream.empty();
@@ -290,7 +299,7 @@ public class DomWdegLubySearch implements Solver {
         Assignment current = forced.get();
         if (current.isComplete(csp)) {
             listener.onSolutionFound(current);
-            return Stream.of(current);
+            return Stream.of(DepthFirst.found(current));
         }
         Variable<?> variable = selector.select(csp, current);
         return domainValuesOrderer.order(csp, variable, current)
@@ -309,7 +318,8 @@ public class DomWdegLubySearch implements Solver {
                     }
                     try {
                         return inferOrExplain(cspWithNogoods, variable, next, selector)
-                                .map(inferredCsp -> searchStream(inferredCsp, next, selector, deadline))
+                                .map(inferredCsp -> Stream.of(
+                                        DepthFirst.descend(searchStream(inferredCsp, next, selector, deadline))))
                                 .orElseGet(Stream::empty);
                     } catch (SolverCancelledException e) {
                         return Stream.empty();
@@ -372,8 +382,8 @@ public class DomWdegLubySearch implements Solver {
      * A depth-first search over an explicit stack of {@link Frame}s rather than recursion: the depth
      * is the number of branching decisions, which for a problem with thousands of variables exceeds
      * what a thread's stack holds (about 3,500 levels on the default 2MB), and a stack overflow is
-     * not something a caller can recover a search from. {@link #searchStream}, the lazy
-     * {@link #getSolutions} path, is still recursive.
+     * not something a caller can recover a search from. {@link #getSolutions}, which must stay
+     * lazy, gets the same from {@link DepthFirst}.
      * <p>
      * A candidate resolved without a solution calls {@code progress.complete(childWeight)} exactly
      * once, wherever it ends: immediately for a rejected or failed value, or when the child node it
