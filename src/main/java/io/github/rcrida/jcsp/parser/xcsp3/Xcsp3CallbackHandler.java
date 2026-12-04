@@ -1002,6 +1002,22 @@ final class Xcsp3CallbackHandler implements XCallbacks2 {
         return bounds[0] == 0 && bounds[1] == 1;
     }
 
+    /**
+     * {@code body}, also confining each of {@code variables} to 0 or 1: what equating a variable
+     * declared wider with a truth value implies, and which its {@link #booleanIndicatorFor
+     * indicator}, {@code v == 1}, does not say on its own.
+     */
+    static Constraint confinedToZeroOrOne(Constraint body, List<Variable<Integer>> variables) {
+        if (variables.isEmpty()) return body;
+        Set<Constraint> conjuncts = new LinkedHashSet<>();
+        for (Variable<Integer> v : variables) {
+            conjuncts.add(UnaryComparatorConstraint.of(v, Operator.GEQ, 0));
+            conjuncts.add(UnaryComparatorConstraint.of(v, Operator.LEQ, 1));
+        }
+        conjuncts.add(body);
+        return AndConstraint.of(conjuncts);
+    }
+
     // Package-private: the operator set a bare intension literal (eq/ne/le/lt against a constant or
     // another variable) may use -- ge/gt are excluded since xcsp3-tools' canonizer always rewrites
     // them into le/lt first. Shared by GroundRelationRecognizer and OrRecognizer's own literal

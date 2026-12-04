@@ -1,10 +1,7 @@
 package io.github.rcrida.jcsp.parser.xcsp3;
 
 import io.github.rcrida.jcsp.constraints.Constraint;
-import io.github.rcrida.jcsp.constraints.Operator;
-import io.github.rcrida.jcsp.constraints.nary.AndConstraint;
 import io.github.rcrida.jcsp.constraints.nary.ReifiedConstraint;
-import io.github.rcrida.jcsp.constraints.unary.UnaryComparatorConstraint;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
 import org.xcsp.common.Types.TypeExpr;
@@ -85,9 +82,8 @@ final class ReifiedRelationRecognizer implements ConstraintRecognizer {
      */
     private Constraint reify(Variable<Integer> b, Constraint relation) {
         Constraint reified = ReifiedConstraint.of(handler.booleanIndicatorFor(b), relation);
-        if (Xcsp3CallbackHandler.isBooleanBounds(handler.boundsOf(b))) return reified;
-        return AndConstraint.of(Set.of(UnaryComparatorConstraint.of(b, Operator.GEQ, 0),
-                UnaryComparatorConstraint.of(b, Operator.LEQ, 1), reified));
+        return Xcsp3CallbackHandler.confinedToZeroOrOne(reified,
+                Xcsp3CallbackHandler.isBooleanBounds(handler.boundsOf(b)) ? List.of() : List.of(b));
     }
 
     /** Every way {@code node} reads as {@code and(eq(b,0|1), relation)}, taking either child as the literal. */

@@ -545,6 +545,16 @@ class Xcsp3ParserTest {
         }
     }
 
+    @Test void intensionProductByConstant_tooWideToTabulate_keepsItsArithmeticMeaning() throws IOException {
+        // Two million candidates, past TabulationRecognizer's budget, so the tree reaches
+        // ChannelRecognizer, which once read it as x != 0 <-> y != 0 and accepted y = 1.
+        Xcsp3Instance instance = parseXml(
+                "<var id=\"x\"> 0..999 </var><var id=\"y\"> 0..1999 </var>",
+                "<intension> eq(mul(x,30),y) </intension><intension> eq(x,7) </intension>");
+        assertThat(solutions(instance.csp())).singleElement()
+                .satisfies(a -> assertThat(digitOf(a, "y")).isEqualTo(210));
+    }
+
     @Test void intensionProductOfPair_neOperator_declinedFallsBackToPredicateConstraint() throws IOException {
         // ne(mul(x,y),z): NEQ isn't one of ProductVariableConstraint/ProductConstraint's own
         // propagating operators (EQ/LEQ/GEQ, mirroring their own PROPAGATING_OPERATORS), so
@@ -5132,16 +5142,28 @@ class Xcsp3ParserTest {
 
     @Test void intensionChannelNegated_aboveTabulationCap() throws IOException {
         Xcsp3Instance instance = parseXml(
-                "<var id=\"x\"> 0..49 </var><var id=\"y\"> 0..49 </var><var id=\"b\"> 0..49 </var>",
+                "<var id=\"x\"> 0..1999 </var><var id=\"y\"> 0..1999 </var><var id=\"b\"> 0..1 </var>",
                 "<intension> ne(and(ne(x,y),or(eq(x,1),eq(y,2))),b) </intension>");
         assertThat(instance.csp().getConstraints()).anyMatch(c -> c instanceof BinaryNotEqualsConstraint);
     }
 
-    @Test void intensionChannelEquals_aboveTabulationCap() throws IOException {
+    @Test void intensionChannelNegated_wideVariable_aboveTabulationCap_throwsUnsupported() {
+        // b = 5 satisfies ne(relation, b) whatever the relation, which no indicator of b can say.
+        assertThatThrownBy(() -> parseXml(
+                "<var id=\"x\"> 0..49 </var><var id=\"y\"> 0..49 </var><var id=\"b\"> 0..49 </var>",
+                "<intension> ne(and(ne(x,y),or(eq(x,1),eq(y,2))),b) </intension>"))
+                .isInstanceOf(UnsupportedXcsp3ConstraintException.class);
+    }
+
+    @Test void intensionChannelEquals_wideVariable_aboveTabulationCap_confinesItToATruthValue() throws IOException {
+        // The relation is false, so b must be 0: not merely "not 1", which its indicator alone says.
         Xcsp3Instance instance = parseXml(
                 "<var id=\"x\"> 0..199 </var><var id=\"y\"> 0..199 </var><var id=\"b\"> 0..199 </var>",
-                "<intension> eq(and(ne(x,y),eq(x,1)),b) </intension>");
-        assertThat(instance.csp().getConstraints()).anyMatch(c -> c instanceof BinaryComparatorConstraint<?>);
+                "<intension> eq(and(ne(x,y),eq(x,1)),b) </intension><intension> eq(x,0) </intension>"
+                        + "<intension> eq(y,5) </intension>");
+        assertThat(instance.csp().getConstraints()).anyMatch(c -> c instanceof AndConstraint);
+        assertThat(solutions(instance.csp())).singleElement()
+                .satisfies(a -> assertThat(digitOf(a, "b")).isZero());
     }
 
     @Test void intensionChannelRightSideUnrecognizable_aboveTabulationCap_throwsUnsupported() {
@@ -5302,5 +5324,13 @@ class Xcsp3ParserTest {
                 "<var id=\"x\"> 0..2999 </var><var id=\"y\"> 0..2999 </var>",
                 "<intension> iff(eq(x,1),y) </intension>");
         assertThat(instance.csp().getConstraints()).anyMatch(c -> c instanceof BinaryComparatorConstraint<?>);
+    }
+
+    @Test void intensionIffOperandWideVariable_isTrueWhenNonZero() throws IOException {
+        Xcsp3Instance instance = parseXml(
+                "<var id=\"x\"> 0..2999 </var><var id=\"y\"> 0..2999 </var>",
+                "<intension> iff(eq(x,1),y) </intension><intension> eq(x,1) </intension>"
+                        + "<intension> eq(y,7) </intension>");
+        assertThat(solutions(instance.csp())).hasSize(1);
     }
 }

@@ -5,12 +5,15 @@ import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.constraints.binary.BinaryComparatorConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryNotEqualsConstraint;
 import io.github.rcrida.jcsp.constraints.nary.PredicateConstraint;
+import io.github.rcrida.jcsp.constraints.unary.UnaryComparatorConstraint;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
 import org.xcsp.common.Types.TypeExpr;
 import org.xcsp.common.predicates.XNode;
 import org.xcsp.parser.entries.XVariables.XVarInteger;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
 
@@ -48,11 +51,15 @@ import java.util.function.Function;
  * #toIndicator} calls until after both {@link #resolve} calls have already succeeded.
  * <p>
  * Once both operands resolve to an indicator, the relation between them is exactly a {@link
- * BinaryComparatorConstraint} with {@link Operator#EQ}/{@link Operator#NEQ}. Each side is tried
- * independently, in either order, so operand order doesn't matter: a bare-variable operand never
- * dispatches successfully on its own (every recognizer in the chain requires an operator-bearing
- * node, never a plain {@code VAR} leaf), so trying dispatch first and falling back to the
- * bare-variable case is always unambiguous.
+ * BinaryComparatorConstraint} with {@link Operator#EQ}/{@link Operator#NEQ} -- provided each
+ * operand is a truth value. A compound operand must be a relational or logical node ({@link
+ * TypeExpr#isPredicateOperator()}); any other declines. {@code dispatch} cannot be asked to tell:
+ * {@link TabulationRecognizer} accepts any node, reading an arithmetic one such as {@code
+ * mul(x,30)} as "non-zero", so {@code eq(mul(x,30),y)} would otherwise become {@code x != 0 <-> y
+ * != 0}. A variable declared wider than {@code {0,1}} is read as {@code iff} reads it, true when
+ * non-zero; under {@code eq} it must also be 0 or 1 to equal a truth value, and under {@code ne}
+ * any other value satisfies the constraint outright, which an indicator cannot say, so that
+ * declines.
  * <p>
  * Registered last in {@link Xcsp3CallbackHandler#recognizeConstraint}'s chain: every earlier
  * recognizer already covers a plain {@code var op var}/{@code var op constant} shape with a
@@ -110,24 +117,48 @@ final class ChannelRecognizer implements ConstraintRecognizer {
         Optional<Operand> right = resolve(tree.sons[1]);
         if (right.isEmpty()) return Optional.empty();
 
+        boolean iff = tree.getType() == TypeExpr.IFF;
+        List<Variable<Integer>> confined = new ArrayList<>();
+        if (!iff) {
+            for (Operand operand : List.of(left.get(), right.get())) {
+                if (operand instanceof BareVariable(Variable<Integer> v) && !isBoolean(v)) {
+                    if (operator == Operator.NEQ) return Optional.empty();
+                    confined.add(v);
+                }
+            }
+        }
+
         Variable<Boolean> leftIndicator = toIndicator(left.get(), "ChanL" + channelIndicatorCount);
         Variable<Boolean> rightIndicator = toIndicator(right.get(), "ChanR" + channelIndicatorCount++);
-        return Optional.of(BinaryRelationRecognizer.binaryRelation(leftIndicator, operator, rightIndicator));
+        return Optional.of(Xcsp3CallbackHandler.confinedToZeroOrOne(
+                BinaryRelationRecognizer.binaryRelation(leftIndicator, operator, rightIndicator), confined));
     }
 
     private Optional<Operand> resolve(XNode<XVarInteger> node) {
-        Optional<Constraint> constraint = dispatch.apply(node);
-        if (constraint.isPresent()) {
-            return Optional.of(new CompoundRelation(constraint.get()));
+        if (node.getType().isPredicateOperator()) {
+            return dispatch.apply(node).map(CompoundRelation::new);
         }
         return handler.asVariable(node).map(BareVariable::new);
     }
 
+    private boolean isBoolean(Variable<Integer> variable) {
+        return Xcsp3CallbackHandler.isBooleanBounds(handler.boundsOf(variable));
+    }
+
+    /**
+     * {@code operand}'s truth value. A variable declared {@code {0,1}} shares the handler's memoized
+     * indicator, {@code v == 1}; a wider one is true when non-zero, as {@code iff} reads it, which
+     * {@link #recognize} also confines to 0 or 1 under {@code eq}.
+     */
     private Variable<Boolean> toIndicator(Operand operand, String namePrefix) {
         return switch (operand) {
-            case BareVariable(Variable<Integer> v) -> handler.booleanIndicatorFor(v);
-            case CompoundRelation(Constraint c) ->
-                    handler.newReifiedIndicator(Xcsp3CallbackHandler.indicatorName(namePrefix, c), c);
+            case BareVariable(Variable<Integer> v) when isBoolean(v) -> handler.booleanIndicatorFor(v);
+            case BareVariable(Variable<Integer> v) -> reified(namePrefix, UnaryComparatorConstraint.of(v, Operator.NEQ, 0));
+            case CompoundRelation(Constraint c) -> reified(namePrefix, c);
         };
+    }
+
+    private Variable<Boolean> reified(String namePrefix, Constraint relation) {
+        return handler.newReifiedIndicator(Xcsp3CallbackHandler.indicatorName(namePrefix, relation), relation);
     }
 }

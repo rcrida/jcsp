@@ -1,7 +1,10 @@
 package io.github.rcrida.jcsp.parser.xcsp3;
 
 import io.github.rcrida.jcsp.constraints.Constraint;
+import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.constraints.binary.BinaryComparatorConstraint;
+import io.github.rcrida.jcsp.constraints.nary.AndConstraint;
+import io.github.rcrida.jcsp.constraints.unary.UnaryComparatorConstraint;
 import org.junit.jupiter.api.Test;
 import org.xcsp.common.Types.TypeExpr;
 import org.xcsp.common.predicates.XNode;
@@ -46,6 +49,57 @@ class ChannelRecognizerTest {
         // bare variable either, so the left operand resolves to nothing.
         XNode<XVarInteger> compound = new XNodeParent<>(TypeExpr.ADD, leaf(x), new XNodeLeaf<>(TypeExpr.LONG, 1L));
         assertThat(recognizer.recognize(new XNodeParent<>(TypeExpr.EQ, compound, leaf(x)))).isEmpty();
+    }
+
+    @Test
+    void arithmeticOperand_declinesEvenWhenDispatchAcceptsIt() {
+        XVarInteger x = XcspTestNodes.var("x", 0, 1);
+        XVarInteger y = XcspTestNodes.var("y", 0, 1);
+        Xcsp3CallbackHandler handler = XcspTestNodes.handlerWith(x, y);
+        Constraint any = UnaryComparatorConstraint.of(handler.variableForName("x"), Operator.NEQ, 0);
+        var recognizer = new ChannelRecognizer(handler, node -> Optional.of(any));
+        // TabulationRecognizer accepts mul(x,30) as "non-zero"; that is no truth value to channel.
+        XNode<XVarInteger> product = new XNodeParent<>(TypeExpr.MUL, leaf(x), new XNodeLeaf<>(TypeExpr.LONG, 30L));
+        assertThat(recognizer.recognize(new XNodeParent<>(TypeExpr.EQ, product, leaf(y)))).isEmpty();
+    }
+
+    @Test
+    void relationalOperand_channelsWhatDispatchReturns() {
+        XVarInteger x = XcspTestNodes.var("x", 0, 2);
+        XVarInteger y = XcspTestNodes.var("y", 0, 1);
+        Xcsp3CallbackHandler handler = XcspTestNodes.handlerWith(x, y);
+        Constraint relation = UnaryComparatorConstraint.of(handler.variableForName("x"), Operator.EQ, 2);
+        var recognizer = new ChannelRecognizer(handler, node -> Optional.of(relation));
+        XNode<XVarInteger> isTwo = new XNodeParent<>(TypeExpr.EQ, leaf(x), new XNodeLeaf<>(TypeExpr.LONG, 2L));
+        assertThat(recognizer.recognize(new XNodeParent<>(TypeExpr.EQ, isTwo, leaf(y))))
+                .get().isInstanceOf(BinaryComparatorConstraint.class);
+    }
+
+    @Test
+    void wideBareVariable_underNe_declines() {
+        XVarInteger x = XcspTestNodes.var("x", 0, 1);
+        XVarInteger y = XcspTestNodes.var("y", 0, 5);
+        var recognizer = new ChannelRecognizer(XcspTestNodes.handlerWith(x, y), RECOGNIZES_NOTHING);
+        // y = 2..5 differs from every truth value, so satisfies ne outright.
+        assertThat(recognizer.recognize(new XNodeParent<>(TypeExpr.NE, leaf(x), leaf(y)))).isEmpty();
+    }
+
+    @Test
+    void wideBareVariable_underEq_isConfinedToZeroOrOne() {
+        XVarInteger x = XcspTestNodes.var("x", 0, 1);
+        XVarInteger y = XcspTestNodes.var("y", 0, 5);
+        var recognizer = new ChannelRecognizer(XcspTestNodes.handlerWith(x, y), RECOGNIZES_NOTHING);
+        assertThat(recognizer.recognize(new XNodeParent<>(TypeExpr.EQ, leaf(x), leaf(y))))
+                .get().isInstanceOf(AndConstraint.class);
+    }
+
+    @Test
+    void wideBareVariable_underIff_isTrueWhenNonZero() {
+        XVarInteger x = XcspTestNodes.var("x", 0, 1);
+        XVarInteger y = XcspTestNodes.var("y", 0, 5);
+        var recognizer = new ChannelRecognizer(XcspTestNodes.handlerWith(x, y), RECOGNIZES_NOTHING);
+        assertThat(recognizer.recognize(new XNodeParent<>(TypeExpr.IFF, leaf(x), leaf(y))))
+                .get().isInstanceOf(BinaryComparatorConstraint.class);
     }
 
     @Test
