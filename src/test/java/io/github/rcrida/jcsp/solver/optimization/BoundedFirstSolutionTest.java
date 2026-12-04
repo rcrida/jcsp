@@ -230,6 +230,31 @@ public class BoundedFirstSolutionTest {
     }
 
     @Test
+    void seeds_offersTheFirstSolutionBeforeAskingAnyProbe() {
+        // A probe that can be answered neither way runs to the end of its budget, so a first solution
+        // held back until the descent ends can arrive as late as the solve's deadline.
+        val targets = new ArrayList<Integer>();
+
+        val first = seeder(cheapestPermitted(targets)).seeds(CSP, SUM).findFirst();
+
+        assertThat(first).contains(at(0, 0));
+        assertThat(targets).as("the unbounded question alone").hasSize(1);
+    }
+
+    @Test
+    void seeds_offersEachImprovementInTurn() {
+        int[] call = {0};
+        BoundedFirstSolution.SearchFactory search = (searchCsp, budget, searchIndex) -> csp ->
+                switch (call[0]++) {
+                    case 0 -> Stream.of(at(9, 9));
+                    case 1 -> Stream.of(at(2, 2));
+                    default -> Stream.empty();
+                };
+
+        assertThat(seeder(search).seeds(CSP, SUM)).containsExactly(at(9, 9), at(2, 2));
+    }
+
+    @Test
     void aProbeThatImproves_isAdoptedAndTheNextOneStartsFromItsRealCost() {
         // The second answer costs 4 while its target was looser than that, so the descent must
         // measure the next step from 4 rather than from the target it asked for.

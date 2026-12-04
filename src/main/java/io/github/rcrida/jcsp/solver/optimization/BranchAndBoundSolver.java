@@ -47,9 +47,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.Spliterator;
 import java.util.function.Supplier;
 import java.util.function.ToDoubleFunction;
 import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
 
 /**
  * An optimization solver that applies branch-and-bound pruning. Whenever the cost of the current
@@ -351,11 +353,6 @@ public class BranchAndBoundSolver implements Solver {
         // Fallback for a directly-constructed solver; in the full chain PropagationFixpointSolver
         // has already recorded the post-preprocessing figure and first-write-wins keeps it.
         statistics.updateRootSearchSpace(csp.getSearchSpace());
-        Optional<Assignment> seed = seedIncumbent(csp, incumbent);
-        // The search-space snapshots are first-write-wins, so whatever the seeder's own searches
-        // recorded (a probe that was cancelled mid-descent, say) would otherwise stand in for this
-        // search's figures -- which is what getRemainingSearchSpace documents them to be.
-        statistics.clearSearchSpaceSnapshots();
         // Whether any domain is continuous is invariant for a solve -- narrowing an IntervalDomain
         // yields an IntervalDomain -- so it is decided once here rather than rediscovered by
         // isDiscreteComplete scanning every domain at every node of a problem that has none.
@@ -365,7 +362,7 @@ public class BranchAndBoundSolver implements Solver {
                     + restartFailBase + ", " + restartGrowth);
         }
         return new Search(csp, incumbent, deadline, rootBound, hasContinuous,
-                selectorFactory.createSelector(csp.getConstraints()), lpGateFor(csp), seed);
+                selectorFactory.createSelector(csp.getConstraints()), lpGateFor(csp));
     }
 
     /** One run of a solve, and the state that says whether the stream of runs goes on after it. */
@@ -385,10 +382,9 @@ public class BranchAndBoundSolver implements Solver {
         private final long deadline;
         private final AdaptiveVariableSelector selector;
         private final LpGate lpGate;
-        private final Optional<Assignment> seed;
 
         Search(ConstraintSatisfactionProblem csp, Incumbent incumbent, long deadline, Bound rootBound,
-               boolean hasContinuous, AdaptiveVariableSelector selector, LpGate lpGate, Optional<Assignment> seed) {
+               boolean hasContinuous, AdaptiveVariableSelector selector, LpGate lpGate) {
             this.csp = csp;
             this.incumbent = incumbent;
             this.deadline = deadline;
@@ -396,25 +392,31 @@ public class BranchAndBoundSolver implements Solver {
             this.hasContinuous = hasContinuous;
             this.selector = selector;
             this.lpGate = lpGate;
-            this.seed = seed;
         }
 
         /**
-         * The improving solutions of the runs {@code next} supplies, one after another, after the seeder's own.
-         * Each unrestricted run is a complete DFS from the root under whatever incumbent exists by then; one
-         * that hits its cutoff is abandoned and the next starts, so the stream is a proof of optimality only
-         * when an unrestricted run ends un-aborted. A flat iterate/flatMap rather than a nested concat per
-         * run: the latter's depth would grow with the number of restarts.
+         * The seeder's solutions, each as it is adopted, then the improving solutions of the runs {@code next}
+         * supplies, one after another. Each unrestricted run is a complete DFS from the root under whatever
+         * incumbent exists by then; one that hits its cutoff is abandoned and the next starts, so the stream is
+         * a proof of optimality only when an unrestricted run ends un-aborted. A flat iterate/flatMap rather than
+         * a nested concat per run: the latter's depth would grow with the number of restarts.
          */
         Stream<Assignment> improvements(Supplier<Run> next) {
             Run[] previous = new Run[1];
             Stream<Assignment> runs = Stream.iterate(1, k -> k + 1)
                     .takeWhile(k -> k == 1 || (carriesOn(previous[0].state()) && !cancellation.isCancelled()))
                     .flatMap(k -> {
+                        if (k == 1) {
+                            // The search-space snapshots are first-write-wins, so whatever the seeder's
+                            // own searches recorded (a probe that was cancelled mid-descent, say) would
+                            // otherwise stand in for this search's figures -- which is what
+                            // getRemainingSearchSpace documents them to be.
+                            statistics.clearSearchSpaceSnapshots();
+                        }
                         previous[0] = next.get();
                         return previous[0].found();
                     });
-            return seed.map(solution -> Stream.concat(Stream.of(solution), runs)).orElse(runs);
+            return Stream.concat(seeds(csp, incumbent), runs);
         }
 
         /** Unrestricted run {@code u} (1-based): a complete search from the root, cut off after its failure budget. */
@@ -522,14 +524,17 @@ public class BranchAndBoundSolver implements Solver {
     }
 
     /**
-     * Adopts {@link #incumbentSeeder}'s solution as the starting incumbent, so the search below
-     * begins with a bound instead of having to find one. Empty when there is no seeder or it found
-     * nothing, in which case the search below simply starts unbounded as it always did.
+     * Adopts each of {@link #incumbentSeeder}'s {@link IncumbentSeeder#seeds} as the incumbent as it
+     * arrives, so the search below begins with a bound instead of having to find one, and a solution
+     * the seeder found early is emitted then rather than when it stops looking. Empty when there is
+     * no seeder or it found nothing, in which case the search below simply starts unbounded. Lazy:
+     * the seeder is not asked until the stream is.
      * <p>
-     * Validated before being trusted, the same way {@link #resolveContinuousResidual} validates its
-     * LP fill: a solution to {@code csp} is feasible for the optimization problem too (an objective
-     * is not a constraint), but that is a property of the seeder rather than of anything checked
-     * here, and an incumbent that is not actually feasible would prune away real solutions.
+     * Each is validated before being trusted, the same way {@link #resolveContinuousResidual}
+     * validates its LP fill: a solution to {@code csp} is feasible for the optimization problem too
+     * (an objective is not a constraint), but that is a property of the seeder rather than of
+     * anything checked here, and an incumbent that is not actually feasible would prune away real
+     * solutions.
      * <p>
      * Only the incumbent is taken from it. The solution's values are <em>not</em> written to
      * {@link #phaseMemory} (see {@link #resolveComplete}, which records its own): a seeder ranks by
@@ -537,13 +542,14 @@ public class BranchAndBoundSolver implements Solver {
      * region chosen with little regard for cost -- measurably worse solutions, per
      * <a href="../../../../../../../docs/adr/0041-reuse-the-satisfaction-search-for-the-first-solution.md">ADR-0041</a>.
      */
-    private Optional<Assignment> seedIncumbent(ConstraintSatisfactionProblem csp, Incumbent incumbent) {
+    private Stream<Assignment> seeds(ConstraintSatisfactionProblem csp, Incumbent incumbent) {
         if (incumbentSeeder == null) {
-            return Optional.empty();
+            return Stream.empty();
         }
-        return incumbentSeeder.seed(csp, objective)
+        return StreamSupport.stream(() -> incumbentSeeder.seeds(csp, objective).spliterator(),
+                        Spliterator.ORDERED | Spliterator.NONNULL, false)
                 .filter(solution -> solution.isComplete(csp) && solution.isConsistent(csp))
-                .flatMap(solution -> accept(solution, incumbent));
+                .flatMap(solution -> accept(solution, incumbent).stream());
     }
 
     private Stream<Step<Assignment>> search(ConstraintSatisfactionProblem csp,
@@ -692,7 +698,7 @@ public class BranchAndBoundSolver implements Solver {
      * <p>
      * This is also where {@link #phaseMemory} is written, rather than inside {@link #accept}: these
      * are the solutions <em>this</em> search found, so their values are evidence about where cheap
-     * solutions live. {@link #seedIncumbent}'s solution is not, and is deliberately not recorded.
+     * solutions live. {@link #seeds}' solutions are not, and are deliberately not recorded.
      */
     private Stream<Step<Assignment>> resolveComplete(ConstraintSatisfactionProblem csp, Assignment assignment, Incumbent incumbent) {
         Optional<Assignment> complete = assignment.isComplete(csp)
@@ -707,12 +713,12 @@ public class BranchAndBoundSolver implements Solver {
      * Adopts {@code solution} as the new incumbent and returns it, or {@link Optional#empty()} when
      * it does not strictly improve on the current one and so is not something {@link #getSolutions}
      * may emit. Shared by the two places a candidate solution arrives from -- {@link
-     * #resolveComplete}'s own leaves and {@link #seedIncumbent}'s injected search -- so that the
+     * #resolveComplete}'s own leaves and {@link #seeds}'s injected search -- so that the
      * cost test and the {@link #listener} notification cannot drift apart between them.
      * <p>
      * Writing {@link #phaseMemory} is deliberately <em>not</em> part of this, and is left to
      * {@link #resolveComplete}: a solution this class found is evidence about where cheap solutions
-     * live, whereas {@link #seedIncumbent}'s came from a search that never looked at the objective.
+     * live, whereas {@link #seeds}'s came from a search that never looked at the objective.
      */
     private Optional<Assignment> accept(Assignment solution, Incumbent incumbent) {
         double cost = objective.applyAsDouble(solution);

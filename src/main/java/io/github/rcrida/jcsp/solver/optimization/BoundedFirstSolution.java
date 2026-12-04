@@ -21,7 +21,12 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Optional;
+import java.util.Spliterator;
+import java.util.Spliterators;
+import java.util.function.Consumer;
 import java.util.function.ToDoubleFunction;
+import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
 
 /**
  * An {@link IncumbentSeeder} that finds a feasible solution and then tries to beat it, by asking the
@@ -167,68 +172,128 @@ public class BoundedFirstSolution implements IncumbentSeeder {
     @Override
     public @NonNull Optional<Assignment> seed(@NonNull ConstraintSatisfactionProblem csp,
                                               @NonNull ToDoubleFunction<Assignment> objective) {
-        Assignment first = ask(csp, search.create(csp, initialRestartBudget, 0)).solution();
-        if (first == null) {
-            return Optional.empty();
-        }
-        return Optional.of(objective instanceof LinearObjective linear ? descend(csp, linear, first) : first);
+        return seeds(csp, objective).reduce((earlier, later) -> later);
     }
 
     /**
-     * Probes downwards from {@code first}, returning the cheapest solution found. Declines to probe at
-     * all unless the bound is expressible as an exact cut -- without one a "bounded" probe would
-     * re-ask the question just answered -- and unless the LP relaxation offers a lower bound for the
-     * steps to be measured against.
+     * The first solution, then each probe's improvement on it, each as soon as it is found: a probe
+     * that can be answered neither way runs to the end of its budget, which on a large problem can be
+     * the rest of the solve, and a solution in hand should not wait for it.
      */
-    private Assignment descend(ConstraintSatisfactionProblem csp, LinearObjective objective, Assignment first) {
-        Assignment best = first;
-        double bestCost = objective.applyAsDouble(best);
-        if (cut.constraintFor(objective, bestCost, csp) == null) {
-            return best;
-        }
-        // No relaxation means no lower bound to measure steps against, which is the same situation as
-        // a bound already equal to the incumbent: nothing to descend into. An LP relaxation of a
-        // problem that has a solution is feasible, so this is a formality rather than a real case.
-        double lower = LpModelBuilder.solve(csp, objective, lpModelCacheKey)
-                .map(LpBound::lowerBound)
-                .orElse(bestCost);
-        log.debug("Descending from a first solution costing {}, towards a lower bound of {}", bestCost, lower);
-        for (int i = 0; i < maxProbes && bestCost > lower; i++) {
-            double target = bestCost - Math.max(1.0, Math.ceil((bestCost - lower) / stepDivisor));
-            if (target < lower) {
-                break;
+    @Override
+    public @NonNull Stream<Assignment> seeds(@NonNull ConstraintSatisfactionProblem csp,
+                                             @NonNull ToDoubleFunction<Assignment> objective) {
+        Descent descent = new Descent(csp, objective);
+        return StreamSupport.stream(new Spliterators.AbstractSpliterator<Assignment>(
+                Long.MAX_VALUE, Spliterator.ORDERED | Spliterator.NONNULL) {
+            @Override
+            public boolean tryAdvance(Consumer<? super Assignment> action) {
+                Assignment next = descent.next();
+                if (next == null) {
+                    return false;
+                }
+                action.accept(next);
+                return true;
             }
-            log.debug("Probe {}: is there a solution costing at most {}?", i, target);
-            // Cost at most target is cost strictly better than target + 1. Added as a constraint
-            // rather than narrowed into the domains: see ObjectiveCut#enforce for why a bound spread
-            // across many objective variables is invisible to a search that only sees what one
-            // root-level pass of it narrowed.
-            ConstraintSatisfactionProblem bounded = cut.enforce(csp, objective, target + 1);
-            // Built inside the loop, not once outside it: each probe is its own search over its own
-            // bounded problem and takes its own index, so that probe 3 asks its question the same way
-            // wherever the descent reached it. Rebuilding the chain costs a constraint-graph build
-            // (enforce changed the constraint set) and one propagator-list filter, both once per
-            // probe against a search measured in seconds.
-            Answer answer = ask(bounded, search.create(bounded, probeRestartBudget, i + 1));
-            if (answer.solution() != null) {
-                double cost = objective.applyAsDouble(answer.solution());
-                // Necessarily an improvement, so there is no "no better than what we hold" case to
-                // check for: the cut is a constraint of `bounded` and `ask` returns only a solution
-                // consistent with it, which puts the cost at or below target and so strictly below
-                // bestCost. An answer that ignores its bound is rejected by that validation and
-                // arrives here as neither a solution nor a refutation. This was a real case while the
-                // bound was only narrowed into the domains, where a thin one narrowed nothing and the
-                // probe answered the unbounded question instead -- see ObjectiveCut#enforce.
-                log.debug("Bounded probe at {} improved the incumbent from {} to {}", target, bestCost, cost);
-                best = answer.solution();
-                bestCost = cost;
-            } else if (answer.refuted()) {
+        }, false);
+    }
+
+    /**
+     * The first solution and then a descent of probes below it, one solution per {@link #next} call.
+     * Declines to probe at all unless the objective is linear and its bound is expressible as an exact
+     * cut -- without one a "bounded" probe would re-ask the question just answered -- and unless the LP
+     * relaxation offers a lower bound for the steps to be measured against.
+     */
+    private final class Descent {
+        private final ConstraintSatisfactionProblem csp;
+        private final ToDoubleFunction<Assignment> objective;
+        private boolean started;
+        private boolean descending;
+        private boolean done;
+        private double bestCost;
+        private double lower;
+        private int probe;
+
+        Descent(ConstraintSatisfactionProblem csp, ToDoubleFunction<Assignment> objective) {
+            this.csp = csp;
+            this.objective = objective;
+        }
+
+        /** The next, cheaper solution, or {@code null} when there are no more. */
+        @Nullable Assignment next() {
+            if (done) {
+                return null;
+            }
+            if (!started) {
+                started = true;
+                Assignment first = ask(csp, search.create(csp, initialRestartBudget, 0)).solution();
+                done = first == null || !(objective instanceof LinearObjective);
+                if (!done) {
+                    bestCost = objective.applyAsDouble(first);
+                }
+                return first;
+            }
+            LinearObjective linear = (LinearObjective) objective;
+            if (!descending) {
+                descending = true;
+                if (cut.constraintFor(linear, bestCost, csp) == null) {
+                    done = true;
+                    return null;
+                }
+                // No relaxation means no lower bound to measure steps against, which is the same
+                // situation as a bound already equal to the incumbent: nothing to descend into. An LP
+                // relaxation of a problem that has a solution is feasible, so this is a formality
+                // rather than a real case.
+                lower = LpModelBuilder.solve(csp, linear, lpModelCacheKey)
+                        .map(LpBound::lowerBound)
+                        .orElse(bestCost);
+                log.debug("Descending from a first solution costing {}, towards a lower bound of {}", bestCost, lower);
+            }
+            Assignment improved = descend(linear);
+            done = improved == null;
+            return improved;
+        }
+
+        /** Probes downwards until one improves on the best so far, or the descent ends. */
+        private @Nullable Assignment descend(LinearObjective linear) {
+            while (probe < maxProbes && bestCost > lower) {
+                int i = probe++;
+                double target = bestCost - Math.max(1.0, Math.ceil((bestCost - lower) / stepDivisor));
+                if (target < lower) {
+                    return null;
+                }
+                log.debug("Probe {}: is there a solution costing at most {}?", i, target);
+                // Cost at most target is cost strictly better than target + 1. Added as a constraint
+                // rather than narrowed into the domains: see ObjectiveCut#enforce for why a bound
+                // spread across many objective variables is invisible to a search that only sees what
+                // one root-level pass of it narrowed.
+                ConstraintSatisfactionProblem bounded = cut.enforce(csp, linear, target + 1);
+                // Built per probe, not once: each probe is its own search over its own bounded problem
+                // and takes its own index, so that probe 3 asks its question the same way wherever the
+                // descent reached it. Rebuilding the chain costs a constraint-graph build (enforce
+                // changed the constraint set) and one propagator-list filter, both once per probe
+                // against a search measured in seconds.
+                Answer answer = ask(bounded, search.create(bounded, probeRestartBudget, i + 1));
+                if (answer.solution() != null) {
+                    double cost = linear.applyAsDouble(answer.solution());
+                    // Necessarily an improvement, so there is no "no better than what we hold" case to
+                    // check for: the cut is a constraint of `bounded` and `ask` returns only a solution
+                    // consistent with it, which puts the cost at or below target and so strictly below
+                    // bestCost. An answer that ignores its bound is rejected by that validation and
+                    // arrives here as neither a solution nor a refutation. This was a real case while
+                    // the bound was only narrowed into the domains, where a thin one narrowed nothing
+                    // and the probe answered the unbounded question instead -- see ObjectiveCut#enforce.
+                    log.debug("Bounded probe at {} improved the incumbent from {} to {}", target, bestCost, cost);
+                    bestCost = cost;
+                    return answer.solution();
+                }
+                if (!answer.refuted()) {
+                    return null;
+                }
                 lower = target + 1;
-            } else {
-                break;
             }
+            return null;
         }
-        return best;
     }
 
     /**

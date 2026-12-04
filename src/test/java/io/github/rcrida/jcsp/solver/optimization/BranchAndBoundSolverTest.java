@@ -32,6 +32,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Supplier;
 import java.util.function.ToDoubleFunction;
 import java.util.stream.Stream;
 
@@ -1214,6 +1215,27 @@ public class BranchAndBoundSolverTest {
     /** A feasible but non-optimal solution of {@link #CSP}: distinct values summing to 12, not 6. */
     static Assignment suboptimal() {
         return Assignment.of(java.util.Map.of(X, 3, Y, 4, Z, 5));
+    }
+
+    @Test
+    void aSeedersSolutionIsEmittedBeforeItIsAskedForAnother() {
+        // The seeder may go on looking for a better solution until the deadline; the one it already
+        // has is the solve's answer if it finds nothing more, so it must not wait on that.
+        IncumbentSeeder slow = new IncumbentSeeder() {
+            @Override
+            public Optional<Assignment> seed(ConstraintSatisfactionProblem csp, ToDoubleFunction<Assignment> objective) {
+                throw new AssertionError("branch-and-bound takes the seeder's stream");
+            }
+
+            @Override
+            public Stream<Assignment> seeds(ConstraintSatisfactionProblem csp, ToDoubleFunction<Assignment> objective) {
+                return Stream.<Supplier<Assignment>>of(BranchAndBoundSolverTest::suboptimal,
+                                () -> { throw new AssertionError("asked for a second seed"); })
+                        .map(Supplier::get);
+            }
+        };
+
+        assertThat(seededSolver(slow).getSolutions(CSP).findFirst()).contains(suboptimal());
     }
 
     @Test

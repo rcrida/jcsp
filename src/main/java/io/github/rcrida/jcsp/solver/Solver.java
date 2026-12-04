@@ -443,7 +443,7 @@ public interface Solver {
                 // itself need not have, and forProblem filters on the types present, so reusing csp's
                 // list would hand the probe a search that cannot propagate its own bound. Recomputed
                 // per search rather than reused for the unbounded first solution, because that search
-                // is not handed csp either -- seedIncumbent is reached below this chain's own
+                // is not handed csp either -- seeds is reached below this chain's own
                 // preprocessing, so it passes whatever that narrowed csp to. At most one call per
                 // probe, against a search measured in seconds.
                 IncumbentSeeder incumbentSeeder = hasContinuous
