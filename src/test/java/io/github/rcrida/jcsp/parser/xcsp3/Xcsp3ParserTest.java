@@ -551,8 +551,24 @@ class Xcsp3ParserTest {
         Xcsp3Instance instance = parseXml(
                 "<var id=\"x\"> 0..999 </var><var id=\"y\"> 0..1999 </var>",
                 "<intension> eq(mul(x,30),y) </intension><intension> eq(x,7) </intension>");
+        assertThat(instance.csp().getConstraints()).anyMatch(c -> c instanceof LinearVariableConstraint<?>);
         assertThat(solutions(instance.csp())).singleElement()
                 .satisfies(a -> assertThat(digitOf(a, "y")).isEqualTo(210));
+    }
+
+    @Test void intensionProductByConstant_onTheRight_tooWideToTabulate_isLinear() throws IOException {
+        // ge(mul(x,3),y) arrives as le(y,mul(x,3)): the product is the second operand.
+        Xcsp3Instance instance = parseXml(
+                "<var id=\"x\"> 0..999 </var><var id=\"y\"> 0..1999 </var>",
+                "<intension> ge(mul(x,3),y) </intension>");
+        assertThat(instance.csp().getConstraints()).singleElement().isInstanceOf(LinearVariableConstraint.class);
+    }
+
+    @Test void intensionProductOfVariables_tooWideToTabulate_isNotLinear() {
+        assertThatThrownBy(() -> parseXml(
+                "<var id=\"x\"> 0..999 </var><var id=\"y\"> 0..999 </var><var id=\"z\"> 0..999 </var>",
+                "<intension> ne(mul(x,y),z) </intension>"))
+                .isInstanceOf(UnsupportedXcsp3ConstraintException.class);
     }
 
     @Test void intensionProductOfPair_neOperator_declinedFallsBackToPredicateConstraint() throws IOException {

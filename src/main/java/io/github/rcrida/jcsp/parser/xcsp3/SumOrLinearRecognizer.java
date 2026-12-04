@@ -106,22 +106,37 @@ final class SumOrLinearRecognizer implements ConstraintRecognizer {
         if (operator == null || tree.sons.length != 2) {
             return Optional.empty();
         }
-        if (tree.sons[0].getType() == TypeExpr.ADD) {
-            Optional<Constraint> result = recognizeAgainstAdd(tree.sons[0], operator, tree.sons[1]);
+        Optional<XNode<XVarInteger>[]> left = termsOf(tree.sons[0]);
+        if (left.isPresent()) {
+            Optional<Constraint> result = recognizeAgainstAdd(left.get(), operator, tree.sons[1]);
             if (result.isPresent()) return result;
         }
-        if (tree.sons[1].getType() == TypeExpr.ADD) {
-            return recognizeAgainstAdd(tree.sons[1], Xcsp3CallbackHandler.flip(operator), tree.sons[0]);
+        return termsOf(tree.sons[1])
+                .flatMap(terms -> recognizeAgainstAdd(terms, Xcsp3CallbackHandler.flip(operator), tree.sons[0]));
+    }
+
+    /**
+     * The terms of a side that sums: an {@code add}'s sons or, in the extended instance, a lone
+     * {@code mul(var,const)} as a one-term sum, so {@code eq(mul(x,30),y)} becomes {@code 30x = y}
+     * rather than a predicate over domains too wide to tabulate.
+     */
+    private Optional<XNode<XVarInteger>[]> termsOf(XNode<XVarInteger> side) {
+        if (side.getType() == TypeExpr.ADD) return Optional.of(side.sons);
+        if (extended && side.getType() == TypeExpr.MUL && side.sons.length == 2
+                && Xcsp3CallbackHandler.asConstant(side.sons[1]).isPresent()) {
+            @SuppressWarnings("unchecked")
+            XNode<XVarInteger>[] single = new XNode[]{side};
+            return Optional.of(single);
         }
         return Optional.empty();
     }
 
     private Optional<Constraint> recognizeAgainstAdd(
-            XNode<XVarInteger> addSide, Operator operator, XNode<XVarInteger> targetSide) {
+            XNode<XVarInteger>[] terms, Operator operator, XNode<XVarInteger> targetSide) {
         Map<Variable<Integer>, Integer> coefficients = new LinkedHashMap<>();
         List<List<Variable<Integer>>> productPairs = extended ? new ArrayList<>() : null;
         int offset = 0;
-        for (XNode<XVarInteger> term : addSide.sons) {
+        for (XNode<XVarInteger> term : terms) {
             Optional<Integer> constantTerm = extended ? Xcsp3CallbackHandler.asConstant(term) : Optional.empty();
             if (constantTerm.isPresent()) {
                 offset += constantTerm.get();
