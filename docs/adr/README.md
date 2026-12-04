@@ -142,3 +142,4 @@ section instead.
 | [0078](0078-credit-the-constraint-that-failed.md) | Credit the constraint that failed | Rejected |
 | [0079](0079-packages-are-layered-and-acyclic.md) | Packages are layered and acyclic | Accepted |
 | [0080](0080-constraints-ac3-never-sees-do-their-own-forward-checking.md) | Constraints AC3 never sees do their own forward checking | Accepted |
+| [0081](0081-chocos-winning-search-arm-reproduced-in-jcsp.md) | Choco's winning search arm, reproduced in jcsp | Rejected |
