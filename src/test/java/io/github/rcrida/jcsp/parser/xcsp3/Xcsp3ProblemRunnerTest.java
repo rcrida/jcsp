@@ -148,8 +148,18 @@ class Xcsp3ProblemRunnerTest {
         assertThat(mainOutputFor("60", "42", "lns")).contains("s OPTIMUM FOUND").contains("o 2");
     }
 
-    @Test void main_withAFourthArgumentThatIsNotLns_ignoresIt() throws IOException {
+    @Test void main_withFourthArgumentNolns_stillProvesTheOptimum() throws IOException {
+        assertThat(mainOutputFor("60", "42", "nolns")).contains("s OPTIMUM FOUND").contains("o 2");
+    }
+
+    @Test void main_withAnyOtherFourthArgument_ignoresIt() throws IOException {
         assertThat(mainOutputFor("60", "42", "something")).contains("s OPTIMUM FOUND").contains("o 2");
+    }
+
+    @Test void neighbourhoodsFor_lnsForcesTheSearchOn_nolnsForcesItOff_andAnythingElseLeavesTheDefault() {
+        assertThat(Xcsp3ProblemRunner.neighbourhoodsFor("lns")).isSameAs(LargeNeighbourhoodSearch.DEFAULT);
+        assertThat(Xcsp3ProblemRunner.neighbourhoodsFor("nolns")).isSameAs(LargeNeighbourhoodSearch.OFF);
+        assertThat(Xcsp3ProblemRunner.neighbourhoodsFor("something")).isNull();
     }
 
     // ---- satisfaction chain -------------------------------------------------------------------------------------

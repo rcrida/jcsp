@@ -1,6 +1,7 @@
 package io.github.rcrida.jcsp.parser.xcsp3;
 
 import io.github.rcrida.jcsp.control.Cancellation;
+import org.jspecify.annotations.Nullable;
 import org.xcsp.parser.callbacks.SolutionChecker;
 
 import java.io.ByteArrayInputStream;
@@ -89,7 +90,8 @@ public final class Xcsp3CompetitionRunner {
     }
 
     /**
-     * {@code [instanceDir] [timeLimitSeconds] [restartRandomizationSeed]}. The seed defaults to
+     * {@code [instanceDir] [timeLimitSeconds] [restartRandomizationSeed] [lns|nolns]}; the last forces
+     * the large neighbourhood search on or off, and is the library's default when absent. The seed defaults to
      * {@link #DEFAULT_RESTART_RANDOMIZATION_SEED} and is worth overriding for one reason: several
      * bundled instances are bimodal, solving immediately under some seeds and not at all under
      * others, so a single run of this harness is one sample per arm rather than a measurement.
@@ -105,7 +107,7 @@ public final class Xcsp3CompetitionRunner {
         Path directory = args.length >= 1 ? Path.of(args[0]) : bundledInstanceDirectory();
         long timeLimitSeconds = args.length >= 2 ? Long.parseLong(args[1]) : DEFAULT_TIME_LIMIT_SECONDS;
         long seed = args.length >= 3 ? Long.parseLong(args[2]) : DEFAULT_RESTART_RANDOMIZATION_SEED;
-        boolean neighbourhoods = args.length >= 4 && args[3].equals("lns");
+        String neighbourhoods = args.length >= 4 ? args[3] : null;
         run(directory, timeLimitSeconds, seed, neighbourhoods, System.out);
     }
 
@@ -122,11 +124,15 @@ public final class Xcsp3CompetitionRunner {
     private static final String ROW_FORMAT = "%-32s %-8s %-20s %-10s %-12s %-24s %-14s %-14s %-14s %s";
 
     static void run(Path directory, long timeLimitSeconds, long seed, PrintStream out) throws IOException, InterruptedException {
-        run(directory, timeLimitSeconds, seed, false, out);
+        run(directory, timeLimitSeconds, seed, null, out);
     }
 
-    /** As above, with the large neighbourhood search switched on for each instance when {@code neighbourhoods}. */
-    static void run(Path directory, long timeLimitSeconds, long seed, boolean neighbourhoods, PrintStream out)
+    /**
+     * As above, passing {@code neighbourhoods} ({@code lns} or {@code nolns}) to each instance's {@link
+     * Xcsp3ProblemRunner} to force the large neighbourhood search on or off; {@code null} leaves the
+     * library's default.
+     */
+    static void run(Path directory, long timeLimitSeconds, long seed, @Nullable String neighbourhoods, PrintStream out)
             throws IOException, InterruptedException {
         List<Path> instances;
         try (Stream<Path> files = Files.walk(directory)) {
@@ -307,7 +313,7 @@ public final class Xcsp3CompetitionRunner {
      * ({@code bmc-ibm-3-04_X2}). The first was fixed by suppressing the logging, which cannot help the
      * second.
      */
-    private static Result runOne(Path instance, long timeLimitSeconds, long seed, boolean neighbourhoods)
+    private static Result runOne(Path instance, long timeLimitSeconds, long seed, @Nullable String neighbourhoods)
             throws IOException, InterruptedException {
         Model model = Boolean.parseBoolean(System.getProperty("xcsp3.runner.modelInfo", "true"))
                 ? modelInfo(instance) : new Model("-", true);
@@ -318,8 +324,8 @@ public final class Xcsp3CompetitionRunner {
                 javaBin, "-cp", classpath, "-Dorg.slf4j.simpleLogger.defaultLogLevel=error",
                 Xcsp3ProblemRunner.class.getName(), instance.toString(), String.valueOf(timeLimitSeconds),
                 String.valueOf(seed)));
-        if (neighbourhoods) {
-            command.add("lns");
+        if (neighbourhoods != null) {
+            command.add(neighbourhoods);
         }
         ProcessBuilder builder = new ProcessBuilder(command);
         builder.redirectErrorStream(true);

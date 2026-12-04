@@ -65,10 +65,21 @@ public final class Xcsp3ProblemRunner {
         RestartRandomization restartRandomization = args.length >= 3
                 ? RestartRandomization.seeded(Long.parseLong(args[2]))
                 : null;
-        LargeNeighbourhoodSearch neighbourhoods = args.length >= 4 && args[3].equals("lns")
-                ? LargeNeighbourhoodSearch.DEFAULT
-                : LargeNeighbourhoodSearch.OFF;
+        LargeNeighbourhoodSearch neighbourhoods = args.length >= 4 ? neighbourhoodsFor(args[3]) : null;
         run(instanceFile, timeLimitSeconds, restartRandomization, neighbourhoods, System.out, System::exit);
+    }
+
+    /**
+     * {@link #main}'s fourth argument: {@code lns} forces {@link LargeNeighbourhoodSearch#DEFAULT}, {@code
+     * nolns} forces {@link LargeNeighbourhoodSearch#OFF}, and anything else leaves {@link SolverConfig}'s
+     * own default.
+     */
+    static @Nullable LargeNeighbourhoodSearch neighbourhoodsFor(String argument) {
+        return switch (argument) {
+            case "lns" -> LargeNeighbourhoodSearch.DEFAULT;
+            case "nolns" -> LargeNeighbourhoodSearch.OFF;
+            default -> null;
+        };
     }
 
     /** How long past the time limit {@link Watchdog} waits for the cancellation to be honoured. */
@@ -81,11 +92,11 @@ public final class Xcsp3ProblemRunner {
      * processing, is cut off by a {@link Watchdog} {@link #WATCHDOG_GRACE_SECONDS} later, which
      * calls {@code exit}. {@code null} {@code restartRandomization} leaves {@link SolverConfig}'s own
      * random-per-call default in place -- see this class's own Javadoc for when a caller should pass
-     * a fixed seed instead. {@code neighbourhoods} applies to an optimization instance; {@link
-     * #main}'s optional fourth argument {@code lns} selects {@link LargeNeighbourhoodSearch#DEFAULT}.
+     * a fixed seed instead. {@code neighbourhoods} applies to an optimization instance, and {@code null}
+     * leaves {@link SolverConfig}'s own default in the same way; see {@link #neighbourhoodsFor}.
      */
     static void run(Path instanceFile, long timeLimitSeconds, @Nullable RestartRandomization restartRandomization,
-                     LargeNeighbourhoodSearch neighbourhoods, PrintStream out, IntConsumer exit) throws IOException {
+                     @Nullable LargeNeighbourhoodSearch neighbourhoods, PrintStream out, IntConsumer exit) throws IOException {
         Cancellation cancellation = new Cancellation();
         AnswerStream answers = new AnswerStream(out);
         ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
@@ -142,7 +153,7 @@ public final class Xcsp3ProblemRunner {
 
     /** Parses under {@code cancellation}, reporting {@code s UNKNOWN} if it is cancelled first, then delegates to {@link #solve}. */
     static void parseAndSolve(Path instanceFile, Cancellation cancellation, @Nullable RestartRandomization restartRandomization,
-                              LargeNeighbourhoodSearch neighbourhoods, PrintStream out) throws IOException {
+                              @Nullable LargeNeighbourhoodSearch neighbourhoods, PrintStream out) throws IOException {
         Xcsp3Instance instance;
         try {
             instance = Xcsp3Parser.parse(instanceFile, cancellation);
@@ -172,11 +183,11 @@ public final class Xcsp3ProblemRunner {
 
     static void solve(Xcsp3Instance instance, Cancellation cancellation, SolverListener listener,
                        @Nullable RestartRandomization restartRandomization, PrintStream out) {
-        solve(instance, cancellation, listener, restartRandomization, LargeNeighbourhoodSearch.OFF, out);
+        solve(instance, cancellation, listener, restartRandomization, null, out);
     }
 
     static void solve(Xcsp3Instance instance, Cancellation cancellation, SolverListener listener,
-                       @Nullable RestartRandomization restartRandomization, LargeNeighbourhoodSearch neighbourhoods,
+                       @Nullable RestartRandomization restartRandomization, @Nullable LargeNeighbourhoodSearch neighbourhoods,
                        PrintStream out) {
         out.println("c search-space-before: " + instance.csp().getSearchSpace());
         Statistics stats = new Statistics();
@@ -192,11 +203,13 @@ public final class Xcsp3ProblemRunner {
 
     private static SolverConfig configFor(
             Cancellation cancellation, SolverListener listener, @Nullable RestartRandomization restartRandomization,
-            LargeNeighbourhoodSearch neighbourhoods, Statistics stats) {
-        var builder = SolverConfig.builder().cancellation(cancellation).listener(listener).statistics(stats)
-                .largeNeighbourhoodSearch(neighbourhoods);
+            @Nullable LargeNeighbourhoodSearch neighbourhoods, Statistics stats) {
+        var builder = SolverConfig.builder().cancellation(cancellation).listener(listener).statistics(stats);
         if (restartRandomization != null) {
             builder.restartRandomization(restartRandomization);
+        }
+        if (neighbourhoods != null) {
+            builder.largeNeighbourhoodSearch(neighbourhoods);
         }
         return builder.build();
     }
@@ -214,7 +227,7 @@ public final class Xcsp3ProblemRunner {
      */
     private static void solveSatisfaction(Xcsp3Instance instance, Cancellation cancellation, SolverListener listener,
                                            @Nullable RestartRandomization restartRandomization, Statistics stats, PrintStream out) {
-        SolverConfig config = configFor(cancellation, listener, restartRandomization, LargeNeighbourhoodSearch.OFF, stats);
+        SolverConfig config = configFor(cancellation, listener, restartRandomization, null, stats);
         BoundSolver solver = Solver.Factory.INSTANCE.createSolver(instance.csp(), config);
         try {
             Optional<Assignment> solution = solver.getSolution();

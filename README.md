@@ -24,7 +24,7 @@ and constraints; get back a lazy `Stream` of solutions, or the optimum of an obj
 ## Features
 
 - **Complete search**: dom/wdeg ordering with Luby restarts, phase saving and restart nogoods, plus tree solving, cutset conditioning, tree decomposition and independent-subproblem decomposition.
-- **Optimization**: branch-and-bound with a propagated objective cut, an LP relaxation for `LinearObjective`s, and opt-in large neighbourhood search. A drained solution stream is a proof of optimality.
+- **Optimization**: branch-and-bound with a propagated objective cut, an LP relaxation for `LinearObjective`s, and large neighbourhood search. A drained solution stream is a proof of optimality.
 - **Propagation**: a combined fixpoint over AC3 and dedicated propagators, including AllDiff and GCC GAC, table GAC, cumulative, disjunctive edge-finding, linear and subset-sum, circuit, regular and lex.
 - **A wide constraint catalog**: unary, binary and n-ary constraints, reification, real-valued (`IntervalDomain`) and set (`SetIntervalDomain`) variables.
 - **Local search**: min-conflicts and tabu raced in parallel, WalkSAT, and large neighbourhood search.

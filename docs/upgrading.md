@@ -8,7 +8,9 @@ What changes for a caller in each release that changed anything visible. Newest 
 - **A strict unary comparison removes its bound.** `UnaryComparatorConstraint` with `LT` or `GT` clipped a discrete domain as if it were `LEQ`/`GEQ`, so `x < 1` kept `1`; it now removes it.
 - **`AndConstraint` is `Negatable`.** Its negation is the new `NotAndConstraint`, so a false indicator over a conjunction now propagates as a clause: once every conjunct but one holds, the last is forced to fail.
 
-Neither changes a solution set; node counts and solve times can change.
+- **Large neighbourhood search is on by default.** `SolverConfig.largeNeighbourhoodSearch` now defaults to `LargeNeighbourhoodSearch.DEFAULT`, so an optimization solve that runs past 50,000 nodes interleaves neighbourhood searches around its incumbent ([ADR-0082](adr/0082-large-neighbourhood-search-is-on-by-default.md)). Optimality is still proved by the complete search, but the order solutions are found in, node counts and solve times change; large instances that end without a proof usually finish with a better cost. Set `LargeNeighbourhoodSearch.OFF` for the previous behaviour. `Xcsp3ProblemRunner` follows the default and takes `nolns` (or `lns`) as its fourth argument to force it.
+
+None of these changes a solution set; node counts and solve times can change.
 
 ## Upgrading from 5.1
 

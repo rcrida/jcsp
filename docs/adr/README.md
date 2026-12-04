@@ -126,7 +126,7 @@ section instead.
 | [0062](0062-lex-chains-are-opt-in.md) | Lex chains are an opt-in constraint; the parser keeps emitting pairs | Accepted |
 | [0063](0063-value-order-is-a-setting-not-a-default.md) | Value order is a setting, not a new default | Accepted |
 | [0064](0064-lex-propagators-run-among-the-cheap-bound-propagators.md) | Lex propagators run among the cheap bound propagators | Accepted |
-| [0065](0065-large-neighbourhood-search-is-an-opt-in-wrapper-around-branch-and-bound.md) | Large neighbourhood search is an opt-in wrapper around branch-and-bound | Accepted |
+| [0065](0065-large-neighbourhood-search-is-an-opt-in-wrapper-around-branch-and-bound.md) | Large neighbourhood search is an opt-in wrapper around branch-and-bound | Accepted; default superseded by [0082](0082-large-neighbourhood-search-is-on-by-default.md) |
 | [0066](0066-branch-on-a-small-cycle-cutset-first.md) | Branch on a small cycle cutset first | Accepted |
 | [0067](0067-unrecognized-wide-intensions-fail-parsing.md) | An unrecognized intension over three or more variables fails parsing | Accepted |
 | [0068](0068-a-range-narrowed-by-its-bounds-shares-its-parents-array.md) | A range narrowed by its bounds shares its parent's array | Superseded by 0070 |
@@ -143,3 +143,4 @@ section instead.
 | [0079](0079-packages-are-layered-and-acyclic.md) | Packages are layered and acyclic | Accepted |
 | [0080](0080-constraints-ac3-never-sees-do-their-own-forward-checking.md) | Constraints AC3 never sees do their own forward checking | Accepted |
 | [0081](0081-chocos-winning-search-arm-reproduced-in-jcsp.md) | Choco's winning search arm, reproduced in jcsp | Rejected |
+| [0082](0082-large-neighbourhood-search-is-on-by-default.md) | Large neighbourhood search is on by default | Accepted |

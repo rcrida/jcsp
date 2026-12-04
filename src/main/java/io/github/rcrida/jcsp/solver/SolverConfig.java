@@ -163,15 +163,15 @@ public class SolverConfig {
 
     /**
      * Whether the optimization chain also searches the neighbourhood of its incumbent, between the
-     * runs of its complete search, and how. Defaults to {@link LargeNeighbourhoodSearch#OFF}: the
-     * chain's terminal solver is then {@link BranchAndBoundSolver} alone, as it always was.
-     * {@link LargeNeighbourhoodSearch#DEFAULT} wraps it in a {@link NeighbourhoodSearchSolver}, which finds
+     * runs of its complete search, and how. Defaults to {@link LargeNeighbourhoodSearch#DEFAULT}, which
+     * wraps the chain's {@link BranchAndBoundSolver} in a {@link NeighbourhoodSearchSolver}: it finds
      * improvements on large routing, scheduling and assignment problems that the complete search does not
-     * reach in the time -- at a small cost to the ones it could have proved -- see ADR-0065. Affects only
-     * how the search is cut up, never which solutions are valid, and a drained stream is still a proof of
-     * optimality. Has no effect on satisfaction, nor on a problem with a continuous variable.
+     * reach in the time, at a small cost to some proofs that run past its grace period -- see ADR-0065 and
+     * ADR-0082. {@link LargeNeighbourhoodSearch#OFF} leaves {@link BranchAndBoundSolver} alone. Affects
+     * only how the search is cut up, never which solutions are valid, and a drained stream is still a
+     * proof of optimality. Has no effect on satisfaction, nor on a problem with a continuous variable.
      */
-    @Builder.Default LargeNeighbourhoodSearch largeNeighbourhoodSearch = LargeNeighbourhoodSearch.OFF;
+    @Builder.Default LargeNeighbourhoodSearch largeNeighbourhoodSearch = LargeNeighbourhoodSearch.DEFAULT;
 
     /**
      * Whether nogood learning actually runs: an explicit {@link #nogoodLearningEnabled} if the

@@ -50,7 +50,7 @@ public record LargeNeighbourhoodSearch(long graceNodes, double initialFreeFracti
                                        DecisionSource.@NonNull Factory decisions,
                                        @NonNull List<NeighbourhoodGenerator.Factory> generators) {
 
-    /** No neighbourhood runs: the search is the complete one alone. The default. */
+    /** No neighbourhood runs: the search is the complete one alone. */
     public static final LargeNeighbourhoodSearch OFF =
             new LargeNeighbourhoodSearch(0, 0.05, 200, 10_000, 1.0, 0.05, 20_000, 0.1,
                     DecisionSource.Factory.REPLAY, List.of());
@@ -59,7 +59,7 @@ public record LargeNeighbourhoodSearch(long graceNodes, double initialFreeFracti
      * Neighbourhood runs after 50,000 nodes, drawing between the random and the cost-weighted generator.
      * Each run frees about 5% of the decisions to start with, ends at 200 failures or 10,000 nodes, and
      * takes as many nodes as the unrestricted runs until it has gone 20,000 nodes (or a tenth of the work
-     * so far) without an improvement, then 5% of them.
+     * so far) without an improvement, then 5% of them. The default (ADR-0082).
      */
     public static final LargeNeighbourhoodSearch DEFAULT =
             new LargeNeighbourhoodSearch(50_000, 0.05, 200, 10_000, 1.0, 0.05, 20_000, 0.1,

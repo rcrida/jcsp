@@ -230,14 +230,14 @@ class SolverConfigTest {
     }
 
     @Test
-    void largeNeighbourhoodSearch_isOffUnlessAskedFor() {
+    void largeNeighbourhoodSearch_isOnUnlessSwitchedOff() {
         assertThat(SolverConfig.builder().build().getLargeNeighbourhoodSearch())
-                .isSameAs(LargeNeighbourhoodSearch.OFF);
+                .isSameAs(LargeNeighbourhoodSearch.DEFAULT);
     }
 
     @Test
     void largeNeighbourhoodSearch_carriesWhatItIsGiven() {
-        var search = LargeNeighbourhoodSearch.DEFAULT;
+        var search = LargeNeighbourhoodSearch.OFF;
 
         assertThat(SolverConfig.builder().largeNeighbourhoodSearch(search).build().getLargeNeighbourhoodSearch())
                 .isSameAs(search);

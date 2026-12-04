@@ -1,6 +1,6 @@
 # 0065. Large neighbourhood search is an opt-in wrapper around branch-and-bound
 
-**Status**: Accepted
+**Status**: Accepted; off-by-default superseded by [0082](0082-large-neighbourhood-search-is-on-by-default.md)
 
 ## Context
 
