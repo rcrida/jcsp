@@ -3,12 +3,15 @@ package io.github.rcrida.jcsp.solver.backtrackingsearch.selector;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.constraints.Constraint;
+import io.github.rcrida.jcsp.constraints.nary.AllDiffConstraint;
 import io.github.rcrida.jcsp.constraints.nary.GroundNogoodConstraint;
 import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -372,5 +375,85 @@ class DomWdegVariableSelectorTest {
 
         assertThat(selector.selectAmong(csp, Assignment.empty(), Set.of(v1, v2))).contains(v1);
         assertThat(selector.selectAmong(csp, Assignment.empty(), Set.of(v2, v3))).contains(v3);
+    }
+
+    /**
+     * The weighted degrees kept across calls match a from-scratch count after every event of a
+     * random search: extending, backtracking to a prefix, jumping elsewhere as a restart does,
+     * repeating the same assignment, holding a variable no constraint mentions, conflicts and
+     * stagnation.
+     */
+    @Test
+    void weightedDegreesKeptAcrossCallsMatchAFromScratchCount() {
+        Random random = new Random(20261207L);
+        for (int trial = 0; trial < 50; trial++) {
+            Variable.Factory factory = new Variable.Factory();
+            List<Variable<Integer>> vars = new ArrayList<>();
+            for (int i = 0; i < 8; i++) vars.add(factory.create("x" + i));
+            Variable<Integer> loose = factory.create("loose");
+            Set<Constraint> constraints = new LinkedHashSet<>();
+            for (int c = 0; c < 10; c++) {
+                Set<Variable<?>> scope = new LinkedHashSet<>();
+                int arity = 2 + random.nextInt(3);
+                while (scope.size() < arity) scope.add(vars.get(random.nextInt(vars.size())));
+                constraints.add(AllDiffConstraint.builder().variables(scope).build());
+            }
+            DomWdegVariableSelector selector = new DomWdegVariableSelector(constraints);
+            Map<Constraint, Long> weights = new HashMap<>();
+            constraints.forEach(c -> weights.put(c, 1L));
+
+            List<Variable<Integer>> path = new ArrayList<>();
+            Assignment assignment = Assignment.empty();
+            for (int step = 0; step < 60; step++) {
+                int event = random.nextInt(7);
+                if (event <= 2 && path.size() < vars.size()) {
+                    Variable<Integer> next = vars.stream().filter(v -> !path.contains(v))
+                            .skip(random.nextInt(vars.size() - path.size())).findFirst().orElseThrow();
+                    path.add(next);
+                } else if (event == 3) {
+                    path.subList(random.nextInt(path.size() + 1), path.size()).clear();
+                } else if (event == 4) {
+                    path.clear();
+                    for (Variable<Integer> v : vars) {
+                        if (random.nextBoolean()) path.add(v);
+                    }
+                } else if (event == 5) {
+                    // An assignment where the failing variable is set, as onConflict receives it.
+                    Variable<Integer> failing = vars.get(random.nextInt(vars.size()));
+                    Map<Variable<?>, Object> values = new LinkedHashMap<>();
+                    path.forEach(v -> values.put(v, 1));
+                    values.put(failing, 1);
+                    Assignment next = Assignment.of(values);
+                    selector.onConflict(failing, next);
+                    for (Constraint c : constraints) {
+                        if (c.getVariables().contains(failing) && c.getVariables().stream()
+                                .anyMatch(v -> v != failing && !next.isAssigned(v))) {
+                            weights.merge(c, 1L, Long::sum);
+                        }
+                    }
+                } else if (event == 6 && random.nextInt(4) == 0) {
+                    selector.onStagnation();
+                    constraints.forEach(c -> weights.put(c, 1L));
+                }
+                if (event != 6 || random.nextBoolean()) {
+                    Map<Variable<?>, Object> values = new LinkedHashMap<>();
+                    path.forEach(v -> values.put(v, 1));
+                    if (random.nextInt(5) == 0) values.put(loose, 1);
+                    assignment = Assignment.of(values);
+                }
+                for (Variable<Integer> v : vars) {
+                    long expected = 0;
+                    for (Constraint c : constraints) {
+                        if (!c.getVariables().contains(v)) continue;
+                        Assignment current = assignment;
+                        long open = c.getVariables().stream().filter(u -> !current.isAssigned(u)).count();
+                        if (open >= 2) expected += weights.get(c);
+                    }
+                    assertThat(selector.weightedDegreeOf(v, assignment))
+                            .as("trial %d step %d %s", trial, step, v).isEqualTo(expected);
+                }
+                assertThat(selector.weightedDegreeOf(loose, assignment)).isZero();
+            }
+        }
     }
 }

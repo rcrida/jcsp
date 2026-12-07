@@ -60,10 +60,11 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
 
     /**
      * The constraint graph as integer indices into flat arrays, built once, so that {@link #select},
-     * which runs at every search node, flags the assigned variables in one pass, counts each
-     * constraint's unassigned ones in another, and otherwise reads arrays -- no per-constraint
-     * hash lookup (a {@link Constraint#hashCode} is not {@code O(1)} for a large table) and no
-     * {@link Assignment} query per scope entry.
+     * which runs at every search node, reads arrays -- no per-constraint hash lookup (a {@link
+     * Constraint#hashCode} is not {@code O(1)} for a large table) and no {@link Assignment} query
+     * per scope entry. What depends on the assignment is kept across calls and updated by {@link
+     * #sync} for the variables that changed, so a node pays for its own changes, not the problem's
+     * size.
      * <p>
      * Only variables that appear in some structural constraint are indexed; any other has no
      * weighted degree, so {@link #select} gives it the worst ratio without looking further.
@@ -80,10 +81,29 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
     private final int[][] incident;
     /** Per constraint; each starts at 1 and is raised by {@link #onConflict}. */
     private final long[] weights;
-    /** Per variable, scratch for {@link #select}: whether the assignment holds it. */
+    /** Per variable: whether the assignment last {@linkplain #sync synced} holds it. */
     private final boolean[] assigned;
-    /** Per constraint, scratch for {@link #select}: how many of its variables are unassigned. */
+    /** Per constraint: how many of its variables the assignment last synced leaves unassigned. */
     private final int[] unassigned;
+    /**
+     * Per variable: the summed {@link #weights} of its constraints with two or more unassigned
+     * variables, kept for every variable, assigned or not.
+     */
+    private final long[] weightedDegree;
+    /** The variables {@link #assigned} marks, in the first {@link #heldCount} entries. */
+    private final int[] held;
+    private int heldCount;
+    /** Per variable, the {@link #epoch} of the last sync whose assignment held it. */
+    private final long[] seenAt;
+    private long epoch;
+    /** The assignment last synced, so that syncing it again does nothing. */
+    private @Nullable Assignment synced;
+    /**
+     * {@link #best}'s variables tied at the best ratio, reused so its capacity survives: where most
+     * variables have no active constraint they all tie, and regrowing the list each node cost more
+     * than ranking them.
+     */
+    private final List<Variable<?>> tied = new ArrayList<>();
     private final TieBreak tieBreak;
     private @Nullable Variable<?> lastConflictVariable;
 
@@ -148,6 +168,11 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
         Arrays.fill(weights, 1L);
         assigned = new boolean[variables.length];
         unassigned = new int[scope.length];
+        for (int ci = 0; ci < scope.length; ci++) unassigned[ci] = scope[ci].length;
+        weightedDegree = new long[variables.length];
+        recomputeWeightedDegrees();
+        held = new int[variables.length];
+        seenAt = new long[variables.length];
     }
 
     /**
@@ -163,6 +188,9 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
         for (int ci : incident[index]) {
             if (isActive(ci, index, nextAssignment)) {
                 weights[ci]++;
+                if (unassigned[ci] >= 2) {
+                    for (int v : scope[ci]) weightedDegree[v]++;
+                }
             }
         }
     }
@@ -188,6 +216,7 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
     @Override
     public void onStagnation() {
         Arrays.fill(weights, 1L);
+        recomputeWeightedDegrees();
         lastConflictVariable = null;
     }
 
@@ -237,9 +266,9 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
                 && (eligible == null || eligible.contains(lastConflictVariable))) {
             return Optional.of(lastConflictVariable);
         }
-        markAssigned(assignment);
+        sync(assignment);
         double bestRatio = Double.MAX_VALUE;
-        List<Variable<?>> tied = new ArrayList<>();
+        tied.clear();
         for (Variable<?> variable : scan) {
             Domain<?> domain = csp.getVariableDomains().get(variable);
             if (domain == null) continue;
@@ -278,22 +307,72 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
     }
 
     /**
-     * Fills {@link #assigned} and {@link #unassigned} from {@code assignment}: one pass over the
-     * assignment's variables, then one over every constraint's scope.
+     * Brings {@link #assigned}, {@link #unassigned} and {@link #weightedDegree} up to date with
+     * {@code assignment}: marks the variables it holds that the last synced assignment did not, then
+     * unmarks the {@link #held} ones it no longer holds. One pass over the assignment, plus each
+     * changed variable's constraints.
      */
-    private void markAssigned(@NonNull Assignment assignment) {
-        Arrays.fill(assigned, false);
-        for (Variable<?> held : assignment.variables()) {
-            int index = slotOf(held);
-            if (index >= 0) assigned[index] = true;
-        }
-        for (int ci = 0; ci < scope.length; ci++) {
-            int open = 0;
-            for (int v : scope[ci]) {
-                if (!assigned[v]) open++;
+    private void sync(@NonNull Assignment assignment) {
+        if (assignment == synced) return;
+        synced = assignment;
+        epoch++;
+        for (Variable<?> variable : assignment.variables()) {
+            int index = slotOf(variable);
+            if (index < 0) continue;
+            seenAt[index] = epoch;
+            if (!assigned[index]) {
+                assign(index);
+                held[heldCount++] = index;
             }
-            unassigned[ci] = open;
         }
+        int kept = 0;
+        for (int i = 0; i < heldCount; i++) {
+            int index = held[i];
+            if (seenAt[index] == epoch) {
+                held[kept++] = index;
+            } else {
+                unassign(index);
+            }
+        }
+        heldCount = kept;
+    }
+
+    /** Marks {@code variable} assigned; a constraint left with one unassigned variable stops counting. */
+    private void assign(int variable) {
+        assigned[variable] = true;
+        for (int ci : incident[variable]) {
+            if (unassigned[ci]-- == 2) addToWeightedDegrees(ci, -weights[ci]);
+        }
+    }
+
+    /** Marks {@code variable} unassigned; a constraint back to two unassigned variables counts again. */
+    private void unassign(int variable) {
+        assigned[variable] = false;
+        for (int ci : incident[variable]) {
+            if (++unassigned[ci] == 2) addToWeightedDegrees(ci, weights[ci]);
+        }
+    }
+
+    private void addToWeightedDegrees(int constraint, long amount) {
+        for (int v : scope[constraint]) weightedDegree[v] += amount;
+    }
+
+    /** Sets {@link #weightedDegree} from scratch, from {@link #weights} and {@link #unassigned}. */
+    private void recomputeWeightedDegrees() {
+        Arrays.fill(weightedDegree, 0L);
+        for (int ci = 0; ci < scope.length; ci++) {
+            if (unassigned[ci] >= 2) addToWeightedDegrees(ci, weights[ci]);
+        }
+    }
+
+    /**
+     * {@code variable}'s weighted degree in {@code assignment}: the summed weights of its constraints
+     * with two or more unassigned variables. Only for tests.
+     */
+    long weightedDegreeOf(@NonNull Variable<?> variable, @NonNull Assignment assignment) {
+        sync(assignment);
+        int index = slotOf(variable);
+        return index < 0 ? 0 : weightedDegree[index];
     }
 
     /**
@@ -302,12 +381,7 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
      * with two or more unassigned variables.
      */
     private double ratio(int variable, long domainSize) {
-        long wdeg = 0;
-        for (int ci : incident[variable]) {
-            if (unassigned[ci] >= 2) {
-                wdeg += weights[ci];
-            }
-        }
+        long wdeg = weightedDegree[variable];
         return wdeg == 0 ? Double.MAX_VALUE : (double) domainSize / wdeg;
     }
 
