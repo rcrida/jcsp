@@ -16,6 +16,7 @@ What changes for a caller in each release that changed anything visible. Newest 
 None of these changes a solution set; node counts and solve times can change.
 
 - **XCSP3: an `eq`/`ne`/`iff` between an arithmetic expression and a variable kept its meaning.** Over domains too wide to tabulate, `eq(mul(x,30),y)` was parsed as "`x` is non-zero exactly when `y` is", and a variable declared wider than `{0,1}` in such a channel was read as `v == 1`. Instances using these shapes could get solutions that violate them. A lone `mul(var,const)` side is now a linear constraint, a wide variable in a channel is true when non-zero (and confined to 0 or 1 under `eq`), and a channel that `ne`s a wide variable over three or more variables now fails to parse rather than being mis-modelled.
+- **`Xcsp3ProblemRunner` declares the objective.** Once parsed, before solving, it prints `c objective: minimize`, `maximize` or `none`, a comment line the competition format allows. `Xcsp3CompetitionRunner` takes from it whether an instance optimizes, which it used to assume of every instance when run with `-Dxcsp3.runner.modelInfo=false`.
 
 ## Upgrading from 5.1
 

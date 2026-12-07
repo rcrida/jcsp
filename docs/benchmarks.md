@@ -1,12 +1,15 @@
 # Benchmark results
 
 Results for each release on the XCSP3 benchmark set in
-[`src/test/resources/xcsp3/benchmark/`](../src/test/resources/xcsp3/benchmark): 73 instances from
+[`src/test/resources/xcsp3/benchmark/`](../src/test/resources/xcsp3/benchmark): 97 instances from
 the 2022–2025 XCSP3 competitions, at most three per family. Newest release first.
 
 ## The set
 
-Tiers were chosen by how jcsp did on each instance across three seeds before 5.1.0:
+The first 73 instances were chosen before 5.1.0. Before 6.1.0, 24 held-out optimization instances
+from 23 further families joined them, chosen the same way, because heldout had held only one, so a
+change to how jcsp optimizes could not be confirmed on instances it was not tuned on. Tiers were
+chosen by how jcsp did on each instance across three seeds:
 
 - **quick**: solved in under 5s on every seed;
 - **perf**: solved in 5–60s on every seed;
@@ -24,11 +27,34 @@ java -cp target/classes:target/test-classes:$(mvn -q dependency:build-classpath 
     io.github.rcrida.jcsp.parser.xcsp3.Xcsp3CompetitionRunner src/test/resources/xcsp3/benchmark 60
 ```
 
-The run ends with the table below, ready to paste under a new release heading. It takes about 20
+The run ends with the table below, ready to paste under a new release heading. It takes about 30
 minutes. Each instance runs in its own JVM with a 60s limit and the runner's fixed restart seed,
 so a rerun of the same build on the same machine explores the same search, but times move by a
 few percent between runs, and a sub-second time by much more. Compare releases on the same
 machine; "Answered" counts a solution, an optimum or a proof of unsatisfiability.
+
+## 6.1.0
+
+Apple M5 (10 cores, 32 GB), JDK 25.0.2.
+
+| Folder | Instances | Answered | Solve time (s) |
+|---|---:|---:|---:|
+| heldout/gap | 16 | 13 | 751.8 |
+| heldout/perf | 19 | 19 | 329.8 |
+| heldout/quick | 26 | 26 | 35.2 |
+| measured/gap | 7 | 6 | 256.3 |
+| measured/perf | 13 | 13 | 169.3 |
+| measured/quick | 16 | 16 | 22.3 |
+| **Total** | 97 | 93 | 1564.7 |
+
+24 of the 37 optimization instances were proven optimal. The heldout folders gained the 24 held-out
+optimization instances since 5.1.0, so only the measured rows compare directly: measured/gap went
+from 4 answers to 6, and measured/perf and measured/quick took 169.3s and 22.3s against 232.1s and
+25.4s. The four instances left unanswered, NonTransitiveDice-15-15-4, Slant-04, Slant-07 and
+TestScheduling-t100m20r10-1, are ones Choco answers; see
+[ADR-0077](adr/0077-choose-the-variable-heuristic-per-instance-at-restarts.md) and
+[ADR-0081](adr/0081-chocos-winning-search-arm-reproduced-in-jcsp.md). The `SolutionChecker` mismatch
+on `measured/gap/RotatingRostering-044-2-3` is the checker bug described under 5.1.0.
 
 ## 5.1.0
 
