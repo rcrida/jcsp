@@ -66,7 +66,8 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
      * Filters {@code csp.getConstraints()} to this instance's {@link #constraintType}, reusing the
      * last computed result when the incoming constraint {@link Set} is the exact same reference as
      * last time (a cheap identity check — always correct on a miss, since it just falls back to a
-     * fresh filter). Note {@code csp.getConstraints()}, unlike {@code getAllBinaryConstraints()},
+     * fresh filter). The filter itself reads {@link ConstraintsByClass}, shared by every type, so a
+     * problem's constraints are scanned once per constraint set rather than once per type. Note {@code csp.getConstraints()}, unlike {@code getAllBinaryConstraints()},
      * changes reference whenever a nogood is learned, not just when the structural constraint set
      * changes. Learned nogoods never change any filtered result here (they are a {@link
      * NogoodConstraint} subtype, handled separately by {@link NogoodFixpointConsistency}, and no
@@ -108,7 +109,7 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
         if (cached != null && cached.source() == source) {
             return cached;
         }
-        List<C> filtered = source.stream().filter(constraintType::isInstance).map(constraintType::cast).toList();
+        List<C> filtered = ConstraintsByClass.of(csp).instancesOf(constraintType);
         IncidenceIndex indicesByVariable = IncidenceIndex.of(
                 filtered.stream().map(Constraint::getVariables).toList());
         FilterCache<C> fresh = new FilterCache<>(source, filtered, indicesByVariable);
