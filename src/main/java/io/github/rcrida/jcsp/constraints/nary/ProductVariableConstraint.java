@@ -187,9 +187,11 @@ public class ProductVariableConstraint<N extends Number> extends NaryConstraint 
     private Optional<Map<Variable<?>, Domain<?>>> eqCoverage(List<Variable<N>> vars,
                                                               DiscreteDomain<N> targetDomain,
                                                               Map<Variable<?>, Domain<?>> domains) {
-        Set<Object> targetValues = new HashSet<>(targetDomain.toList());
+        // + 0.0 on both sides, as ProductPropagation.enumerate does, so -0.0 finds a target of 0.
+        Set<Double> targetValues = new HashSet<>();
+        for (N value : targetDomain.toList()) targetValues.add(value.doubleValue() + 0.0);
         ProductPropagation.Coverage<N> coverage = ProductPropagation.eqCoverage(vars, domains,
-                candidate -> containsNumerically(targetValues, candidate));
+                candidate -> targetValues.contains(candidate + 0.0));
         if (coverage == null) return Optional.empty();
 
         Map<Variable<?>, Domain<?>> updated = ProductPropagation.updates();
@@ -206,14 +208,6 @@ public class ProductVariableConstraint<N extends Number> extends NaryConstraint 
         }
         ProductPropagation.putIfNarrowed(updated, target, ProductPropagation.retain(targetDomain, keepTargets));
         return Optional.of(updated);
-    }
-
-    /** Whether any of {@code values} equals {@code candidate} once widened to {@code double}. */
-    private static boolean containsNumerically(Set<Object> values, double candidate) {
-        for (Object value : values) {
-            if (((Number) value).doubleValue() == candidate) return true;
-        }
-        return false;
     }
 
     /**
