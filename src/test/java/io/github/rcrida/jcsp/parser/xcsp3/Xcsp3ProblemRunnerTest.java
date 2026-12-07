@@ -209,9 +209,10 @@ class Xcsp3ProblemRunnerTest {
 
         List<String> lines = buffer.toString(StandardCharsets.UTF_8).lines().toList();
         assertThat(lines.get(0)).isEqualTo("c search-space-before: 2");
-        assertThat(lines.get(1)).isEqualTo("s UNSATISFIABLE");
-        assertThat(lines.get(2)).startsWith("c stats: Statistics(");
-        assertThat(lines).hasSize(3); // never cancelled -- nothing after the stats line
+        assertThat(lines.get(1)).isEqualTo("c objective: none");
+        assertThat(lines.get(2)).isEqualTo("s UNSATISFIABLE");
+        assertThat(lines.get(3)).startsWith("c stats: Statistics(");
+        assertThat(lines).hasSize(4); // never cancelled -- nothing after the stats line
     }
 
     @Test void satisfaction_cancelledBeforeSearchCompletes_reportsUnknown() {
@@ -245,12 +246,27 @@ class Xcsp3ProblemRunnerTest {
 
         List<String> lines = buffer.toString(StandardCharsets.UTF_8).lines().toList();
         assertThat(lines.get(0)).isEqualTo("c search-space-before: 256");
-        assertThat(lines.get(1)).isEqualTo("s UNKNOWN");
-        assertThat(lines.get(2)).startsWith("c stats: Statistics(");
+        assertThat(lines.get(1)).isEqualTo("c objective: none");
+        assertThat(lines.get(2)).isEqualTo("s UNKNOWN");
+        assertThat(lines.get(3)).startsWith("c stats: Statistics(");
         // Asserted by content rather than index: a cancelled solve reports the stable
         // post-preprocessing figure, plus, when search actually began, the unexplored-fraction
         // estimate.
         assertThat(lines).contains("c search-space-at-root: 256");
+    }
+
+    @Test void maximizing_declaresItsObjectiveBeforeSolving() {
+        Variable<Integer> x = F.create("x");
+        ConstraintSatisfactionProblem csp = ConstraintSatisfactionProblem.builder()
+                .variableDomain(x, IntRangeDomain.of(1, 3))
+                .build();
+        LinearObjective objective = LinearObjective.builder().coefficient(x, -1.0).build();
+        Xcsp3Instance instance = new Xcsp3Instance(csp, objective, true, Set.of("x"), 0);
+
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+        Xcsp3ProblemRunner.solve(instance, Cancellation.NEVER, SolverListener.NONE, printStreamInto(buffer));
+
+        assertThat(buffer.toString(StandardCharsets.UTF_8).lines().toList().get(1)).isEqualTo("c objective: maximize");
     }
 
     // ---- optimization chain -------------------------------------------------------------------------------------
@@ -287,9 +303,10 @@ class Xcsp3ProblemRunnerTest {
 
         List<String> lines = buffer.toString(StandardCharsets.UTF_8).lines().toList();
         assertThat(lines.get(0)).isEqualTo("c search-space-before: 2");
-        assertThat(lines.get(1)).isEqualTo("s UNSATISFIABLE");
-        assertThat(lines.get(2)).startsWith("c stats: Statistics(");
-        assertThat(lines).hasSize(3); // never cancelled -- nothing after the stats line
+        assertThat(lines.get(1)).isEqualTo("c objective: minimize");
+        assertThat(lines.get(2)).isEqualTo("s UNSATISFIABLE");
+        assertThat(lines.get(3)).startsWith("c stats: Statistics(");
+        assertThat(lines).hasSize(4); // never cancelled -- nothing after the stats line
     }
 
     @Test void optimization_cancelledBeforeAnySolutionFound_reportsUnknown() {
@@ -307,8 +324,9 @@ class Xcsp3ProblemRunnerTest {
 
         List<String> lines = buffer.toString(StandardCharsets.UTF_8).lines().toList();
         assertThat(lines.get(0)).isEqualTo("c search-space-before: 3");
-        assertThat(lines.get(1)).isEqualTo("s UNKNOWN");
-        assertThat(lines.get(2)).startsWith("c stats: Statistics(");
+        assertThat(lines.get(1)).isEqualTo("c objective: minimize");
+        assertThat(lines.get(2)).isEqualTo("s UNKNOWN");
+        assertThat(lines.get(3)).startsWith("c stats: Statistics(");
     }
 
     @Test void optimization_cancelledAfterFirstIncumbent_reportsSatisfiableNotProvenOptimal() {

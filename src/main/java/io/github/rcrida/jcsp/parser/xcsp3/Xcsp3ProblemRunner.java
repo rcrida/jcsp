@@ -190,6 +190,7 @@ public final class Xcsp3ProblemRunner {
                        @Nullable RestartRandomization restartRandomization, @Nullable LargeNeighbourhoodSearch neighbourhoods,
                        PrintStream out) {
         out.println("c search-space-before: " + instance.csp().getSearchSpace());
+        out.println("c objective: " + (instance.objective() == null ? "none" : instance.maximize() ? "maximize" : "minimize"));
         Statistics stats = new Statistics();
         if (instance.objective() == null) {
             solveSatisfaction(instance, cancellation, listener, restartRandomization, stats, out);

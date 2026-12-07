@@ -243,16 +243,8 @@ public final class Xcsp3CompetitionRunner {
                            boolean optimization, String objective,
                            String searchSpaceBefore, String searchSpaceAtRoot, String searchSpaceLeft) {}
 
-    /**
-     * {@link #modelInfo}'s two outputs from its single parse: the display string, and whether the
-     * instance declares an objective at all. The latter is what gives the {@code optimum found}
-     * tally in the summary a denominator -- without it, the count can only be read against the
-     * whole corpus, most of which has nothing to optimize. Taken from the parse rather than from
-     * the child's {@code o} lines because an optimization instance that finds no solution within
-     * the budget emits none, and would otherwise vanish from the denominator precisely when it
-     * matters.
-     */
-    private record Model(String info, boolean optimization) {}
+    /** {@link #modelInfo}'s display string for an instance's model sizes. */
+    private record Model(String info) {}
 
     /**
      * Compacts a raw (potentially very long -- {@link io.github.rcrida.jcsp.ConstraintSatisfactionProblem#getSearchSpace()}
@@ -316,7 +308,7 @@ public final class Xcsp3CompetitionRunner {
     private static Result runOne(Path instance, long timeLimitSeconds, long seed, @Nullable String neighbourhoods)
             throws IOException, InterruptedException {
         Model model = Boolean.parseBoolean(System.getProperty("xcsp3.runner.modelInfo", "true"))
-                ? modelInfo(instance) : new Model("-", true);
+                ? modelInfo(instance) : new Model("-");
 
         String javaBin = System.getProperty("java.home") + File.separator + "bin" + File.separator + "java";
         String classpath = System.getProperty("java.class.path");
@@ -339,15 +331,17 @@ public final class Xcsp3CompetitionRunner {
             double elapsedSeconds = (System.nanoTime() - startNanos) / 1_000_000_000.0;
             if (!finished) {
                 process.destroyForcibly();
+                boolean optimization = declaresObjective(Files.readString(outputFile, StandardCharsets.UTF_8));
                 return new Result(elapsedSeconds, "HUNG (killed after " + elapsedSeconds + "s)",
-                        "(no stats -- process killed)", "-", model.info(), model.optimization(),
-                        bestObjective("", model.optimization()),
+                        "(no stats -- process killed)", "-", model.info(), optimization,
+                        bestObjective("", optimization),
                         "(no search-space)", "(no search-space)", "(no search-space)");
             }
             String output = Files.readString(outputFile, StandardCharsets.UTF_8);
             String summary = firstResultLine(output);
+            boolean optimization = declaresObjective(output);
             return new Result(elapsedSeconds, summary, statsLine(output), crossCheck(instance, summary, output),
-                    model.info(), model.optimization(), bestObjective(output, model.optimization()),
+                    model.info(), optimization, bestObjective(output, optimization),
                     cLine(output, "c search-space-before: "), cLine(output, "c search-space-at-root: "),
                     cLine(output, "c search-space-remaining: "));
         } finally {
@@ -377,13 +371,23 @@ public final class Xcsp3CompetitionRunner {
             Xcsp3Instance parsed = Xcsp3Parser.parse(instance);
             return new Model("%dv/%dc -> %dv/%dc".formatted(
                     parsed.declaredVariableNames().size(), parsed.declaredConstraintCount(),
-                    parsed.csp().getVariableDomains().size(), parsed.csp().getConstraints().size()),
-                    parsed.objective() != null);
+                    parsed.csp().getVariableDomains().size(), parsed.csp().getConstraints().size()));
         } catch (Exception e) {
-            return new Model("PARSE ERROR", false);
+            return new Model("PARSE ERROR");
         } catch (OutOfMemoryError e) {
-            return new Model("PARSE OOM", false);
+            return new Model("PARSE OOM");
         }
+    }
+
+    /**
+     * Whether the child reported an objective on its {@code c objective:} line, which it prints
+     * once parsed and before solving -- so an optimization instance that finds no solution, or is
+     * killed, still counts in the summary's {@code optimum found} denominator. Taken from the child,
+     * not from {@link #modelInfo}, so it holds when that parse is switched off. An instance whose
+     * child never finished parsing reports none and counts as not optimizing.
+     */
+    private static boolean declaresObjective(String output) {
+        return output.lines().anyMatch(line -> line.equals("c objective: minimize") || line.equals("c objective: maximize"));
     }
 
     /**
