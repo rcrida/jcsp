@@ -117,10 +117,11 @@ public class DistinctVectorsConstraint extends NaryConstraint implements Propaga
         return new PairClassification(false, ambiguousCount, ambiguousPosition);
     }
 
-    @SuppressWarnings("unchecked")
     private static boolean guaranteedDiffer(Domain<?> da, Domain<?> db) {
-        DiscreteDomain<Object> discreteA = (DiscreteDomain<Object>) da;
-        return discreteA.toList().stream().noneMatch(db::contains);
+        for (Object value : ((DiscreteDomain<?>) da).asCollection()) {
+            if (db.contains(value)) return false;
+        }
+        return true;
     }
 
     /**
