@@ -12,7 +12,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import io.github.rcrida.jcsp.domains.DiscreteDomain;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -284,5 +290,36 @@ public class AllDiffConstraintTest {
                 x2, IntRangeDomain.of(1, 5));
         assertThat(c.propagate(domains)).isPresent();
         assertThat(c.explainInfeasible(domains)).isEmpty();
+    }
+
+    /**
+     * Each propagation starts from the matching the last one found, and Régin's pruning keeps exactly
+     * the values in some maximum matching, so a constraint carrying a stale matching from earlier
+     * calls must prune exactly as a fresh one does -- feasible or not.
+     */
+    @Test
+    void propagate_givesTheSameResultWhicheverMatchingItStartsFrom() {
+        Random random = new Random(20261207L);
+        Variable.Factory factory = new Variable.Factory();
+        List<Variable<Integer>> vars = new ArrayList<>();
+        for (int i = 0; i < 5; i++) vars.add(factory.create("a" + i));
+        AllDiffConstraint<Integer> warm = AllDiffConstraint.<Integer>builder().variables(Set.copyOf(vars)).build();
+        int infeasible = 0;
+        for (int trial = 0; trial < 400; trial++) {
+            Map<Variable<?>, Domain<?>> domains = new HashMap<>();
+            for (Variable<Integer> v : vars) {
+                List<Integer> values = new ArrayList<>();
+                for (int value = 1; value <= 7; value++) {
+                    if (random.nextInt(3) == 0) values.add(value);
+                }
+                if (values.isEmpty()) values.add(1 + random.nextInt(7));
+                domains.put(v, DiscreteDomain.of(values.toArray(Integer[]::new)));
+            }
+            AllDiffConstraint<Integer> cold = AllDiffConstraint.<Integer>builder().variables(Set.copyOf(vars)).build();
+            var expected = cold.propagate(domains);
+            if (expected.isEmpty()) infeasible++;
+            assertThat(warm.propagate(domains)).as("trial %d %s", trial, domains).isEqualTo(expected);
+        }
+        assertThat(infeasible).isPositive();
     }
 }

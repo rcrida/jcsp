@@ -1,6 +1,5 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
-import io.github.rcrida.jcsp.search.Assignment;
 import lombok.experimental.SuperBuilder;
 import lombok.val;
 import io.github.rcrida.jcsp.constraints.Propagatable;
@@ -13,6 +12,7 @@ import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
 
 import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
 
 /**
@@ -24,11 +24,19 @@ import java.util.stream.IntStream;
  * - For two assigned values, the constraint is satisfied if the values are different.
  * - For three or more assigned values, the constraint ensures all values are unique.
  * <p>
- * This implementation is thread-safe as it uses immutable data structures
- * provided by the {@link Assignment} and ensures no internal state mutation.
+ * This implementation is thread-safe: its only mutable state is {@link #lastMatching}, a hint
+ * published whole through an {@link AtomicReference}.
  */
 @SuperBuilder
 public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Propagatable, BinaryDecomposable {
+    /**
+     * The value each variable had in the last maximum matching {@link #computeMatching} found, by
+     * position in {@link #getVariables()}, or {@code null} where it had none: the next matching
+     * starts from it, since a search node narrows only a few domains. Only a hint -- {@link
+     * #propagate} keeps exactly the values in some maximum matching, whichever one is found -- so a
+     * stale or racing snapshot costs time, never correctness.
+     */
+    private final AtomicReference<Object[]> lastMatching = new AtomicReference<>(new Object[0]);
 
     @Override
     protected boolean isSatisfiedByValues(@NonNull Collection<T> values) {
@@ -94,7 +102,7 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
      * {@link #explainInfeasible} so the matching computation lives in exactly one place.
      */
     private record MatchingResult(List<Variable<?>> vars, List<Object> valueList,
-                                   List<List<Integer>> varAdj, int[] matchVar, int[] matchVal,
+                                   int[][] varAdj, int[] matchVar, int[] matchVal,
                                    int matchingSize) {}
 
     @SuppressWarnings("unchecked")
@@ -115,10 +123,12 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
         }
         int m = valueList.size();
 
-        List<List<Integer>> varAdj = new ArrayList<>(n);
-        for (Variable<T> v : vars) {
-            DiscreteDomain<T> dom = (DiscreteDomain<T>) domains.get(v);
-            varAdj.add(dom.stream().map(val -> valueIndex.get(val)).toList());
+        int[][] varAdj = new int[n][];
+        for (int i = 0; i < n; i++) {
+            List<T> values = ((DiscreteDomain<T>) domains.get(vars.get(i))).toList();
+            int[] adjacent = new int[values.size()];
+            for (int k = 0; k < adjacent.length; k++) adjacent[k] = valueIndex.get(values.get(k));
+            varAdj[i] = adjacent;
         }
 
         int[] matchVar = new int[n];
@@ -126,12 +136,40 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
         Arrays.fill(matchVar, -1);
         Arrays.fill(matchVal, -1);
 
+        // Start from the last matching where it still holds, then a free value greedily, and only
+        // then search for augmenting paths: from a near-maximum matching few roots are left.
         int matchingSize = 0;
-        AugmentingPath path = new AugmentingPath(n);
+        Object[] previous = lastMatching.get();
+        for (int i = 0; i < n && i < previous.length; i++) {
+            Integer j = previous[i] == null ? null : valueIndex.get(previous[i]);
+            // A snapshot is injective, so no earlier variable has claimed j yet.
+            if (j != null && domains.get(vars.get(i)).contains(previous[i])) {
+                matchVar[i] = j;
+                matchVal[j] = i;
+                matchingSize++;
+            }
+        }
         for (int i = 0; i < n; i++) {
-            if (path.augment(i, varAdj, matchVar, matchVal, new boolean[m])) matchingSize++;
+            if (matchVar[i] != -1) continue;
+            for (int j : varAdj[i]) {
+                if (matchVal[j] == -1) {
+                    matchVar[i] = j;
+                    matchVal[j] = i;
+                    matchingSize++;
+                    break;
+                }
+            }
+        }
+        AugmentingPath path = new AugmentingPath(n, m);
+        for (int i = 0; i < n; i++) {
+            if (matchVar[i] == -1 && path.augment(i, varAdj, matchVar, matchVal)) matchingSize++;
         }
 
+        Object[] matched = new Object[n];
+        for (int i = 0; i < n; i++) {
+            if (matchVar[i] != -1) matched[i] = valueList.get(matchVar[i]);
+        }
+        lastMatching.set(matched);
         return new MatchingResult((List<Variable<?>>) (List<?>) vars, valueList, varAdj, matchVar, matchVal, matchingSize);
     }
 
@@ -147,7 +185,7 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
         MatchingResult matching = computeMatching(domains);
         List<Variable<?>> vars = matching.vars();
         List<Object> valueList = matching.valueList();
-        List<List<Integer>> varAdj = matching.varAdj();
+        int[][] varAdj = matching.varAdj();
         int[] matchVar = matching.matchVar();
         int[] matchVal = matching.matchVal();
         int n = vars.size();
@@ -163,7 +201,7 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
         for (int i = 0; i < n; i++) {
             int mv = matchVar[i];
             graph.get(n + mv).add(i);
-            for (int vj : varAdj.get(i)) {
+            for (int vj : varAdj[i]) {
                 if (vj != mv) graph.get(i).add(n + vj);
             }
         }
@@ -185,7 +223,7 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
             int mv = matchVar[i];
             DiscreteDomain<T> dom = (DiscreteDomain<T>) domains.get(vars.get(i));
             DiscreteDomain.Builder<T> builder = null;
-            for (int vj : varAdj.get(i)) {
+            for (int vj : varAdj[i]) {
                 if (vj != mv && scc[i] != scc[n + vj]) {
                     if (builder == null) builder = dom.toBuilder();
                     builder.delete((T) valueList.get(vj));
@@ -213,7 +251,7 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
      * cases that provably can't happen would only create untestable dead branches under this
      * project's 100%-branch-coverage requirement.
      */
-    private Set<Integer> hallViolatingVars(int exposed, List<List<Integer>> varAdj, int[] matchVal) {
+    private Set<Integer> hallViolatingVars(int exposed, int[][] varAdj, int[] matchVal) {
         Set<Integer> z = new HashSet<>();
         Set<Integer> visitedValues = new HashSet<>();
         Deque<Integer> queue = new ArrayDeque<>();
@@ -221,7 +259,7 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
         queue.add(exposed);
         while (!queue.isEmpty()) {
             int i = queue.poll();
-            for (int vj : varAdj.get(i)) {
+            for (int vj : varAdj[i]) {
                 if (visitedValues.add(vj)) {
                     int matchedVar = matchVal[vj];
                     z.add(matchedVar);
@@ -276,7 +314,8 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
      * Kuhn's augmenting-path search, depth first, with the path on explicit stacks rather than the
      * thread's: a path can pass through every variable, and recursing that deep overflowed the
      * stack at a few thousand. It tries values in the same order a recursive search would, so it
-     * finds the same matching. One instance serves every search of a matching.
+     * finds the same matching. One instance serves every search of a matching, marking the values
+     * each search has visited with that search's own stamp instead of clearing an array per root.
      */
     private static final class AugmentingPath {
         /** The variable at each depth of the current path. */
@@ -285,27 +324,32 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
         private final int[] tried;
         /** The value that variable takes on the path. */
         private final int[] values;
+        /** Per value, the stamp of the last search that visited it. */
+        private final int[] visitedAt;
+        private int stamp;
 
-        AugmentingPath(int variableCount) {
+        AugmentingPath(int variableCount, int valueCount) {
             variables = new int[variableCount];
             tried = new int[variableCount];
             values = new int[variableCount];
+            visitedAt = new int[valueCount];
         }
 
         /** Extends the matching by a path from unmatched variable {@code root}, if there is one. */
-        boolean augment(int root, List<List<Integer>> adj, int[] matchVar, int[] matchVal, boolean[] visited) {
+        boolean augment(int root, int[][] adj, int[] matchVar, int[] matchVal) {
+            stamp++;
             int depth = 0;
             variables[0] = root;
             tried[0] = 0;
             while (depth >= 0) {
-                List<Integer> candidates = adj.get(variables[depth]);
-                if (tried[depth] == candidates.size()) {
+                int[] candidates = adj[variables[depth]];
+                if (tried[depth] == candidates.length) {
                     depth--;
                     continue;
                 }
-                int value = candidates.get(tried[depth]++);
-                if (visited[value]) continue;
-                visited[value] = true;
+                int value = candidates[tried[depth]++];
+                if (visitedAt[value] == stamp) continue;
+                visitedAt[value] = stamp;
                 values[depth] = value;
                 if (matchVal[value] == -1) {
                     for (int d = depth; d >= 0; d--) {
