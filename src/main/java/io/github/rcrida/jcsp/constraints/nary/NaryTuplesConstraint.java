@@ -72,6 +72,20 @@ public class NaryTuplesConstraint extends NaryConstraint implements Propagatable
      * changing the underlying complexity class -- but that overhead is exactly what dominates on a
      * large table (e.g. {@code Steiner3-08.xml.lzma}'s 36 constraints, 80,640 tuples/6 variables each).
      */
+    /**
+     * {@link BinaryTableSupport}'s value-indexed support when this is a two-variable table of
+     * integers, else empty; built once, on first propagation, like {@link #supportIndex}.
+     */
+    @EqualsAndHashCode.Exclude
+    private final AtomicReference<Optional<BinaryTableSupport>> binarySupport = new AtomicReference<>();
+
+    private Optional<BinaryTableSupport> binarySupport() {
+        Optional<BinaryTableSupport> existing = binarySupport.get();
+        if (existing != null) return existing;
+        binarySupport.compareAndSet(null, BinaryTableSupport.of(List.copyOf(getVariables()), tuples));
+        return binarySupport.get();
+    }
+
     private Map<Variable<?>, Map<Object, BitSet>> supportIndex() {
         Map<Variable<?>, Map<Object, BitSet>> existing = supportIndex.get();
         if (existing != null) return existing;
@@ -118,9 +132,18 @@ public class NaryTuplesConstraint extends NaryConstraint implements Propagatable
      * remains live and the constraint is infeasible (checked incrementally, one variable at a time,
      * so an early domain wipeout skips building the rest). Otherwise, for each variable, any domain
      * value whose own support bitset doesn't intersect the live set has no support and is pruned.
+     * <p>
+     * A two-variable table of integers goes to {@link BinaryTableSupport} instead, which prunes the
+     * same values without a pass over every tuple.
      */
     @Override
     public Optional<Map<Variable<?>, Domain<?>>> propagate(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        Optional<BinaryTableSupport> binary = binarySupport();
+        return binary.isPresent() ? binary.get().propagate(domains) : propagateByTuples(domains);
+    }
+
+    /** {@link #propagate} by the tuple-indexed {@link #supportIndex}, whatever the arity. */
+    Optional<Map<Variable<?>, Domain<?>>> propagateByTuples(@NonNull Map<Variable<?>, Domain<?>> domains) {
         Map<Variable<?>, Map<Object, BitSet>> index = supportIndex();
         // Each variable's domain and the support of each of its values in iteration order, so the
         // second pass below reads them back instead of repeating every lookup.
