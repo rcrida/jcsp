@@ -35,9 +35,12 @@ import java.util.stream.Collectors;
  * For partial assignments the constraint is optimistically satisfied.
  * <p>
  * Equivalent to MiniZinc's {@code table(x, t)} constraint.
+ * <p>
+ * The hash code is computed once and cached: it covers every tuple, and a problem rebuilt with this
+ * constraint (as branch-and-bound does for each objective bound) hashes it again.
  */
 @SuperBuilder
-@EqualsAndHashCode(callSuper = true)
+@EqualsAndHashCode(callSuper = true, cacheStrategy = EqualsAndHashCode.CacheStrategy.LAZY)
 public class NaryTuplesConstraint extends NaryConstraint implements Propagatable {
     @Getter @Singular Set<Valuation> tuples;
 

@@ -35,9 +35,12 @@ import java.util.stream.Collectors;
  * PrizeCollecting-15-3-5-0.xml.lzma}) linking a 15-element successor array to a 15-element
  * position array through a table with 16 columns where all but 2-3 are starred per row -- exactly
  * the shape a cross-product expansion could never materialise.
+ * <p>
+ * The hash code is computed once and cached: it covers every tuple, and a problem rebuilt with this
+ * constraint (as branch-and-bound does for each objective bound) hashes it again.
  */
 @SuperBuilder
-@EqualsAndHashCode(callSuper = true)
+@EqualsAndHashCode(callSuper = true, cacheStrategy = EqualsAndHashCode.CacheStrategy.LAZY)
 public class NaryStarredTuplesConstraint extends NaryConstraint implements Propagatable {
     /**
      * Sentinel marking a "don't care" position -- matches any value without constraining it.

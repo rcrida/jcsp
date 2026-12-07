@@ -50,6 +50,16 @@ public class NaryTuplesConstraintTest {
     }
 
     @Test
+    void equalTables_hashEquallyAndStably() {
+        NaryTuplesConstraint same = NaryTuplesConstraint.of(Set.of(t3, t1, t2));
+        NaryTuplesConstraint other = NaryTuplesConstraint.of(Set.of(t1, t2));
+
+        assertThat(same).isEqualTo(constraint).hasSameHashCodeAs(constraint);
+        assertThat(constraint.hashCode()).isEqualTo(constraint.hashCode());
+        assertThat(other).isNotEqualTo(constraint);
+    }
+
+    @Test
     void partialAssignment_optimisticallySatisfied() {
         assertThat(constraint.isSatisfiedBy(Assignment.of(Map.of()))).isTrue();
         assertThat(constraint.isSatisfiedBy(Assignment.of(Map.of(x, 1)))).isTrue();
