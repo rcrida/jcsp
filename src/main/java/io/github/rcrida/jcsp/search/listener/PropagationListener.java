@@ -16,14 +16,9 @@ import java.util.Map;
  */
 public interface PropagationListener {
     /**
-     * A propagator narrowed at least one domain. {@code domainsBefore}/{@code domainsAfter} are the
-     * full per-variable domain snapshots (not just the variables {@code propagator} itself
-     * touched), already immutable and reference-cheap to hand out -- {@code domainSumBefore}/
-     * {@code domainSumAfter} are the same cheap {@code double} totals the caller already computes
-     * to decide whether to fire this event at all.
+     * A run of {@code propagator} narrowed the domains of exactly the variables in {@code narrowed},
+     * each mapped to its new domain. Only those variables, not the whole problem, so that observing
+     * propagation costs what the propagation itself did. Unmodifiable.
      */
-    default void onPropagatorProgress(ConstraintConsistency propagator,
-                                       Map<Variable<?>, Domain<?>> domainsBefore,
-                                       Map<Variable<?>, Domain<?>> domainsAfter,
-                                       double domainSumBefore, double domainSumAfter) {}
+    default void onPropagatorProgress(ConstraintConsistency propagator, Map<Variable<?>, Domain<?>> narrowed) {}
 }

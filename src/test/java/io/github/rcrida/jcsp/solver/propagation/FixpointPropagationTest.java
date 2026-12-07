@@ -179,65 +179,68 @@ public class FixpointPropagationTest {
     }
 
     @Test
-    void logIfDomainSumReduced_debugDisabledAndNoListener_isANoOpRegardlessOfChange() {
-        Variable<Integer> x = F.create("logdisabledx");
-        var wide = ConstraintSatisfactionProblem.builder().variableDomain(x, IntRangeDomain.of(1, 5)).build();
-        var narrow = ConstraintSatisfactionProblem.builder().variableDomain(x, IntRangeDomain.of(1, 2)).build();
-        FixpointPropagation.logIfDomainSumReduced(AC3.INSTANCE, wide, narrow, false, SolverListener.NONE);
-    }
-
-    @Test
-    void logIfDomainSumReduced_debugEnabledAndReduced_logsTheReduction() {
-        Variable<Integer> x = F.create("logreducedx");
-        var wide = ConstraintSatisfactionProblem.builder().variableDomain(x, IntRangeDomain.of(1, 5)).build();
-        var narrow = ConstraintSatisfactionProblem.builder().variableDomain(x, IntRangeDomain.of(1, 2)).build();
-        FixpointPropagation.logIfDomainSumReduced(AC3.INSTANCE, wide, narrow, true, SolverListener.NONE);
-    }
-
-    @Test
-    void logIfDomainSumReduced_debugEnabledButUnchanged_doesNotLog() {
-        Variable<Integer> x = F.create("logunchangedx");
-        var csp = ConstraintSatisfactionProblem.builder().variableDomain(x, IntRangeDomain.of(1, 5)).build();
-        FixpointPropagation.logIfDomainSumReduced(AC3.INSTANCE, csp, csp, true, SolverListener.NONE);
-    }
-
-    @Test
-    void logIfDomainSumReduced_debugDisabledButListenerRegistered_firesOnPropagatorProgress() {
-        // Debug logging off, but a real listener registered: the gate must still let the reduced
-        // branch through (listener != SolverListener.NONE), exercising the one combination the
-        // other tests here don't -- debug-off no longer means cost-free once a listener is present.
-        Variable<Integer> x = F.create("logdisabledwithlistenerx");
-        var wide = ConstraintSatisfactionProblem.builder().variableDomain(x, IntRangeDomain.of(1, 5)).build();
-        var narrow = ConstraintSatisfactionProblem.builder().variableDomain(x, IntRangeDomain.of(1, 2)).build();
-
-        record Progress(ConstraintConsistency propagator, Map<Variable<?>, Domain<?>> before,
-                         Map<Variable<?>, Domain<?>> after, double beforeSum, double afterSum) {}
-        var captured = new Progress[1];
-        SolverListener recorder = new SolverListener() {
-            @Override
-            public void onPropagatorProgress(ConstraintConsistency propagator, Map<Variable<?>, Domain<?>> domainsBefore,
-                                              Map<Variable<?>, Domain<?>> domainsAfter, double domainSumBefore, double domainSumAfter) {
-                captured[0] = new Progress(propagator, domainsBefore, domainsAfter, domainSumBefore, domainSumAfter);
-            }
-        };
-
-        FixpointPropagation.logIfDomainSumReduced(AC3.INSTANCE, wide, narrow, false, recorder);
-
-        assertThat(captured[0]).isNotNull();
-        assertThat(captured[0].propagator()).isSameAs(AC3.INSTANCE);
-        assertThat(captured[0].before()).isEqualTo(wide.getVariableDomains());
-        assertThat(captured[0].after()).isEqualTo(narrow.getVariableDomains());
-        assertThat(captured[0].beforeSum()).isEqualTo(5.0); // IntRangeDomain.of(1,5) has 5 values
-        assertThat(captured[0].afterSum()).isEqualTo(2.0);  // IntRangeDomain.of(1,2) has 2 values
-    }
-
-    @Test
-    void isObserved_isTrueWhenDebugLoggingOrAListenerIsWatching() {
+    void observed_isTheListenerWhenDebugLoggingOrAListenerIsWatching() {
         SolverListener listener = new SolverListener() {};
 
-        assertThat(FixpointPropagation.isObserved(false, SolverListener.NONE)).isFalse();
-        assertThat(FixpointPropagation.isObserved(true, SolverListener.NONE)).isTrue();
-        assertThat(FixpointPropagation.isObserved(false, listener)).isTrue();
+        assertThat(FixpointPropagation.observed(false, SolverListener.NONE)).isNull();
+        assertThat(FixpointPropagation.observed(true, SolverListener.NONE)).isSameAs(SolverListener.NONE);
+        assertThat(FixpointPropagation.observed(false, listener)).isSameAs(listener);
+    }
+
+    /** One {@link SolverListener#onPropagatorProgress} event. */
+    record Progress(ConstraintConsistency propagator, Map<Variable<?>, Domain<?>> narrowed) {}
+
+    /** A listener recording every progress event, checking each map is unmodifiable as it arrives. */
+    static SolverListener recording(java.util.List<Progress> events) {
+        return new SolverListener() {
+            @Override
+            public void onPropagatorProgress(ConstraintConsistency propagator, Map<Variable<?>, Domain<?>> narrowed) {
+                assertThatThrownBy(() -> narrowed.clear()).isInstanceOf(UnsupportedOperationException.class);
+                events.add(new Progress(propagator, narrowed));
+            }
+        };
+    }
+
+    /**
+     * Two propagators: one narrows {@code x} to 1..2 every time it runs (a new problem each time,
+     * the second with the same domains), the other never narrows anything. {@code y} is never
+     * touched, so a progress event that carried it would be reporting the whole problem.
+     */
+    static FixpointPropagation narrowingX(Variable<Integer> x) {
+        ConstraintConsistency narrowing = csp -> java.util.Optional.of(
+                csp.withDomains(Map.of(x, IntRangeDomain.of(1, 2))));
+        ConstraintConsistency idle = java.util.Optional::of;
+        return FixpointPropagation.builder().propagators(java.util.List.of(narrowing, idle)).build();
+    }
+
+    @Test
+    void applyFixpoint_reportsOnlyTheVariablesAPropagatorNarrowed_withTheirNewDomains() {
+        Variable<Integer> x = F.create("progressx");
+        Variable<Integer> y = F.create("progressy");
+        var csp = ConstraintSatisfactionProblem.builder()
+                .variableDomain(x, IntRangeDomain.of(1, 5)).variableDomain(y, IntRangeDomain.of(1, 5)).build();
+        var propagation = narrowingX(x);
+        var events = new java.util.ArrayList<Progress>();
+
+        propagation.applyFixpoint(csp, null, recording(events), new Statistics(), new Cancellation());
+
+        assertThat(events).containsExactly(
+                new Progress(propagation.getPropagators().get(0), Map.of(x, IntRangeDomain.of(1, 2))));
+    }
+
+    @Test
+    void applyFixpointWithReason_reportsOnlyTheVariablesAPropagatorNarrowed_withTheirNewDomains() {
+        Variable<Integer> x = F.create("reasonprogressx");
+        Variable<Integer> y = F.create("reasonprogressy");
+        var csp = ConstraintSatisfactionProblem.builder()
+                .variableDomain(x, IntRangeDomain.of(1, 5)).variableDomain(y, IntRangeDomain.of(1, 5)).build();
+        var propagation = narrowingX(x);
+        var events = new java.util.ArrayList<Progress>();
+
+        propagation.applyFixpointWithReason(csp, null, recording(events), new Statistics(), new Cancellation());
+
+        assertThat(events).containsExactly(
+                new Progress(propagation.getPropagators().get(0), Map.of(x, IntRangeDomain.of(1, 2))));
     }
 
     @Test

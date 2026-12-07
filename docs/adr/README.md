@@ -145,3 +145,4 @@ section instead.
 | [0081](0081-chocos-winning-search-arm-reproduced-in-jcsp.md) | Choco's winning search arm, reproduced in jcsp | Rejected |
 | [0082](0082-large-neighbourhood-search-is-on-by-default.md) | Large neighbourhood search is on by default | Accepted |
 | [0083](0083-search-depth-lives-on-the-heap.md) | Search depth lives on the heap | Accepted |
+| [0084](0084-propagation-progress-reports-only-what-changed.md) | Propagation progress reports only what changed | Accepted |

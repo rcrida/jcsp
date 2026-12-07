@@ -106,6 +106,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -411,60 +412,42 @@ public class FixpointPropagation {
         log.debug("applyFixpoint");
         checkCancelled(statistics, cancellation);
         var worklist = new Worklist(propagators, coverageFor(csp), initialSeed);
-        return isObserved(log.isDebugEnabled(), listener)
-                ? applyObserved(csp.withDomains(initialUpdates), worklist, listener, statistics, cancellation)
-                : applyInPlace(csp, initialUpdates, worklist, statistics, cancellation);
+        return applyInPlace(csp, initialUpdates, worklist, observed(log.isDebugEnabled(), listener),
+                statistics, cancellation);
     }
 
     /**
-     * Whether anything is watching each propagator's progress: debug logging, or a listener other
-     * than {@link SolverListener#NONE} (reference equality, not {@code instanceof}). Package-private
-     * so a same-package test can exercise every combination, since the debug level is fixed at
-     * first use.
+     * {@code listener} when anything is watching each propagator's progress -- debug logging, or a
+     * listener other than {@link SolverListener#NONE} (reference equality, not {@code instanceof})
+     * -- otherwise {@code null}, so that an unwatched fixpoint builds no progress event at all.
+     * Package-private so a same-package test can exercise every combination, since the debug level
+     * is fixed at first use.
      */
-    static boolean isObserved(boolean debugEnabled, SolverListener listener) {
-        return debugEnabled || listener != SolverListener.NONE;
+    static @Nullable SolverListener observed(boolean debugEnabled, SolverListener listener) {
+        return debugEnabled || listener != SolverListener.NONE ? listener : null;
     }
 
     /**
-     * The fixpoint loop when anything is watching each propagator's progress: a new problem per
-     * propagator, because {@link SolverListener#onPropagatorProgress} is handed the domains before
-     * and after it.
-     */
-    private Optional<ConstraintSatisfactionProblem> applyObserved(
-            ConstraintSatisfactionProblem csp, Worklist worklist, SolverListener listener,
-            Statistics statistics, Cancellation cancellation) {
-        var current = csp;
-        for (int i = worklist.next(); i >= 0; i = worklist.next()) {
-            checkCancelled(statistics, cancellation);
-            var propagator = propagators.get(i);
-            var beforePropagator = current;
-            var after = propagator.apply(current, worklist.takeDirty(i));
-            if (after.isEmpty()) return Optional.empty();
-            current = after.get();
-            if (current != beforePropagator) {
-                worklist.wake(i, changedVariables(beforePropagator.getVariableDomains(), current.getVariableDomains()));
-                logIfDomainSumReduced(propagator, beforePropagator, current, log.isDebugEnabled(), listener);
-            }
-        }
-        return Optional.of(current);
-    }
-
-    /**
-     * The same fixpoint without a problem per propagator: every {@link
+     * The fixpoint loop, without a problem per propagator: every {@link
      * ConstraintConsistency#narrow} writes into one shared update map, read back through a {@link
-     * DomainOverlay}, and the problem is built once at the end.
+     * DomainOverlay}, and the problem is built once at the end. {@code listener}, when not {@code
+     * null}, hears of each propagator that narrowed something before the cancellation is checked, so
+     * a listener that cancels stops the fixpoint at once.
      */
     private Optional<ConstraintSatisfactionProblem> applyInPlace(
             ConstraintSatisfactionProblem csp, Map<Variable<?>, Domain<?>> initialUpdates, Worklist worklist,
-            Statistics statistics, Cancellation cancellation) {
+            @Nullable SolverListener listener, Statistics statistics, Cancellation cancellation) {
         Map<Variable<?>, Domain<?>> updates = new VariableMap<>(initialUpdates);
         var view = DomainOverlay.of(csp.getVariableDomains(), updates);
         // applyFixpoint has checked the cancellation already, so checking after each pass, which a
         // cancellation may cut short with an incomplete narrowing, covers the pass that follows too.
         for (int i = worklist.next(); i >= 0; i = worklist.next()) {
-            var changed = propagators.get(i).narrow(csp, view, updates, worklist.takeDirty(i), cancellation);
+            var propagator = propagators.get(i);
+            var changed = propagator.narrow(csp, view, updates, worklist.takeDirty(i), cancellation);
             if (changed.isEmpty()) return Optional.empty();
+            if (listener != null && !changed.get().isEmpty()) {
+                notifyProgress(propagator, changed.get(), updates, listener);
+            }
             checkCancelled(statistics, cancellation);
             if (!changed.get().isEmpty()) {
                 worklist.wake(i, changed.get());
@@ -708,6 +691,7 @@ public class FixpointPropagation {
             @NonNull SolverListener listener, @NonNull Statistics statistics, @NonNull Cancellation cancellation) {
         log.debug("applyFixpointWithReason");
         checkCancelled(statistics, cancellation);
+        var watching = observed(log.isDebugEnabled(), listener);
         var current = csp;
         var worklist = new Worklist(propagators, coverageFor(csp), initialSeed);
         for (int i = worklist.next(); i >= 0; i = worklist.next()) {
@@ -720,74 +704,38 @@ public class FixpointPropagation {
                 return after;
             }
             current = after.problem();
-            if (current != beforePropagator) {
-                worklist.wake(i, changedVariables(beforePropagator.getVariableDomains(), current.getVariableDomains()));
-                logIfDomainSumReduced(propagator, beforePropagator, current, log.isDebugEnabled(), listener);
+            // A new problem with the same domains changed nothing, and waking on it would re-run a
+            // propagator that always answers with a new problem for ever, as applyInPlace's
+            // changed-set test already rules out.
+            var changed = current == beforePropagator ? Set.<Variable<?>>of()
+                    : changedVariables(beforePropagator.getVariableDomains(), current.getVariableDomains());
+            if (!changed.isEmpty()) {
+                worklist.wake(i, changed);
+                if (watching != null) {
+                    notifyProgress(propagator, changed, current.getVariableDomains(), watching);
+                }
             }
         }
         return ConsistencyResult.feasible(current);
     }
 
     /**
-     * Logs, at debug level, which individual propagator narrowed domains within a fixpoint round —
-     * {@link #applyFixpoint}/{@link #applyFixpointWithReason} only check {@link #domainSum} once per
-     * whole round (all {@link #PROPAGATORS} applied in sequence), so without this, a round that made
-     * progress gives no visibility into which specific propagator (of up to several dozen) was
-     * responsible -- and, since a {@link SolverListener} was added, notifies it via
-     * {@link SolverListener#onPropagatorProgress} too. {@code debugEnabled} is passed in (as
-     * {@link #log}'s own {@code isDebugEnabled()} at the one real call site) rather than read
-     * directly, so the extra {@link #domainSum} computation (two calls per propagator per round
-     * instead of two per round total) is both skipped entirely at the default log level with no
-     * listener registered, and independently testable without depending on the test process's
-     * actual SLF4J level -- {@code slf4j-simple} resolves and caches a logger's level once, at
-     * first use, so it can't be toggled per-test the way a mock could. The gate now also checks
-     * {@code listener != SolverListener.NONE} (reference equality, not {@code instanceof}), so a
-     * registered listener still receives progress events even when debug logging is off, at the
-     * same computation cost. Package-private, not {@code private}, so a same-package test can
-     * exercise every combination of the two gate conditions directly.
+     * Logs at debug level that {@code propagator} narrowed {@code changed}, and tells {@code
+     * listener}, with each changed variable's new domain read from {@code domains}. Costs what the
+     * narrowing did, not the size of the problem. Callers gate it: it is only reached when debug
+     * logging or a listener is watching. Public, and taking the {@link PropagationListener} that
+     * {@link SolverListener} and {@code LocalSolverListener} share, so that local search's
+     * preprocessing reports progress the same way.
      */
-    static void logIfDomainSumReduced(@NonNull ConstraintConsistency propagator,
-                                       @NonNull ConstraintSatisfactionProblem before,
-                                       @NonNull ConstraintSatisfactionProblem after,
-                                       boolean debugEnabled,
-                                       @NonNull SolverListener listener) {
-        if (!isObserved(debugEnabled, listener)) return;
-        SumComparison sums = notifyIfDomainSumReduced(propagator, before, after, listener);
-        if (sums.reduced()) {
-            log.debug("{} reduced domain-sum from {} to {}", propagator, sums.before(), sums.after());
+    public static void notifyProgress(@NonNull ConstraintConsistency propagator, @NonNull Set<Variable<?>> changed,
+                                      @NonNull Map<Variable<?>, Domain<?>> domains,
+                                      @NonNull PropagationListener listener) {
+        Map<Variable<?>, Domain<?>> narrowed = new HashMap<>();
+        for (Variable<?> variable : changed) {
+            narrowed.put(variable, domains.get(variable));
         }
-    }
-
-    /** {@code before}/{@code after} {@link #domainSum} results, and whether it actually decreased. */
-    public record SumComparison(double before, double after) {
-        public boolean reduced() {
-            return after < before;
-        }
-    }
-
-    /**
-     * Shared "compute {@link #domainSum} before/after, notify on decrease" idiom, factored out so
-     * {@link #logIfDomainSumReduced} (this class's own fixpoint loop) and {@code
-     * LocalSolver.Factory#applyPreprocessors} (its single-pass, non-fixpoint preprocessing) don't
-     * each maintain their own copy of it. Takes {@link PropagationListener} -- the common supertype
-     * of {@link SolverListener} and {@code LocalSolverListener} -- rather than either concrete type,
-     * since both callers' own listener types differ but both only ever need {@link
-     * PropagationListener#onPropagatorProgress} here. Returns the computed sums so a caller that
-     * also wants to act on them (like {@link #logIfDomainSumReduced}'s debug log) doesn't need to
-     * recompute {@link #domainSum} a second time. Deliberately doesn't include either caller's own
-     * cheap-when-unregistered gate (their sentinel {@code NONE} constants aren't comparable through
-     * the shared {@link PropagationListener} type) -- callers keep that check themselves.
-     */
-    public static SumComparison notifyIfDomainSumReduced(@NonNull ConstraintConsistency propagator,
-                                                   @NonNull ConstraintSatisfactionProblem before,
-                                                   @NonNull ConstraintSatisfactionProblem after,
-                                                   @NonNull PropagationListener listener) {
-        double beforeSum = domainSum(before);
-        double afterSum = domainSum(after);
-        if (afterSum < beforeSum) {
-            listener.onPropagatorProgress(propagator, before.getVariableDomains(), after.getVariableDomains(), beforeSum, afterSum);
-        }
-        return new SumComparison(beforeSum, afterSum);
+        log.debug("{} narrowed {} variables", propagator, narrowed.size());
+        listener.onPropagatorProgress(propagator, Collections.unmodifiableMap(narrowed));
     }
 
     /**

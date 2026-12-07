@@ -134,12 +134,10 @@ public interface LocalSolver {
 
         /**
          * Runs {@link #PREPROCESSORS} once each (no fixpoint loop, unlike {@link FixpointPropagation}),
-         * notifying {@code listener} of any propagator that narrows the domain-sum via {@link
-         * FixpointPropagation#notifyIfDomainSumReduced} -- the same before/after-sum-comparison idiom
-         * {@link FixpointPropagation#logIfDomainSumReduced} uses, shared rather than duplicated here.
-         * Gated on {@code listener != LocalSolverListener.NONE} so the extra {@link
-         * FixpointPropagation#domainSum} computation is skipped entirely when no listener is
-         * registered.
+         * notifying {@code listener} of each propagator that narrows something via {@link
+         * FixpointPropagation#notifyProgress}, as the fixpoint does. Gated on {@code listener !=
+         * LocalSolverListener.NONE}, so the diff that finds what each pass changed is skipped when
+         * no listener is registered.
          */
         private static Optional<ConstraintSatisfactionProblem> applyPreprocessors(
                 @NonNull ConstraintSatisfactionProblem csp, @NonNull LocalSolverListener listener) {
@@ -149,7 +147,13 @@ public interface LocalSolver {
                 var before = current.get();
                 current = p.apply(before);
                 if (listener != LocalSolverListener.NONE) {
-                    current.ifPresent(after -> FixpointPropagation.notifyIfDomainSumReduced(p, before, after, listener));
+                    current.ifPresent(after -> {
+                        var changed = ConstraintConsistency.changedVariables(
+                                before.getVariableDomains(), after.getVariableDomains());
+                        if (!changed.isEmpty()) {
+                            FixpointPropagation.notifyProgress(p, changed, after.getVariableDomains(), listener);
+                        }
+                    });
                 }
             }
             return current;

@@ -265,8 +265,7 @@ public class SetBranchingSolverTest {
         var cancellation = new Cancellation();
         SolverListener listener = new SolverListener() {
             @Override
-            public void onPropagatorProgress(ConstraintConsistency propagator, Map<Variable<?>, Domain<?>> before,
-                                              Map<Variable<?>, Domain<?>> after, double beforeSum, double afterSum) {
+            public void onPropagatorProgress(ConstraintConsistency propagator, Map<Variable<?>, Domain<?>> narrowed) {
                 cancellation.cancel();
             }
         };

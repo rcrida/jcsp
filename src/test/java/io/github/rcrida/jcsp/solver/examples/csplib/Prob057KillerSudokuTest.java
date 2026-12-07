@@ -263,11 +263,8 @@ public class Prob057KillerSudokuTest {
     private static @NonNull SolverListener getListener(AtomicReference<Clue> clueAtomicReference, Cancellation cancellation) {
         return new SolverListener() {
             @Override
-            public void onPropagatorProgress(ConstraintConsistency propagator, Map<Variable<?>, Domain<?>> domainsBefore, Map<Variable<?>, Domain<?>> domainsAfter, double domainSumBefore, double domainSumAfter) {
-                val changed = domainsAfter.entrySet().stream()
-                        .filter(e -> !e.getValue().equals(domainsBefore.get(e.getKey())))
-                        .toList();
-                val min = changed.stream()
+            public void onPropagatorProgress(ConstraintConsistency propagator, Map<Variable<?>, Domain<?>> narrowed) {
+                val min = narrowed.entrySet().stream()
                         .min(Comparator.comparing(e -> e.getValue().size()))
                         .orElseThrow();
                 clueAtomicReference.compareAndSet(null, new Clue(propagator, (Variable<Integer>) min.getKey(), (Domain<Integer>) min.getValue()));

@@ -82,7 +82,7 @@ class LocalSolverConfigTest {
     @Test
     void listenerReceivesOnPropagatorProgressDuringPreprocessing() {
         // x={1}, y={1,2}, x!=y -- AC3 (part of LocalSolver.Factory#PREPROCESSORS) removes 1 from
-        // y's domain before repair search ever starts, narrowing the domain-sum from 2 to 1.
+        // y's domain before repair search ever starts; the event names y alone, with its new domain.
         Variable<Integer> x = VF.create("ppx");
         Variable<Integer> y = VF.create("ppy");
         ConstraintSatisfactionProblem csp = ConstraintSatisfactionProblem.builder()
@@ -91,13 +91,11 @@ class LocalSolverConfigTest {
                 .notEqualsConstraint(x, y)
                 .build();
 
-        record Progress(ConstraintConsistency propagator, double beforeSum, double afterSum) {}
-        ConcurrentLinkedQueue<Progress> progress = new ConcurrentLinkedQueue<>();
+        ConcurrentLinkedQueue<Map<Variable<?>, Domain<?>>> progress = new ConcurrentLinkedQueue<>();
         LocalSolverListener recorder = new LocalSolverListener() {
             @Override
-            public void onPropagatorProgress(ConstraintConsistency propagator, Map<Variable<?>, Domain<?>> domainsBefore,
-                                              Map<Variable<?>, Domain<?>> domainsAfter, double domainSumBefore, double domainSumAfter) {
-                progress.add(new Progress(propagator, domainSumBefore, domainSumAfter));
+            public void onPropagatorProgress(ConstraintConsistency propagator, Map<Variable<?>, Domain<?>> narrowed) {
+                progress.add(narrowed);
             }
         };
 
@@ -105,9 +103,10 @@ class LocalSolverConfigTest {
                 LocalSolverConfig.builder().listener(recorder).build());
 
         assertThat(solver.getLocalSolution(csp)).isPresent();
-        assertThat(progress).isNotEmpty();
-        assertThat(progress.stream().mapToDouble(Progress::afterSum).min().orElseThrow())
-                .isLessThan(progress.stream().mapToDouble(Progress::beforeSum).max().orElseThrow());
+        assertThat(progress).singleElement().satisfies(narrowed -> {
+            assertThat(narrowed).containsOnlyKeys(y);
+            assertThat(narrowed.get(y).singleValue().orElseThrow()).isEqualTo(2);
+        });
     }
 
     @Test
