@@ -316,7 +316,8 @@ final class GlobalCardinalityPropagation {
 
         int required = n + sumLo;
         int achieved = greedyWarmStart(flow, network.varAdj(), candidateEdges, sourceToVarEdge, trackedToSuperSinkEdge,
-                sourceToSinkOriginalEdge, sinkToSourceEdge, sourceToSuperSinkEdge, n)
+                sourceToSinkOriginalEdge, sinkToSourceEdge, sourceToSuperSinkEdge, n,
+                untrackedToSinkEdge, excessEdgeByTrackedIndex)
                 + flow.maxflow(superSource, superSink);
 
         return new FlowResult<>(network, flow, achieved == required, candidateEdges, superSource,
@@ -324,10 +325,12 @@ final class GlobalCardinalityPropagation {
     }
 
     /**
-     * Saturates the two augmenting-path shapes that need no search, before
+     * Saturates the augmenting-path shapes that need no search, before
      * {@link MaxFlow#maxflow} looks for the rest: {@code S' -> var -> trackedValue -> T'} for each
-     * variable that can take some tracked value with quota left, and the bookkeeping path
-     * {@code S' -> sinkOriginal -> sourceOriginal -> T'} carrying the forced lower-bound portion.
+     * variable that can take some tracked value with quota left, the bookkeeping path
+     * {@code S' -> sinkOriginal -> sourceOriginal -> T'} carrying the forced lower-bound portion, and
+     * then {@code S' -> var -> (untracked | trackedValue's excess) -> sinkOriginal -> sourceOriginal -> T'}
+     * for each variable still unplaced.
      * <p>
      * Edmonds-Karp spends one whole breadth-first sweep per unit of flow, and this network needs
      * {@code n + sumLo} of them -- on {@code BinPacking-tab-n1c1w4a} about 240 sweeps over 5,000
@@ -347,14 +350,15 @@ final class GlobalCardinalityPropagation {
     private static int greedyWarmStart(MaxFlow flow, int[][] varAdj, int[][] candidateEdges,
                                             int[] sourceToVarEdge, int[] trackedToSuperSinkEdge,
                                             int sourceToSinkOriginalEdge, int sinkToSourceEdge,
-                                            int sourceToSuperSinkEdge, int n) {
+                                            int sourceToSuperSinkEdge, int n,
+                                            int untrackedToSinkEdge, int[] excessEdgeByTrackedIndex) {
         int placed = 0;
         for (int i = 0; i < n; i++) {
             for (int k = 0; k < varAdj[i].length; k++) {
                 // Candidates are numbered from n, tracked values first, so this is the tracked index
                 // and equals t exactly for the merged untracked node -- the one candidate this shape
                 // doesn't cover, since its route to the sink runs through sinkOriginal. Left to the
-                // search below.
+                // second pass below.
                 int trackedIndex = varAdj[i][k] - n;
                 if (trackedIndex == trackedToSuperSinkEdge.length) continue;
                 int pushed = flow.pushPath(sourceToVarEdge[i], candidateEdges[i][k],
@@ -363,7 +367,23 @@ final class GlobalCardinalityPropagation {
                 if (pushed > 0) break;
             }
         }
-        return placed + flow.pushPath(sourceToSinkOriginalEdge, sinkToSourceEdge, sourceToSuperSinkEdge);
+        placed += flow.pushPath(sourceToSinkOriginalEdge, sinkToSourceEdge, sourceToSuperSinkEdge);
+        // Every variable still unplaced, through sinkOriginal: to the untracked node, or to a tracked
+        // value's capacity above its minimum.
+        for (int i = 0; i < n; i++) {
+            if (!flow.hasResidualCapacity(sourceToVarEdge[i])) continue;
+            for (int k = 0; k < varAdj[i].length; k++) {
+                int trackedIndex = varAdj[i][k] - n;
+                int toSink = trackedIndex == trackedToSuperSinkEdge.length
+                        ? untrackedToSinkEdge : excessEdgeByTrackedIndex[trackedIndex];
+                if (toSink < 0) continue;
+                int pushed = flow.pushPath(sourceToVarEdge[i], candidateEdges[i][k], toSink,
+                        sinkToSourceEdge, sourceToSuperSinkEdge);
+                placed += pushed;
+                if (pushed > 0) break;
+            }
+        }
+        return placed;
     }
 
     /**
