@@ -147,8 +147,16 @@ final class OrderedValueSet<T> extends AbstractSet<T> {
                 shape == Shape.RANGE ? rangeMin + start : 0, root, null);
     }
 
-    /** The position of the first element at least ({@code inclusive}) or above {@code bound}. */
+    /**
+     * The position of the first element at least ({@code inclusive}) or above {@code bound}: worked
+     * out from {@link #rangeMin} for a {@link Shape#RANGE}, else by binary search, whose every probe
+     * reads a boxed element.
+     */
     private int firstIndex(double bound, boolean inclusive) {
+        if (shape == Shape.RANGE) {
+            double first = inclusive ? Math.ceil(bound) : Math.floor(bound) + 1;
+            return (int) Math.max(0, Math.min(size, first - rangeMin));
+        }
         int lo = 0;
         int hi = size;
         while (lo < hi) {

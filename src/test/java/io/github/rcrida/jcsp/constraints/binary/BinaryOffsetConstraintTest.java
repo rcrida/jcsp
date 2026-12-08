@@ -353,4 +353,80 @@ public class BinaryOffsetConstraintTest {
         var escapeUsingExcludedRightValue = Assignment.of(Map.of(left, 25, right, 30));
         assertThat(result.reason().isSatisfiedBy(escapeUsingExcludedRightValue)).isTrue();
     }
+
+    /**
+     * Once one side holds a single integral value, propagation leaves the other side exactly the
+     * values that value supports, whatever the operator and integral type: the bounds narrowing plus
+     * the point check must remove what checking every value would.
+     */
+    @ParameterizedTest
+    @MethodSource("integralTypes")
+    @SuppressWarnings("unchecked")
+    void propagate_singleIntegralValue_leavesTheOtherSideExactlyItsSupports(
+            java.util.function.IntFunction<Number> type) {
+        var random = new java.util.Random(31);
+        for (int trial = 0; trial < 400; trial++) {
+            Operator operator = Operator.values()[random.nextInt(Operator.values().length)];
+            Number offset = type.apply(random.nextInt(7) - 3);
+            Number single = type.apply(random.nextInt(10));
+            java.util.List<Number> others = new java.util.ArrayList<>();
+            for (int v = 0; v < 12; v++) if (random.nextInt(3) > 0) others.add(type.apply(v));
+            if (others.isEmpty()) others.add(type.apply(0));
+            boolean singleOnLeft = random.nextBoolean();
+            var constraint = BinaryOffsetConstraint.<Number>of(LEFT, offset, operator, RIGHT);
+            Domain<?> singleDomain = NumericDiscreteDomain.of(single);
+            Domain<?> otherDomain = NumericDiscreteDomain.of(others.toArray(Number[]::new));
+            Map<Variable<?>, Domain<?>> domains = singleOnLeft
+                    ? Map.of(LEFT, singleDomain, RIGHT, otherDomain)
+                    : Map.of(LEFT, otherDomain, RIGHT, singleDomain);
+
+            java.util.List<Number> supported = others.stream()
+                    .filter(o -> singleOnLeft ? constraint.isSatisfiedBy(single, o) : constraint.isSatisfiedBy(o, single))
+                    .toList();
+            var result = constraint.propagate(domains);
+
+            String trialName = "trial %d: %s %s %s, single %s on %s, other %s"
+                    .formatted(trial, operator, offset, type.apply(0).getClass().getSimpleName(), single,
+                            singleOnLeft ? "left" : "right", others);
+            if (supported.isEmpty()) {
+                assertThat(result).as(trialName).isEmpty();
+            } else {
+                Variable<?> other = singleOnLeft ? RIGHT : LEFT;
+                Domain<?> narrowed = result.orElseThrow().getOrDefault(other, otherDomain);
+                assertThat(((DiscreteDomain<Number>) narrowed).toList()).as(trialName)
+                        .containsExactlyInAnyOrderElementsOf(supported);
+            }
+        }
+    }
+
+    @Test
+    void propagate_integralOffsetOverFractionalValues_checksEveryValue() {
+        var constraint = BinaryOffsetConstraint.<Number>of(LEFT, 1, Operator.LT, RIGHT);
+
+        // 2.5 + 1 rejects 3.5 itself, a point no integral arithmetic reaches.
+        assertThat(constraint.propagate(Map.of(LEFT, NumericDiscreteDomain.of(2.5),
+                RIGHT, NumericDiscreteDomain.of(3.0, 3.5, 4.0))).orElseThrow())
+                .containsEntry(RIGHT, NumericDiscreteDomain.of(4.0));
+        assertThat(constraint.propagate(Map.of(LEFT, NumericDiscreteDomain.of(1.5, 2.5, 3.0),
+                RIGHT, NumericDiscreteDomain.of(3.5))).orElseThrow())
+                .containsEntry(LEFT, NumericDiscreteDomain.of(1.5));
+    }
+
+    @Test
+    void propagate_singleIntegralValueAgainstAnInterval_narrowsOnlyItsBounds() {
+        var constraint = BinaryOffsetConstraint.<Number>of(LEFT, 1, Operator.LT, RIGHT);
+
+        assertThat(constraint.propagate(Map.of(LEFT, NumericDiscreteDomain.of(2), RIGHT, new IntervalDomain(0, 10)))
+                .orElseThrow()).containsEntry(RIGHT, new IntervalDomain(3, 10)).doesNotContainKey(LEFT);
+        assertThat(constraint.propagate(Map.of(LEFT, new IntervalDomain(0, 10), RIGHT, NumericDiscreteDomain.of(5)))
+                .orElseThrow()).containsEntry(LEFT, new IntervalDomain(0, 4)).doesNotContainKey(RIGHT);
+    }
+
+    static Stream<Arguments> integralTypes() {
+        return Stream.of(
+                Arguments.of((java.util.function.IntFunction<Number>) i -> i),
+                Arguments.of((java.util.function.IntFunction<Number>) i -> (long) i),
+                Arguments.of((java.util.function.IntFunction<Number>) i -> (short) i),
+                Arguments.of((java.util.function.IntFunction<Number>) i -> (byte) i));
+    }
 }

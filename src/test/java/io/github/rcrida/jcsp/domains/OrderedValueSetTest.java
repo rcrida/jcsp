@@ -213,6 +213,20 @@ class OrderedValueSetTest {
     }
 
     @Test
+    void between_slicesARangeAsTheSameValuesNotKeptAsARange() {
+        var random = new java.util.Random(5);
+        for (int trial = 0; trial < 500; trial++) {
+            int min = random.nextInt(21) - 10;
+            OrderedValueSet<Integer> range = OrderedValueSet.range(min, min + random.nextInt(15));
+            OrderedValueSet<Integer> listed = OrderedValueSet.ofDistinct(range.toArray());
+            double lo = (random.nextInt(81) - 40) / 2.0, hi = (random.nextInt(81) - 40) / 2.0;
+
+            assertThat(range.between(lo, hi)).as("%s between %s and %s", range, lo, hi)
+                    .containsExactlyElementsOf(listed.between(lo, hi));
+        }
+    }
+
+    @Test
     void between_onASetThatDoesNotAscend_isRejected() {
         assertThatThrownBy(() -> of(3, 1, 2).between(1, 2)).isInstanceOf(AssertionError.class);
     }

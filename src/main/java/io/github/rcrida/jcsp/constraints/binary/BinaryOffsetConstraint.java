@@ -7,6 +7,7 @@ import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.constraints.nary.GroundNogoodConstraint;
 import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
 import io.github.rcrida.jcsp.constraints.nary.ValueSetNogoodConstraint;
+import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
@@ -107,7 +108,7 @@ public class BinaryOffsetConstraint<N extends Number> extends BinaryConstraint<N
     public Optional<Map<Variable<?>, Domain<?>>> propagate(Map<Variable<?>, Domain<?>> domains) {
         if (operator == Operator.NEQ) {
             Map<Variable<?>, Domain<?>> updated = new HashMap<>();
-            return forwardCheckInto(domains, updated) ? Optional.of(updated) : Optional.empty();
+            return forwardCheckPointsInto(domains, updated) ? Optional.of(updated) : Optional.empty();
         }
         Domain<N> lDomain = (Domain<N>) domains.get(getLeft());
         Domain<N> rDomain = (Domain<N>) domains.get(getRight());
@@ -132,7 +133,62 @@ public class BinaryOffsetConstraint<N extends Number> extends BinaryConstraint<N
         Map<Variable<?>, Domain<?>> updated = new HashMap<>();
         if (!NumericBounds.narrowInto(updated, getLeft(), lDomain, newLMin, newLMax)) return Optional.empty();
         if (!NumericBounds.narrowInto(updated, getRight(), rDomain, newRMin, newRMax)) return Optional.empty();
-        return forwardCheckInto(domains, updated) ? Optional.of(updated) : Optional.empty();
+        return forwardCheckPointsInto(domains, updated) ? Optional.of(updated) : Optional.empty();
+    }
+
+    /**
+     * {@link #forwardCheckInto} for integral values once {@code updated} holds what bounds narrowing
+     * left ({@link Operator#NEQ} narrows no bound). A single value on one side then rejects at most
+     * one value on the other, the point where {@code left + offset} equals {@code right}, and only
+     * under {@link Operator#NEQ}, {@link Operator#LT} or {@link Operator#GT}: so that point is all
+     * this checks, instead of every value. Any other value type, whose double bounds may round,
+     * still has every value checked.
+     *
+     * @return {@code false} if a side is left with no value
+     */
+    @SuppressWarnings("unchecked")
+    private boolean forwardCheckPointsInto(Map<Variable<?>, Domain<?>> domains, Map<Variable<?>, Domain<?>> updated) {
+        Domain<N> leftDomain = (Domain<N>) updated.getOrDefault(getLeft(), domains.get(getLeft()));
+        Domain<N> rightDomain = (Domain<N>) updated.getOrDefault(getRight(), domains.get(getRight()));
+        boolean pointOnly = isIntegral(offset)
+                && (!leftDomain.isSingleton() || isIntegral(leftDomain.singleValue().orElseThrow()))
+                && (!rightDomain.isSingleton() || isIntegral(rightDomain.singleValue().orElseThrow()));
+        if (!pointOnly) return forwardCheckInto(domains, updated);
+        if (operator == Operator.LEQ || operator == Operator.GEQ || operator == Operator.EQ) return true;
+        if (leftDomain.isSingleton() && rightDomain instanceof DiscreteDomain<N> discrete) {
+            if (!deleteInto(updated, getRight(), discrete, (N) offsetValue(leftDomain.singleValue().orElseThrow()))) {
+                return false;
+            }
+            rightDomain = (Domain<N>) updated.getOrDefault(getRight(), rightDomain);
+        }
+        if (rightDomain.isSingleton() && leftDomain instanceof DiscreteDomain<N> discrete) {
+            return deleteInto(updated, getLeft(), discrete, (N) minusOffset(rightDomain.singleValue().orElseThrow()));
+        }
+        return true;
+    }
+
+    /** Records {@code domain} without {@code value} if it holds it; {@code false} if nothing is left. */
+    private static <T> boolean deleteInto(Map<Variable<?>, Domain<?>> updated, Variable<?> variable,
+                                          DiscreteDomain<T> domain, T value) {
+        if (!domain.contains(value)) return true;
+        DiscreteDomain<T> narrowed = domain.toBuilder().delete(value).build();
+        if (narrowed.isEmpty()) return false;
+        updated.put(variable, narrowed);
+        return true;
+    }
+
+    private static boolean isIntegral(Number number) {
+        return number instanceof Integer || number instanceof Long || number instanceof Short || number instanceof Byte;
+    }
+
+    /** The left value {@code value} is the {@link #offsetValue} of, for an integral {@code value}. */
+    private Number minusOffset(@NonNull N value) {
+        return switch (value) {
+            case Byte b -> (byte) (b - offset.byteValue());
+            case Short s -> (short) (s - offset.shortValue());
+            case Integer i -> i - offset.intValue();
+            default -> (Long) value - offset.longValue();
+        };
     }
 
     /**
