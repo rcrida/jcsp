@@ -240,12 +240,12 @@ public class BoundedFirstSolution implements IncumbentSeeder {
                     done = true;
                     return null;
                 }
-                // No relaxation means no lower bound to measure steps against, which is the same
-                // situation as a bound already equal to the incumbent: nothing to descend into. An LP
-                // relaxation of a problem that has a solution is feasible, so this is a formality
-                // rather than a real case.
+                // No finite lower bound to measure steps against -- the relaxation was undecided
+                // (LpBound.UNKNOWN), or reported infeasible despite the solution in hand -- is the
+                // same situation as a bound already equal to the incumbent: nothing to descend into.
                 lower = LpModelBuilder.solve(csp, linear, lpModelCacheKey)
                         .map(LpBound::lowerBound)
+                        .filter(Double::isFinite)
                         .orElse(bestCost);
                 log.debug("Descending from a first solution costing {}, towards a lower bound of {}", bestCost, lower);
             }

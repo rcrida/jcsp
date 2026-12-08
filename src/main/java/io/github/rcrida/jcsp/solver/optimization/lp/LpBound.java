@@ -12,4 +12,6 @@ import java.util.Map;
  * whether the underlying jcsp variable is continuous or (relaxed) discrete.
  */
 public record LpBound(double lowerBound, Map<Variable<?>, Double> solution) {
+    /** A relaxation the solver did not decide: no bound beyond negative infinity, and no solution. */
+    public static final LpBound UNKNOWN = new LpBound(Double.NEGATIVE_INFINITY, Map.of());
 }

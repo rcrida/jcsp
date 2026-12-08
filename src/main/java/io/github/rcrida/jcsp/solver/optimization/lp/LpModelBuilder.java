@@ -32,6 +32,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 /**
  * Builds and solves a joint LP relaxation over a {@link ConstraintSatisfactionProblem}'s linear
@@ -87,7 +88,8 @@ public final class LpModelBuilder {
     /**
      * Solves the LP relaxation of {@code csp} against {@code objective}, returning {@link
      * Optional#empty()} if the relaxation itself is infeasible (in which case {@code csp} is
-     * certainly infeasible too, since the relaxation only ever enlarges the feasible region).
+     * certainly infeasible too, since the relaxation only ever enlarges the feasible region), and
+     * {@link LpBound#UNKNOWN} if the solver ended without deciding (see {@link #interpret}).
      */
     public static Optional<LpBound> solve(@NonNull ConstraintSatisfactionProblem csp, @NonNull LinearObjective objective) {
         return solve(csp, objective, null);
@@ -162,16 +164,28 @@ public final class LpModelBuilder {
         }
 
         Optimisation.Result result = model.minimise();
-        if (!result.getState().isFeasible()) {
-            log.debug("LP relaxation infeasible: {}", result.getState());
-            return Optional.empty();
-        }
+        return interpret(result.getState(), () -> {
+            Map<Variable<?>, Double> solution = new LinkedHashMap<>();
+            for (Variable<?> variable : variables) {
+                solution.put(variable, ojVariables.get(variable).getValue().doubleValue());
+            }
+            return new LpBound(result.getValue() + objective.getConstant(), solution);
+        });
+    }
 
-        Map<Variable<?>, Double> solution = new LinkedHashMap<>();
-        for (Variable<?> variable : variables) {
-            solution.put(variable, ojVariables.get(variable).getValue().doubleValue());
+    /**
+     * What a solve that ended in {@code state} establishes: {@code optimal}'s bound only for an
+     * optimal solve, nothing at all ({@link Optional#empty()}) only for {@link
+     * Optimisation.State#INFEASIBLE}, and {@link LpBound#UNKNOWN} for every other state. A failed,
+     * invalid or unbounded solve proves nothing about feasibility, and a merely feasible one's value
+     * lies above the relaxation's minimum, so is no lower bound.
+     */
+    static Optional<LpBound> interpret(Optimisation.State state, Supplier<LpBound> optimal) {
+        if (state.isOptimal()) {
+            return Optional.of(optimal.get());
         }
-        return Optional.of(new LpBound(result.getValue() + objective.getConstant(), solution));
+        log.debug("LP relaxation not solved to optimality: {}", state);
+        return state == Optimisation.State.INFEASIBLE ? Optional.empty() : Optional.of(LpBound.UNKNOWN);
     }
 
     /**

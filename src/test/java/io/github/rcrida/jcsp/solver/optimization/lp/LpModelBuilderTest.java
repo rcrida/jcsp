@@ -12,6 +12,9 @@ import io.github.rcrida.jcsp.solver.optimization.lp.LpBound;
 import io.github.rcrida.jcsp.solver.optimization.lp.LpModelBuilder;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.ojalgo.optimisation.Optimisation;
 
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -116,6 +119,28 @@ public class LpModelBuilderTest {
         LinearObjective objective = LinearObjective.builder().coefficient(x, 1.0).build();
 
         assertThat(LpModelBuilder.solve(csp, objective)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Optimisation.State.class, names = {"OPTIMAL", "DISTINCT"})
+    void interpret_optimalSolve_isTheBound(Optimisation.State state) {
+        LpBound bound = new LpBound(3.0, Map.of());
+        assertThat(LpModelBuilder.interpret(state, () -> bound)).containsSame(bound);
+    }
+
+    @Test
+    void interpret_infeasibleSolve_isEmpty() {
+        assertThat(LpModelBuilder.interpret(Optimisation.State.INFEASIBLE, () -> {
+            throw new AssertionError("an infeasible solve has no bound to read");
+        })).isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Optimisation.State.class, names = {"FAILED", "INVALID", "UNBOUNDED", "UNEXPLORED", "VALID", "APPROXIMATE", "FEASIBLE"})
+    void interpret_undecidedSolve_isUnknown_neitherPruningNorBounding(Optimisation.State state) {
+        assertThat(LpModelBuilder.interpret(state, () -> {
+            throw new AssertionError("only an optimal solve's value is a lower bound");
+        })).contains(LpBound.UNKNOWN);
     }
 
     @Test
