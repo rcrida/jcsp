@@ -195,28 +195,26 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
 
         int freeNode = n + m;
         int totalNodes = freeNode + 1;
-        List<List<Integer>> graph = new ArrayList<>(totalNodes);
-        for (int i = 0; i < totalNodes; i++) graph.add(new ArrayList<>());
-
+        IntDigraph graph = new IntDigraph(totalNodes);
         for (int i = 0; i < n; i++) {
             int mv = matchVar[i];
-            graph.get(n + mv).add(i);
+            graph.add(n + mv, i);
             for (int vj : varAdj[i]) {
-                if (vj != mv) graph.get(i).add(n + vj);
+                if (vj != mv) graph.add(i, n + vj);
             }
         }
         boolean hasFreeValues = false;
         for (int j = 0; j < m; j++) {
             if (matchVal[j] == -1) {
-                graph.get(n + j).add(freeNode);
+                graph.add(n + j, freeNode);
                 hasFreeValues = true;
             }
         }
         if (hasFreeValues) {
-            for (int j = 0; j < m; j++) graph.get(freeNode).add(n + j);
+            for (int j = 0; j < m; j++) graph.add(freeNode, n + j);
         }
 
-        int[] scc = TarjanSCC.compute(graph, totalNodes);
+        int[] scc = TarjanSCC.compute(graph);
 
         Map<Variable<?>, Domain<?>> updates = new HashMap<>();
         for (int i = 0; i < n; i++) {

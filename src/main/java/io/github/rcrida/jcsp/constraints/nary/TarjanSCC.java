@@ -1,7 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
 import java.util.Arrays;
-import java.util.List;
 
 /**
  * Tarjan's strongly-connected-components algorithm over a plain adjacency-list directed graph,
@@ -13,12 +12,9 @@ import java.util.List;
 final class TarjanSCC {
     private TarjanSCC() {}
 
-    /**
-     * @param graph adjacency list over node indices {@code [0, n)}
-     * @param n     number of nodes
-     * @return each node's component index, positioned by node index
-     */
-    static int[] compute(List<List<Integer>> graph, int n) {
+    /** @return each of {@code graph}'s nodes' component index, positioned by node index */
+    static int[] compute(IntDigraph graph) {
+        int n = graph.nodeCount();
         int[] disc = new int[n];
         int[] low = new int[n];
         int[] scc = new int[n];
@@ -44,9 +40,8 @@ final class TarjanSCC {
             onStack[root] = true;
             while (depth >= 0) {
                 int v = path[depth];
-                List<Integer> edges = graph.get(v);
-                if (scanned[depth] < edges.size()) {
-                    int w = edges.get(scanned[depth]++);
+                if (scanned[depth] < graph.degree(v)) {
+                    int w = graph.successor(v, scanned[depth]++);
                     if (disc[w] == -1) {
                         disc[w] = low[w] = counter++;
                         stack[top++] = w;

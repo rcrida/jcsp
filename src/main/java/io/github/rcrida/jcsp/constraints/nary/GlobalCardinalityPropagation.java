@@ -36,7 +36,7 @@ final class GlobalCardinalityPropagation {
      */
     @SuppressWarnings("unchecked")
     private record FlowNetwork<T>(List<Variable<T>> vars, List<T> trackedValues,
-                                   List<List<Integer>> varAdj, int[] lo, int[] hi) {
+                                   int[][] varAdj, int[] lo, int[] hi) {
         int untrackedNode() { return vars.size() + trackedValues.size(); }
         int bipartiteNodeCount() { return untrackedNode() + 1; }
     }
@@ -64,18 +64,19 @@ final class GlobalCardinalityPropagation {
         int n = vars.size();
         int untrackedNode = n + trackedValues.size();
 
-        List<List<Integer>> varAdj = new ArrayList<>(n);
-        for (Variable<T> v : vars) {
-            DiscreteDomain<T> dom = (DiscreteDomain<T>) domains.get(v);
-            List<Integer> adj = new ArrayList<>();
+        int[][] varAdj = new int[n][];
+        for (int i = 0; i < n; i++) {
+            DiscreteDomain<T> dom = (DiscreteDomain<T>) domains.get(vars.get(i));
+            int[] adj = new int[dom.size() + 1];
+            int size = 0;
             boolean sawUntracked = false;
             for (T val : dom.asCollection()) {
                 Integer idx = trackedIndex.get(val);
-                if (idx != null) adj.add(n + idx);
+                if (idx != null) adj[size++] = n + idx;
                 else sawUntracked = true;
             }
-            if (sawUntracked) adj.add(untrackedNode);
-            varAdj.add(adj);
+            if (sawUntracked) adj[size++] = untrackedNode;
+            varAdj[i] = Arrays.copyOf(adj, size);
         }
 
         return new FlowNetwork<>(vars, trackedValues, varAdj, lo, hi);
@@ -107,7 +108,9 @@ final class GlobalCardinalityPropagation {
         /** Reused across the augmentations of one {@link #maxflow}, which runs one BFS per unit of flow. */
         private final int[] queue;
         private final int[] parentEdge;
-        private final boolean[] visited;
+        /** Per node, the {@link #epoch} of the last sweep that reached it. */
+        private final int[] visitedAt;
+        private int epoch;
 
         MaxFlow(int n, int maxEdges) {
             this.n = n;
@@ -117,7 +120,7 @@ final class GlobalCardinalityPropagation {
             adjSize = new int[n];
             queue = new int[n];
             parentEdge = new int[n];
-            visited = new boolean[n];
+            visitedAt = new int[n];
         }
 
         private void append(int node, int edge) {
@@ -185,11 +188,15 @@ final class GlobalCardinalityPropagation {
             }
         }
 
-        /** Leaves the path in {@link #parentEdge}, where {@code parentEdge[t] == -1} means none exists. */
+        /**
+         * Leaves the path in {@link #parentEdge}, where {@code parentEdge[t] == -1} means none exists.
+         * Stops on reaching {@code t}, whose parent edge is fixed from then on, and marks visits with
+         * {@link #epoch} so that no sweep clears an array.
+         */
         private void bfsAugmentingPath(int s, int t) {
-            Arrays.fill(parentEdge, -1);
-            Arrays.fill(visited, false);
-            visited[s] = true;
+            int stamp = ++epoch;
+            parentEdge[t] = -1;
+            visitedAt[s] = stamp;
             int head = 0;
             int tail = 0;
             queue[tail++] = s;
@@ -199,9 +206,10 @@ final class GlobalCardinalityPropagation {
                 for (int i = 0, size = adjSize[u]; i < size; i++) {
                     int e = row[i];
                     int w = edgeTo[e];
-                    if (capacity[e] > 0 && !visited[w]) {
-                        visited[w] = true;
+                    if (capacity[e] > 0 && visitedAt[w] != stamp) {
+                        visitedAt[w] = stamp;
                         parentEdge[w] = e;
+                        if (w == t) return;
                         queue[tail++] = w;
                     }
                 }
@@ -234,9 +242,9 @@ final class GlobalCardinalityPropagation {
     /**
      * The feasibility flow computed over {@link FlowNetwork}, shared by {@code propagate} and
      * {@code explainInfeasible} callers so the flow-with-lower-bounds computation lives in exactly
-     * one place. {@link #varEdgeIndex} records each variable's candidate edges (as forward-edge
-     * indices into {@link #flow}) so both callers can query which candidate currently carries flow
-     * without recomputing the network. {@link #untrackedToSinkEdge} and
+     * one place. {@code candidateEdges[i][k]} is the forward edge, in {@link #flow}, from variable
+     * {@code i} to its candidate {@code network.varAdj()[i][k]}, so both callers can query which
+     * candidate currently carries flow without recomputing the network. {@link #untrackedToSinkEdge} and
      * {@link #excessEdgeByTrackedIndex} expose the two edge families {@link #buildResidualGraph}
      * needs to represent {@code sinkOriginal}'s own residual capacity; {@code
      * excessEdgeByTrackedIndex[k]} is {@code -1} when tracked value {@code k}'s range has
@@ -244,11 +252,8 @@ final class GlobalCardinalityPropagation {
      * zero-reduced-capacity edge).
      */
     record FlowResult<T>(FlowNetwork<T> network, MaxFlow flow, boolean feasible,
-                          List<List<CandidateEdge>> varEdgeIndex, int superSource,
+                          int[][] candidateEdges, int superSource,
                           int sinkOriginal, int untrackedToSinkEdge, int[] excessEdgeByTrackedIndex) {}
-
-    /** One variable's candidate: which node it would route to, and that edge's forward index into {@link MaxFlow}. */
-    private record CandidateEdge(int candidate, int forwardEdge) {}
 
     /**
      * Builds the reduced flow-with-lower-bounds network (the standard supersource/supersink
@@ -278,7 +283,7 @@ final class GlobalCardinalityPropagation {
         for (int v : network.lo()) sumLo += v;
 
         int candidateEdgeCount = 0;
-        for (List<Integer> adj : network.varAdj()) candidateEdgeCount += adj.size();
+        for (int[] adj : network.varAdj()) candidateEdgeCount += adj.length;
         // edges: n (S'->var) + 1 (S'->T) + candidateEdges (var->tracked/untracked) + 1 (U->T)
         // + t (trackedValue->T', forced lo portion) + t (trackedValue->T, excess hi-lo portion,
         // only some actually added) + 1 (T->S) + 1 (S->T'); each addEdge allocates 2 slots.
@@ -289,14 +294,11 @@ final class GlobalCardinalityPropagation {
         for (int i = 0; i < n; i++) sourceToVarEdge[i] = flow.addEdge(superSource, i, 1);
         int sourceToSinkOriginalEdge = flow.addEdge(superSource, sinkOriginal, sumLo);
 
-        List<List<CandidateEdge>> varEdgeIndex = new ArrayList<>(n);
+        int[][] candidateEdges = new int[n][];
         for (int i = 0; i < n; i++) {
-            List<Integer> adj = network.varAdj().get(i);
-            List<CandidateEdge> candidates = new ArrayList<>(adj.size());
-            for (int candidate : adj) {
-                candidates.add(new CandidateEdge(candidate, flow.addEdge(i, candidate, 1)));
-            }
-            varEdgeIndex.add(candidates);
+            int[] adj = network.varAdj()[i];
+            candidateEdges[i] = new int[adj.length];
+            for (int k = 0; k < adj.length; k++) candidateEdges[i][k] = flow.addEdge(i, adj[k], 1);
         }
 
         int untrackedToSinkEdge = flow.addEdge(untrackedNode, sinkOriginal, n);
@@ -313,11 +315,11 @@ final class GlobalCardinalityPropagation {
         int sourceToSuperSinkEdge = flow.addEdge(sourceOriginal, superSink, n);
 
         int required = n + sumLo;
-        int achieved = greedyWarmStart(flow, varEdgeIndex, sourceToVarEdge, trackedToSuperSinkEdge,
+        int achieved = greedyWarmStart(flow, network.varAdj(), candidateEdges, sourceToVarEdge, trackedToSuperSinkEdge,
                 sourceToSinkOriginalEdge, sinkToSourceEdge, sourceToSuperSinkEdge, n)
                 + flow.maxflow(superSource, superSink);
 
-        return new FlowResult<>(network, flow, achieved == required, varEdgeIndex, superSource,
+        return new FlowResult<>(network, flow, achieved == required, candidateEdges, superSource,
                 sinkOriginal, untrackedToSinkEdge, excessEdgeByTrackedIndex);
     }
 
@@ -342,20 +344,20 @@ final class GlobalCardinalityPropagation {
      *
      * @return how much flow was placed, to be added to what {@link MaxFlow#maxflow} finds next
      */
-    private static int greedyWarmStart(MaxFlow flow, List<List<CandidateEdge>> varEdgeIndex,
+    private static int greedyWarmStart(MaxFlow flow, int[][] varAdj, int[][] candidateEdges,
                                             int[] sourceToVarEdge, int[] trackedToSuperSinkEdge,
                                             int sourceToSinkOriginalEdge, int sinkToSourceEdge,
                                             int sourceToSuperSinkEdge, int n) {
         int placed = 0;
         for (int i = 0; i < n; i++) {
-            for (CandidateEdge edge : varEdgeIndex.get(i)) {
+            for (int k = 0; k < varAdj[i].length; k++) {
                 // Candidates are numbered from n, tracked values first, so this is the tracked index
                 // and equals t exactly for the merged untracked node -- the one candidate this shape
                 // doesn't cover, since its route to the sink runs through sinkOriginal. Left to the
                 // search below.
-                int trackedIndex = edge.candidate() - n;
+                int trackedIndex = varAdj[i][k] - n;
                 if (trackedIndex == trackedToSuperSinkEdge.length) continue;
-                int pushed = flow.pushPath(sourceToVarEdge[i], edge.forwardEdge(),
+                int pushed = flow.pushPath(sourceToVarEdge[i], candidateEdges[i][k],
                         trackedToSuperSinkEdge[trackedIndex]);
                 placed += pushed;
                 if (pushed > 0) break;
@@ -379,18 +381,18 @@ final class GlobalCardinalityPropagation {
      * through {@code sinkOriginal}), safely omittable only for an all-exact-count network (every
      * edge's reduced capacity would be zero either way).
      */
-    private static <T> List<List<Integer>> buildResidualGraph(FlowResult<T> result) {
+    private static <T> IntDigraph buildResidualGraph(FlowResult<T> result) {
         int bipartiteNodes = result.network().bipartiteNodeCount();
         int sinkNode = bipartiteNodes;
-        List<List<Integer>> graph = new ArrayList<>(bipartiteNodes + 1);
-        for (int i = 0; i < bipartiteNodes + 1; i++) graph.add(new ArrayList<>());
+        IntDigraph graph = new IntDigraph(bipartiteNodes + 1);
 
-        for (int i = 0; i < result.network().vars().size(); i++) {
-            for (CandidateEdge edge : result.varEdgeIndex().get(i)) {
-                if (result.flow().hasFlow(edge.forwardEdge())) {
-                    graph.get(edge.candidate()).add(i);
+        int[][] varAdj = result.network().varAdj();
+        for (int i = 0; i < varAdj.length; i++) {
+            for (int k = 0; k < varAdj[i].length; k++) {
+                if (result.flow().hasFlow(result.candidateEdges()[i][k])) {
+                    graph.add(varAdj[i][k], i);
                 } else {
-                    graph.get(i).add(edge.candidate());
+                    graph.add(i, varAdj[i][k]);
                 }
             }
         }
@@ -408,9 +410,9 @@ final class GlobalCardinalityPropagation {
         return graph;
     }
 
-    private static void addResidualBothWays(List<List<Integer>> graph, MaxFlow flow, int forwardEdge, int from, int to) {
-        if (flow.hasResidualCapacity(forwardEdge)) graph.get(from).add(to);
-        if (flow.hasFlow(forwardEdge)) graph.get(to).add(from);
+    private static void addResidualBothWays(IntDigraph graph, MaxFlow flow, int forwardEdge, int from, int to) {
+        if (flow.hasResidualCapacity(forwardEdge)) graph.add(from, to);
+        if (flow.hasFlow(forwardEdge)) graph.add(to, from);
     }
 
     /**
@@ -431,18 +433,18 @@ final class GlobalCardinalityPropagation {
     @SuppressWarnings("unchecked")
     static <T> Map<Variable<?>, Domain<?>> propagateFromFlow(FlowResult<T> result, Set<T> trackedValueSet,
                                                                Map<Variable<?>, Domain<?>> domains) {
-        List<List<Integer>> residual = buildResidualGraph(result);
-        int[] scc = TarjanSCC.compute(residual, result.network().bipartiteNodeCount() + 1);
+        int[] scc = TarjanSCC.compute(buildResidualGraph(result));
         int untrackedNode = result.network().untrackedNode();
+        int[][] varAdj = result.network().varAdj();
 
         Map<Variable<?>, Domain<?>> updates = new HashMap<>();
-        for (int i = 0; i < result.network().vars().size(); i++) {
+        for (int i = 0; i < varAdj.length; i++) {
             Variable<T> var = result.network().vars().get(i);
             DiscreteDomain<T> dom = (DiscreteDomain<T>) domains.get(var);
             DiscreteDomain.Builder<T> builder = null;
-            for (CandidateEdge edge : result.varEdgeIndex().get(i)) {
-                int candidate = edge.candidate();
-                if (result.flow().hasFlow(edge.forwardEdge()) || scc[i] == scc[candidate]) continue;
+            for (int k = 0; k < varAdj[i].length; k++) {
+                int candidate = varAdj[i][k];
+                if (result.flow().hasFlow(result.candidateEdges()[i][k]) || scc[i] == scc[candidate]) continue;
                 if (builder == null) builder = dom.toBuilder();
                 if (candidate == untrackedNode) {
                     for (T val : dom.toList()) {
