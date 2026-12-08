@@ -20,9 +20,9 @@ import java.util.function.BiConsumer;
  * <p>
  * The entries sit in two arrays in insertion order, so iteration is as deterministic as the order they
  * were put in, which a hash map's is only if its keys' hash codes are. A table of slots, addressed by
- * the variable's index and probed linearly, says which entry a key is: a lookup is the index masked,
+ * the variable's index and probed linearly, says which entry a key is: a lookup is one multiplication,
  * one read of the table and one identity comparison, with no hash code, no {@code equals} and no node
- * to chase. Indices that are consecutive, as a problem's mostly are, never share a slot.
+ * to chase.
  * <p>
  * A key is found only if it is exactly one of the map's own, like {@link Variable} equality itself.
  * Entries can be added or replaced but not removed: these maps only ever accumulate narrowings.
@@ -90,7 +90,7 @@ public final class VariableMap<V> extends AbstractMap<Variable<?>, V> {
     private int find(Object key) {
         if (key instanceof Variable<?> variable) {
             int mask = table.length - 1;
-            for (int slot = variable.getIndex() & mask; ; slot = (slot + 1) & mask) {
+            for (int slot = home(variable); ; slot = (slot + 1) & mask) {
                 int entry = table[slot];
                 if (entry == 0) {
                     return -1;
@@ -139,10 +139,20 @@ public final class VariableMap<V> extends AbstractMap<Variable<?>, V> {
         return null;
     }
 
+    /**
+     * The first slot probed for {@code variable}: its index times the golden-ratio constant, top bits
+     * kept. Consecutive indices land far apart, so a map holding many of them leaves gaps that end a
+     * probe soon; masking the index instead packed them into one solid run, which a lookup of any
+     * index landing inside it walked to the end.
+     */
+    private int home(Variable<?> variable) {
+        return (variable.getIndex() * 0x9E3779B9) >>> Integer.numberOfLeadingZeros(table.length - 1);
+    }
+
     /** Records entry number {@code entry} in the first free slot of its probe sequence. */
     private void place(int entry) {
         int mask = table.length - 1;
-        int slot = keys[entry].getIndex() & mask;
+        int slot = home(keys[entry]);
         while (table[slot] != 0) {
             slot = (slot + 1) & mask;
         }
