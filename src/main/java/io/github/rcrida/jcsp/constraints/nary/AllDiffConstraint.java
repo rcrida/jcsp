@@ -8,8 +8,10 @@ import io.github.rcrida.jcsp.constraints.binary.BinaryConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryNotEqualsConstraint;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.domains.NumericDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
@@ -105,31 +107,77 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
                                    int[][] varAdj, int[] matchVar, int[] matchVal,
                                    int matchingSize) {}
 
+    /**
+     * Numbers the values of one matching's domains in the order {@link #add} first sees them: by
+     * offset from the smallest when every domain is a {@link NumericDomain} of {@link Integer}s over a
+     * span at most {@link #DENSE_FACTOR} times their total size, by hash otherwise.
+     */
+    private static final class ValueIndex {
+        static final int DENSE_FACTOR = 4;
+
+        final List<Object> values = new ArrayList<>();
+        private final int min;
+        /** Per offset from {@link #min}, the value's number plus one; zero for a value not yet seen. */
+        private final int @Nullable [] byOffset;
+        private final @Nullable Map<Object, Integer> byHash;
+
+        private ValueIndex(int min, int @Nullable [] byOffset) {
+            this.min = min;
+            this.byOffset = byOffset;
+            this.byHash = byOffset == null ? new HashMap<>() : null;
+        }
+
+        static ValueIndex over(DiscreteDomain<?>[] domains) {
+            long min = Long.MAX_VALUE, max = Long.MIN_VALUE, total = 0;
+            for (DiscreteDomain<?> domain : domains) {
+                if (domain.isEmpty()) continue;
+                if (!(domain instanceof NumericDomain<?> numeric && numeric.getMin() instanceof Integer low)) {
+                    return new ValueIndex(0, null);
+                }
+                min = Math.min(min, low);
+                max = Math.max(max, (Integer) numeric.getMax());
+                total += domain.size();
+            }
+            if (total == 0 || max - min + 1 > DENSE_FACTOR * total) return new ValueIndex(0, null);
+            return new ValueIndex((int) min, new int[(int) (max - min + 1)]);
+        }
+
+        /** {@code value}'s number, numbering it next if it is new. */
+        int add(Object value) {
+            if (byOffset == null) return byHash.computeIfAbsent(value, key -> addNew(value));
+            int offset = (Integer) value - min;
+            if (byOffset[offset] == 0) byOffset[offset] = addNew(value) + 1;
+            return byOffset[offset] - 1;
+        }
+
+        /** The number of {@code value}, which {@link #add} has seen. */
+        int indexOf(Object value) {
+            return byOffset == null ? byHash.get(value) : byOffset[(Integer) value - min] - 1;
+        }
+
+        private int addNew(Object value) {
+            values.add(value);
+            return values.size() - 1;
+        }
+    }
+
     @SuppressWarnings("unchecked")
     private MatchingResult computeMatching(Map<Variable<?>, Domain<?>> domains) {
         List<Variable<T>> vars = new ArrayList<>((Set<Variable<T>>) (Set<?>) getVariables());
         int n = vars.size();
 
-        List<Object> valueList = new ArrayList<>();
-        Map<Object, Integer> valueIndex = new LinkedHashMap<>();
-        for (Variable<T> v : vars) {
-            DiscreteDomain<T> dom = (DiscreteDomain<T>) domains.get(v);
-            for (T val : dom.toList()) {
-                if (!valueIndex.containsKey(val)) {
-                    valueIndex.put(val, valueList.size());
-                    valueList.add(val);
-                }
-            }
-        }
-        int m = valueList.size();
-
+        DiscreteDomain<T>[] doms = new DiscreteDomain[n];
+        for (int i = 0; i < n; i++) doms[i] = (DiscreteDomain<T>) domains.get(vars.get(i));
+        ValueIndex valueIndex = ValueIndex.over(doms);
         int[][] varAdj = new int[n][];
         for (int i = 0; i < n; i++) {
-            List<T> values = ((DiscreteDomain<T>) domains.get(vars.get(i))).toList();
+            List<T> values = doms[i].toList();
             int[] adjacent = new int[values.size()];
-            for (int k = 0; k < adjacent.length; k++) adjacent[k] = valueIndex.get(values.get(k));
+            for (int k = 0; k < adjacent.length; k++) adjacent[k] = valueIndex.add(values.get(k));
             varAdj[i] = adjacent;
         }
+        List<Object> valueList = valueIndex.values;
+        int m = valueList.size();
 
         int[] matchVar = new int[n];
         int[] matchVal = new int[m];
@@ -141,9 +189,10 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
         int matchingSize = 0;
         Object[] previous = lastMatching.get();
         for (int i = 0; i < n && i < previous.length; i++) {
-            Integer j = previous[i] == null ? null : valueIndex.get(previous[i]);
-            // A snapshot is injective, so no earlier variable has claimed j yet.
-            if (j != null && domains.get(vars.get(i)).contains(previous[i])) {
+            // The domain still holds the value, so the index has numbered it; and a snapshot is
+            // injective, so no earlier variable has claimed it yet.
+            if (previous[i] != null && doms[i].contains(previous[i])) {
+                int j = valueIndex.indexOf(previous[i]);
                 matchVar[i] = j;
                 matchVal[j] = i;
                 matchingSize++;

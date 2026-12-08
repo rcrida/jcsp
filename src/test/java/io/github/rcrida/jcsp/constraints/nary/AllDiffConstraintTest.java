@@ -13,6 +13,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -321,5 +322,31 @@ public class AllDiffConstraintTest {
             assertThat(warm.propagate(domains)).as("trial %d %s", trial, domains).isEqualTo(expected);
         }
         assertThat(infeasible).isPositive();
+    }
+
+    @Test
+    void propagate_valuesNumberedByHash_pruneAsValuesNumberedByOffsetDo() {
+        Variable.Factory factory = new Variable.Factory();
+        Variable<Long> l1 = factory.create("l1"), l2 = factory.create("l2"), l3 = factory.create("l3");
+        Variable<Integer> i1 = factory.create("i1"), i2 = factory.create("i2"), i3 = factory.create("i3");
+        // Longs are not numbered by offset, and neither are integers spread far wider than their count.
+        var longs = AllDiffConstraint.<Long>builder().variables(Set.of(l1, l2, l3)).build();
+        var spread = AllDiffConstraint.<Integer>builder().variables(Set.of(i1, i2, i3)).build();
+
+        assertThat(longs.propagate(Map.of(l1, NumericDiscreteDomain.of(1L, 2L), l2, NumericDiscreteDomain.of(1L, 2L),
+                l3, NumericDiscreteDomain.of(1L, 2L, 3L))).orElseThrow())
+                .isEqualTo(Map.of(l3, NumericDiscreteDomain.of(3L)));
+        assertThat(spread.propagate(Map.of(i1, NumericDiscreteDomain.of(0, 1000), i2, NumericDiscreteDomain.of(0, 1000),
+                i3, NumericDiscreteDomain.of(0, 1000, 5000))).orElseThrow())
+                .isEqualTo(Map.of(i3, NumericDiscreteDomain.of(5000)));
+    }
+
+    @Test
+    void propagate_noValueLeftAnywhere_isInfeasible() {
+        Variable.Factory factory = new Variable.Factory();
+        Variable<Integer> a = factory.create("a"), b = factory.create("b");
+        var constraint = AllDiffConstraint.<Integer>builder().variables(Set.of(a, b)).build();
+
+        assertThat(constraint.propagate(Map.of(a, DiscreteDomain.<Integer>of(), b, DiscreteDomain.<Integer>of()))).isEmpty();
     }
 }
