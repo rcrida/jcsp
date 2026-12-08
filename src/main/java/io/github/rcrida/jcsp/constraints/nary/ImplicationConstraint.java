@@ -92,7 +92,7 @@ public class ImplicationConstraint extends NaryConstraint implements Propagatabl
 
         boolean bodyProvenUnsatisfiable = bodyFullyDetermined(domains)
                 ? !bodySatisfied(domains)
-                : body instanceof Propagatable propagatableBody && propagatableBody.propagate(domains).isEmpty();
+                : body instanceof Propagatable propagatableBody && propagatableBody.isNecessarilyViolated(domains);
         if (bodyProvenUnsatisfiable) {
             return Optional.of(Map.of(indicator, forceIndicatorFalse(indicatorDomain)));
         }

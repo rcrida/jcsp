@@ -9,6 +9,7 @@ import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
 import io.github.rcrida.jcsp.constraints.nary.ValueSetNogoodConstraint;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.domains.NumericDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.SuperBuilder;
@@ -175,6 +176,37 @@ public class BinaryOffsetConstraint<N extends Number> extends BinaryConstraint<N
         if (narrowed.isEmpty()) return false;
         updated.put(variable, narrowed);
         return true;
+    }
+
+    /**
+     * {@link #propagate}'s answer from the bounds alone, for integral values under an ordering
+     * operator: narrowing leaves each side's own extreme in place unless the other side's opposite
+     * extreme excludes it, and a strict operator then loses the one point where both have collapsed
+     * onto equality. {@link Operator#EQ}, {@link Operator#NEQ} and other values ask
+     * {@link #propagate}.
+     */
+    @Override
+    @SuppressWarnings("unchecked")
+    public boolean isNecessarilyViolated(Map<Variable<?>, Domain<?>> domains) {
+        if (operator == Operator.EQ || operator == Operator.NEQ || !isExactIntegral(offset)
+                || !(domains.get(getLeft()) instanceof NumericDomain<?> left)
+                || !(domains.get(getRight()) instanceof NumericDomain<?> right)
+                || !isExactIntegral(left.getMin()) || !isExactIntegral(left.getMax())
+                || !isExactIntegral(right.getMin()) || !isExactIntegral(right.getMax())) {
+            return Propagatable.super.isNecessarilyViolated(domains);
+        }
+        double o = offset.doubleValue();
+        if (operator == Operator.LEQ || operator == Operator.LT) {
+            double gap = right.getMax().doubleValue() - (left.getMin().doubleValue() + o);
+            return operator == Operator.LT ? gap <= 0 : gap < 0;
+        }
+        double gap = left.getMax().doubleValue() + o - right.getMin().doubleValue();
+        return operator == Operator.GT ? gap <= 0 : gap < 0;
+    }
+
+    /** An integral value small enough that every sum and difference of two of them is exact in a double. */
+    private static boolean isExactIntegral(Number number) {
+        return isIntegral(number) && Math.abs(number.longValue()) < (1L << 51);
     }
 
     private static boolean isIntegral(Number number) {

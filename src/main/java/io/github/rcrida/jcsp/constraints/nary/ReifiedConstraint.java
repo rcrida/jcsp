@@ -147,12 +147,12 @@ public class ReifiedConstraint extends NaryConstraint implements BinaryDecomposa
             if (propagatableBody.isNecessarilySatisfied(domains)) {
                 return Optional.of(Map.of(indicator, forceIndicator(indicatorDomain, true)));
             }
-            if (propagatableBody.propagate(domains).isEmpty()) {
+            if (propagatableBody.isNecessarilyViolated(domains)) {
                 return Optional.of(Map.of(indicator, forceIndicator(indicatorDomain, false)));
             }
         }
         Optional<Propagatable> negated = negation();
-        if (negated.isPresent() && negated.get().propagate(domains).isEmpty()) {
+        if (negated.isPresent() && negated.get().isNecessarilyViolated(domains)) {
             return Optional.of(Map.of(indicator, forceIndicator(indicatorDomain, true)));
         }
         return Optional.of(Map.of());

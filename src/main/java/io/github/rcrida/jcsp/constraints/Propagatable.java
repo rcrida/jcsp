@@ -90,6 +90,15 @@ public interface Propagatable {
     }
 
     /**
+     * Whether {@link #propagate} would report {@code domains} infeasible, for a caller that wants
+     * only that answer and not the narrowed domains. The default runs {@link #propagate}; a
+     * constraint that can give the same answer without building any domain overrides it.
+     */
+    default boolean isNecessarilyViolated(Map<Variable<?>, Domain<?>> domains) {
+        return propagate(domains).isEmpty();
+    }
+
+    /**
      * If {@code domain} is a singleton, records its sole value against {@code variable} in
      * {@code reason}. Sound only when {@code variable} being pinned to that value is, on its own,
      * a fully self-contained explanation for the failure being cited — i.e. every other variable

@@ -399,6 +399,63 @@ public class BinaryOffsetConstraintTest {
         }
     }
 
+    /** The bounds-only answer must be exactly whether any pair of values satisfies the constraint. */
+    @ParameterizedTest
+    @MethodSource("integralTypes")
+    void isNecessarilyViolated_agreesWithEveryPairOfValues(java.util.function.IntFunction<Number> type) {
+        var random = new java.util.Random(37);
+        for (int trial = 0; trial < 600; trial++) {
+            Operator operator = Operator.values()[random.nextInt(Operator.values().length)];
+            Number offset = type.apply(random.nextInt(13) - 6);
+            java.util.List<Number> lefts = new java.util.ArrayList<>(), rights = new java.util.ArrayList<>();
+            for (int v = 0; v < 10; v++) {
+                if (random.nextInt(4) == 0) lefts.add(type.apply(v));
+                if (random.nextInt(4) == 0) rights.add(type.apply(v));
+            }
+            if (lefts.isEmpty()) lefts.add(type.apply(random.nextInt(10)));
+            if (rights.isEmpty()) rights.add(type.apply(random.nextInt(10)));
+            var constraint = BinaryOffsetConstraint.<Number>of(LEFT, offset, operator, RIGHT);
+            Map<Variable<?>, Domain<?>> domains = Map.of(LEFT, NumericDiscreteDomain.of(lefts.toArray(Number[]::new)),
+                    RIGHT, NumericDiscreteDomain.of(rights.toArray(Number[]::new)));
+
+            boolean anyPair = lefts.stream().anyMatch(l -> rights.stream().anyMatch(r -> constraint.isSatisfiedBy(l, r)));
+            String trialName = "trial %d: %s %s %s, left %s, right %s".formatted(trial, operator, offset,
+                    type.apply(0).getClass().getSimpleName(), lefts, rights);
+            boolean violated = constraint.isNecessarilyViolated(domains);
+            assertThat(violated).as(trialName).isEqualTo(constraint.propagate(domains).isEmpty());
+            // EQ's propagation is bounds only, so it alone may miss a gapped domain's lack of pairs.
+            if (operator != Operator.EQ) assertThat(violated).as(trialName).isEqualTo(!anyPair);
+        }
+    }
+
+    @Test
+    void isNecessarilyViolated_outsideExactIntegralBoundsAsksPropagate() {
+        var lt = BinaryOffsetConstraint.<Number>of(LEFT, 1, Operator.LT, RIGHT);
+        // Fractional values, an interval and values too large for exact sums.
+        assertThat(lt.isNecessarilyViolated(Map.of(LEFT, NumericDiscreteDomain.of(2.5),
+                RIGHT, NumericDiscreteDomain.of(3.5)))).isTrue();
+        assertThat(lt.isNecessarilyViolated(Map.of(LEFT, new IntervalDomain(0, 1),
+                RIGHT, NumericDiscreteDomain.of(5)))).isFalse();
+        assertThat(lt.isNecessarilyViolated(Map.of(LEFT, NumericDiscreteDomain.of(1),
+                RIGHT, new IntervalDomain(0, 1)))).isTrue();
+        assertThat(lt.isNecessarilyViolated(Map.of(LEFT, DiscreteDomain.<Number>of(1, 2),
+                RIGHT, NumericDiscreteDomain.of(3)))).isFalse();
+        assertThat(lt.isNecessarilyViolated(Map.of(LEFT, NumericDiscreteDomain.of(2),
+                RIGHT, DiscreteDomain.<Number>of(1, 3)))).isTrue();
+        var big = BinaryOffsetConstraint.<Number>of(LEFT, 1L, Operator.LEQ, RIGHT);
+        assertThat(big.isNecessarilyViolated(Map.of(LEFT, NumericDiscreteDomain.of(1L << 60),
+                RIGHT, NumericDiscreteDomain.of(0L)))).isTrue();
+        assertThat(big.isNecessarilyViolated(Map.of(LEFT, NumericDiscreteDomain.of(0L, 1L << 60),
+                RIGHT, NumericDiscreteDomain.of(5L)))).isFalse();
+        assertThat(big.isNecessarilyViolated(Map.of(LEFT, NumericDiscreteDomain.of(0L),
+                RIGHT, NumericDiscreteDomain.of(-(1L << 60))))).isTrue();
+        assertThat(big.isNecessarilyViolated(Map.of(LEFT, NumericDiscreteDomain.of(0L),
+                RIGHT, NumericDiscreteDomain.of(5L, 1L << 60)))).isFalse();
+        var fractionalOffset = BinaryOffsetConstraint.<Number>of(LEFT, 0.5, Operator.LEQ, RIGHT);
+        assertThat(fractionalOffset.isNecessarilyViolated(Map.of(LEFT, NumericDiscreteDomain.of(1.0),
+                RIGHT, NumericDiscreteDomain.of(1.0)))).isTrue();
+    }
+
     @Test
     void propagate_integralOffsetOverFractionalValues_checksEveryValue() {
         var constraint = BinaryOffsetConstraint.<Number>of(LEFT, 1, Operator.LT, RIGHT);

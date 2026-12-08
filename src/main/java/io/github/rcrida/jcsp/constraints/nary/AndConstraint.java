@@ -80,7 +80,7 @@ public class AndConstraint extends NaryConstraint implements Propagatable, Negat
     boolean isEntailed(@NonNull Constraint conjunct, @NonNull Map<Variable<?>, Domain<?>> domains) {
         if (conjunct instanceof Propagatable p && p.isNecessarilySatisfied(domains)) return true;
         Propagatable negation = negationOf(conjunct);
-        if (negation != null && negation.propagate(domains).isEmpty()) return true;
+        if (negation != null && negation.isNecessarilyViolated(domains)) return true;
         Map<Variable<?>, Object> singletons = Propagatable.allSingletonReason(conjunct.getVariables(), domains);
         return singletons.size() == conjunct.getVariables().size() && conjunct.isSatisfiedBy(Valuation.of(singletons));
     }
