@@ -165,6 +165,36 @@ public class NaryTuplesConstraintTest {
     }
 
     @Test
+    void propagate_valueOfAnotherTypeHasNoSupportInAnIntegerTable() {
+        Variable<Object> w = F.create("w");
+        var table = NaryTuplesConstraint.of(Set.of(
+                Assignment.of(Map.of(w, 1, y, 2, z, 3)), Assignment.of(Map.of(w, 2, y, 3, z, 1))));
+        Map<Variable<?>, Domain<?>> domains = Map.of(
+                w, DiscreteDomain.of((Object) 1, "one"), y, IntRangeDomain.of(1, 3), z, IntRangeDomain.of(1, 3));
+
+        var updated = table.propagate(domains).orElseThrow();
+
+        assertThat(updated.get(w)).isEqualTo(DiscreteDomain.of((Object) 1));
+        assertThat(updated.get(y)).isEqualTo(DiscreteDomain.of(2));
+        assertThat(updated.get(z)).isEqualTo(DiscreteDomain.of(3));
+    }
+
+    @Test
+    void propagate_valuesTooFarApartToIndexByOffsetAreFoundByHash() {
+        int far = BinaryTableSupport.MAX_SPAN;
+        var table = NaryTuplesConstraint.of(Set.of(
+                Assignment.of(Map.of(x, 0, y, 2, z, 3)), Assignment.of(Map.of(x, far, y, 3, z, 1))));
+        Map<Variable<?>, Domain<?>> domains = Map.of(
+                x, DiscreteDomain.of(0, 1, far), y, IntRangeDomain.of(1, 3), z, DiscreteDomain.of(1));
+
+        var updated = table.propagate(domains).orElseThrow();
+
+        assertThat(updated.get(x)).isEqualTo(DiscreteDomain.of(far));
+        assertThat(updated.get(y)).isEqualTo(DiscreteDomain.of(3));
+        assertThat(updated).doesNotContainKey(z);
+    }
+
+    @Test
     void solver_findsExactTupleSolutions() {
         // Domain is 1-3 for all variables; only cyclic permutations of (1,2,3) are allowed.
         var csp = ConstraintSatisfactionProblem.builder()
