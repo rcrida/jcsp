@@ -260,7 +260,8 @@ public class DomWdegLubySearch implements Solver {
                 log.info("dom/wdeg+Luby: UNSAT confirmed at restart {}", k);
                 return Optional.empty();
             } catch (BudgetExceeded ignored) {
-                log.debug("dom/wdeg+Luby: budget {} exceeded at restart {}, restarting", budget, k);
+                log.debug("dom/wdeg+Luby: budget {} exceeded at restart {}, deepest {} of {} variables, restarting",
+                        budget, k, phaseMemory.bestDepth(), csp.getVariableDomains().size());
                 statistics.addRestarts(1);
                 listener.onRestart(k);
                 memory.restarted(statistics.getBacktracks() - backtracksAtStart);
