@@ -15,7 +15,7 @@ Before adding a paragraph here, check whether it's actually Javadoc-shaped (put 
 <dependency>
     <groupId>io.github.rcrida</groupId>
     <artifactId>jcsp</artifactId>
-    <version>6.1.1</version>
+    <version>6.2.0</version>
 </dependency>
 ```
 

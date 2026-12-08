@@ -2,6 +2,15 @@
 
 What changes for a caller in each release that changed anything visible. Newest first.
 
+## Upgrading from 6.1.1
+
+Nothing is removed or changed incompatibly, and no solution set changes; on the benchmark instances checked, node counts are unchanged too. The additions:
+
+- **`IncrementalPropagatable`** is an opt-in `Propagatable` for a constraint that can keep what it derives from the domains and bring it up to date from the variables that changed (`initialState`, `update`, `propagateFrom`). The fixpoint keeps that state, a `PropagatorState`, with the domains it describes, in `PropagatorStates`, and the next fixpoint over them starts from it ([ADR-0085](adr/0085-incremental-propagator-state-is-handed-over-with-the-domains.md)). `CountConstraint` and `CountVariableConstraint` implement it, with `ValueCount.State`; every other caller still uses `propagate`. `ConstraintSatisfactionProblem.withDomains(Map, PropagatorStates)`, `getPropagatorStates` and `propagatorStatesOwner`, and `DomainOverlay`'s `isOver`, `runStates` and `collectedStates`, carry it.
+- **`BinaryConstraint.hasSupportAlongArc`** answers arc consistency's per-value support question; by default it tries the other side's values in turn, as `AC3` did. `BinaryElementConstraint` overrides it with an index of where each array value sits. A subclass that can find a support directly may override it, with the same answer.
+- **`Propagatable.isNecessarilyViolated`** says whether a constraint cannot hold over the given domains; by default, whether `propagate` finds them infeasible. Reification asks it of its body, and `BinaryOffsetConstraint` answers its comparisons from the bounds.
+- **A global cardinality constraint's violating subset can differ.** Its flow now places more of the flow before searching, so an infeasible network can cite a different, equally valid, subset in its explanation.
+
 ## Upgrading from 6.1
 
 - **An LP relaxation the solver didn't decide no longer prunes or bounds.** `LpModelBuilder.solve` used to return `Optional.empty()`, meaning infeasible, for any LP that ojAlgo reported as not feasible, `FAILED` and `INVALID` included, and took a merely `FEASIBLE`, `APPROXIMATE` or `UNBOUNDED` result's value as a lower bound. Either could cut search nodes that held better solutions. It now returns empty only for `INFEASIBLE`, a bound only for an optimal solve, and the new `LpBound.UNKNOWN` (a lower bound of negative infinity with no solution) for anything else. A caller of `LpModelBuilder.solve` that treated every present result as finite should check for `UNKNOWN`.

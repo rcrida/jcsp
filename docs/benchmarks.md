@@ -33,6 +33,29 @@ so a rerun of the same build on the same machine explores the same search, but t
 few percent between runs, and a sub-second time by much more. Compare releases on the same
 machine; "Answered" counts a solution, an optimum or a proof of unsatisfiability.
 
+## 6.2.0
+
+Apple M5 (10 cores, 32 GB), JDK 25.0.2.
+
+| Folder | Instances | Answered | Solve time (s) |
+|---|---:|---:|---:|
+| heldout/gap | 16 | 13 | 711.0 |
+| heldout/perf | 19 | 19 | 202.6 |
+| heldout/quick | 26 | 26 | 32.1 |
+| measured/gap | 7 | 5 | 230.5 |
+| measured/perf | 13 | 13 | 149.0 |
+| measured/quick | 16 | 16 | 19.3 |
+| **Total** | 97 | 92 | 1344.5 |
+
+24 of the 37 optimization instances were proven optimal. Measured back to back with 6.1.1, which
+took 1451.8s in the same session, total solve time fell 7.4%, and heldout/perf's 30% (289.4s →
+202.6s), with every answer and objective unchanged. The largest gains: CalvinPuzzle-table-07 33.7s →
+6.2s, ItemsetMining-k1-anneal 32.7s → 7.0s, CrosswordDesign-04-4-rom 16.8s → 2.8s,
+RotatingRostering-044-2-3 31.8s → 18.0s, SolitaireBattleship-15-15-7-3 8.5s → 2.7s,
+Wordpress-04-06-500 7.9s → 2.5s and BlockModeling-transatlantic-02 12.1s → 9.5s; no instance slowed
+by more than 0.7s. The `SolutionChecker` mismatch on `measured/gap/RotatingRostering-044-2-3` is the
+checker bug described under 5.1.0.
+
 ## 6.1.1
 
 Apple M5 (10 cores, 32 GB), JDK 25.0.2.
