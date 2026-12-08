@@ -2,6 +2,11 @@
 
 What changes for a caller in each release that changed anything visible. Newest first.
 
+## Upgrading from 6.1
+
+- **An LP relaxation the solver didn't decide no longer prunes or bounds.** `LpModelBuilder.solve` used to return `Optional.empty()`, meaning infeasible, for any LP that ojAlgo reported as not feasible, `FAILED` and `INVALID` included, and took a merely `FEASIBLE`, `APPROXIMATE` or `UNBOUNDED` result's value as a lower bound. Either could cut search nodes that held better solutions. It now returns empty only for `INFEASIBLE`, a bound only for an optimal solve, and the new `LpBound.UNKNOWN` (a lower bound of negative infinity with no solution) for anything else. A caller of `LpModelBuilder.solve` that treated every present result as finite should check for `UNKNOWN`.
+- **ojAlgo is 57.7.0.** It fixes LP solves that reported feasible problems infeasible, which branch and bound read as a reason to prune. jcsp still runs on Java 21; ojAlgo 58 needs Java 22 and is not used.
+
 ## Upgrading from 6.0
 
 - **Offset and absolute-difference constraints prune more.** Once one side of a `BinaryOffsetConstraint` or `AbsoluteDifferenceConstraint` holds a single value, every value of the other side it rules out is removed, not only those outside the bounds. `NEQ` used to prune nothing, so in 6.0.0 a false reification indicator over either constraint narrowed nothing despite the note below.
