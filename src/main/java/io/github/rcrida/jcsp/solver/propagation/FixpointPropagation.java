@@ -502,6 +502,13 @@ public class FixpointPropagation {
          */
         private final boolean[] ownsDirty;
 
+        /**
+         * The set last unioned into an {@link #ownsDirty} slot. {@link #wake} offers one set to a
+         * watcher once per variable of it the watcher watches, and once the slot is its own copy
+         * the identity check against {@link #dirty} no longer recognises the repeats.
+         */
+        private final Set<Variable<?>>[] lastUnioned;
+
         @SuppressWarnings("unchecked")
         Worklist(List<ConstraintConsistency> propagators, Coverage coverage,
                   @Nullable Set<Variable<?>> initialSeed) {
@@ -514,6 +521,7 @@ public class FixpointPropagation {
             }
             this.dirty = new Set[propagators.size()];
             this.ownsDirty = new boolean[propagators.size()];
+            this.lastUnioned = new Set[propagators.size()];
             Arrays.fill(queued, true);
             if (initialSeed != null) {
                 // One frozen copy shared by every slot, rather than a copy per propagator. Copied
@@ -551,6 +559,7 @@ public class FixpointPropagation {
             boolean owned = ownsDirty[i];
             dirty[i] = null;
             ownsDirty[i] = false;
+            lastUnioned[i] = null;
             return owned ? Collections.unmodifiableSet(taken) : taken;
         }
 
@@ -598,12 +607,13 @@ public class FixpointPropagation {
             }
             // Already pending: null means a full scan is pending, which subsumes anything added, and
             // the identity check catches the same set arriving twice via two of its own variables.
-            if (dirty[i] == null || dirty[i] == changed) return;
+            if (dirty[i] == null || dirty[i] == changed || lastUnioned[i] == changed) return;
             if (!ownsDirty[i]) {
                 dirty[i] = new HashSet<>(dirty[i]);
                 ownsDirty[i] = true;
             }
             dirty[i].addAll(changed);
+            lastUnioned[i] = changed;
         }
     }
 
