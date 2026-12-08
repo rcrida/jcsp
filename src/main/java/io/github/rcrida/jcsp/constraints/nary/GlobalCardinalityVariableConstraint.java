@@ -171,7 +171,7 @@ public class GlobalCardinalityVariableConstraint<T> extends NaryConstraint imple
 
         for (T value : trackedValues) {
             Variable<Integer> target = targets.get(value);
-            ClassificationSupport.Classification<T> c = ClassificationSupport.classify(countedVariables, value::equals, domains);
+            ClassificationSupport.Classification<T> c = ClassificationSupport.classifyValue(countedVariables, value, domains);
             int definiteCount = c.definite().size();
             int maxCount = definiteCount + c.possible().size();
 

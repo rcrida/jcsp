@@ -36,11 +36,33 @@ final class ClassificationSupport {
         List<Variable<?>> impossible = new ArrayList<>();
         for (Variable<?> var : variables) {
             DiscreteDomain<T> dom = (DiscreteDomain<T>) domains.get(var);
-            if (!dom.stream().anyMatch(matches)) {
-                impossible.add(var);
-                continue;
+            boolean any = false, all = true;
+            for (T value : dom.asCollection()) {
+                if (matches.test(value)) any = true; else all = false;
+                if (any && !all) break;
             }
-            if (dom.stream().allMatch(matches)) definite.add((Variable<T>) var); else possible.add((Variable<T>) var);
+            if (!any) impossible.add(var);
+            else if (all) definite.add((Variable<T>) var);
+            else possible.add((Variable<T>) var);
+        }
+        return new Classification<>(definite, possible, impossible);
+    }
+
+    /**
+     * {@link #classify} for the predicate {@code value::equals}, from each domain's own membership
+     * test and size rather than its values: definite is the singleton {@code {value}}.
+     */
+    @SuppressWarnings("unchecked")
+    static <T> Classification<T> classifyValue(Collection<? extends Variable<?>> variables, T value,
+                                                Map<Variable<?>, Domain<?>> domains) {
+        List<Variable<T>> definite = new ArrayList<>();
+        List<Variable<T>> possible = new ArrayList<>();
+        List<Variable<?>> impossible = new ArrayList<>();
+        for (Variable<?> var : variables) {
+            Domain<?> dom = domains.get(var);
+            if (!dom.contains(value)) impossible.add(var);
+            else if (dom.isSingleton()) definite.add((Variable<T>) var);
+            else possible.add((Variable<T>) var);
         }
         return new Classification<>(definite, possible, impossible);
     }

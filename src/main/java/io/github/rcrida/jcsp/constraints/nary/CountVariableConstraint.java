@@ -109,7 +109,7 @@ public class CountVariableConstraint<T> extends NaryConstraint implements Propag
         boolean leqLike = operator == Operator.EQ || operator == Operator.LEQ;
         boolean geqLike = operator == Operator.EQ || operator == Operator.GEQ;
 
-        ClassificationSupport.Classification<T> c = ClassificationSupport.classify(countedVariables, value::equals, domains);
+        ClassificationSupport.Classification<T> c = ClassificationSupport.classifyValue(countedVariables, value, domains);
         int definiteCount = c.definite().size();
         int maxCount = definiteCount + c.possible().size();
 
@@ -161,7 +161,7 @@ public class CountVariableConstraint<T> extends NaryConstraint implements Propag
         boolean leqLike = operator == Operator.EQ || operator == Operator.LEQ;
         boolean geqLike = operator == Operator.EQ || operator == Operator.GEQ;
 
-        ClassificationSupport.Classification<T> c = ClassificationSupport.classify(countedVariables, value::equals, domains);
+        ClassificationSupport.Classification<T> c = ClassificationSupport.classifyValue(countedVariables, value, domains);
         int definiteCount = c.definite().size();
         int maxCount = definiteCount + c.possible().size();
 

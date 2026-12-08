@@ -64,7 +64,7 @@ public class CountConstraint<T> extends UniformNaryConstraint<T> implements Prop
             return Optional.of(Map.of());
         }
 
-        ClassificationSupport.Classification<T> c = ClassificationSupport.classify(getVariables(), value::equals, domains);
+        ClassificationSupport.Classification<T> c = ClassificationSupport.classifyValue(getVariables(), value, domains);
         int definiteCount = c.definite().size();
         int maxCount = definiteCount + c.possible().size();
 
@@ -119,7 +119,7 @@ public class CountConstraint<T> extends UniformNaryConstraint<T> implements Prop
         boolean applyUpper = operator == Operator.EQ || operator == Operator.LEQ;
         boolean applyLower = operator == Operator.EQ || operator == Operator.GEQ;
 
-        ClassificationSupport.Classification<T> c = ClassificationSupport.classify(getVariables(), value::equals, domains);
+        ClassificationSupport.Classification<T> c = ClassificationSupport.classifyValue(getVariables(), value, domains);
 
         if (applyUpper && c.definite().size() > n) {
             Map<Variable<?>, Object> reason = new HashMap<>();
