@@ -33,6 +33,28 @@ so a rerun of the same build on the same machine explores the same search, but t
 few percent between runs, and a sub-second time by much more. Compare releases on the same
 machine; "Answered" counts a solution, an optimum or a proof of unsatisfiability.
 
+## 6.1.1
+
+Apple M5 (10 cores, 32 GB), JDK 25.0.2.
+
+| Folder | Instances | Answered | Solve time (s) |
+|---|---:|---:|---:|
+| heldout/gap | 16 | 13 | 712.5 |
+| heldout/perf | 19 | 19 | 285.2 |
+| heldout/quick | 26 | 26 | 33.0 |
+| measured/gap | 7 | 5 | 247.3 |
+| measured/perf | 13 | 13 | 152.0 |
+| measured/quick | 16 | 16 | 20.1 |
+| **Total** | 97 | 92 | 1450.2 |
+
+24 of the 37 optimization instances were proven optimal. Total solve time fell 7% from 6.1.0's
+1564.7s, with no answer changed except TestScheduling-t050m20r05-1, which 6.1.0 answered at 60.06s
+and this run reached the 60s limit on; its answer lands on the limit either way. The largest gains:
+NumberPartitioning-140 30.2s → 2.2s, Takuzu-050 12.4s → 2.8s, LotteryDesign-32-6-6-2-0107 7.5s →
+1.2s, MagicHexagon-05-0006 25.3s → 14.9s, Spot5-mini-0054 50.4s → 40.3s, PegSolitaireTable 25.2s →
+17.7s and AircraftLanding-airland01 13.6s → 8.0s. The `SolutionChecker` mismatch on
+`measured/gap/RotatingRostering-044-2-3` is the checker bug described under 5.1.0.
+
 ## 6.1.0
 
 Apple M5 (10 cores, 32 GB), JDK 25.0.2.
