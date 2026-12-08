@@ -8,13 +8,16 @@ import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Requires every pair of equal-length {@code vectors} to differ in at least one position --
@@ -66,29 +69,23 @@ public class DistinctVectorsConstraint extends NaryConstraint implements Propaga
         return builder.vectors(widened).build();
     }
 
+    /**
+     * A pair is violated only when both vectors are fully assigned and equal, so this hashes each
+     * fully assigned vector's values once and looks for a repeat, instead of comparing every pair.
+     */
     @Override
     public boolean isSatisfiedBy(@NonNull Valuation assignment) {
-        for (int i = 0; i < vectors.size(); i++) {
-            for (int j = i + 1; j < vectors.size(); j++) {
-                if (pairViolated(assignment, vectors.get(i), vectors.get(j))) return false;
+        Set<List<Object>> seen = new HashSet<>();
+        for (List<Variable<?>> vector : vectors) {
+            Object[] values = new Object[vector.size()];
+            boolean fullyAssigned = true;
+            for (int p = 0; p < values.length && fullyAssigned; p++) {
+                values[p] = assignment.getValueOrNull(vector.get(p));
+                fullyAssigned = values[p] != null;
             }
+            if (fullyAssigned && !seen.add(Arrays.asList(values))) return false;
         }
         return true;
-    }
-
-    /** {@code true} only when every position of both vectors is assigned and all are equal. */
-    private static boolean pairViolated(Valuation assignment, List<Variable<?>> a, List<Variable<?>> b) {
-        boolean fullyAssigned = true;
-        for (int p = 0; p < a.size(); p++) {
-            var va = assignment.getValue(a.get(p));
-            var vb = assignment.getValue(b.get(p));
-            if (va.isEmpty() || vb.isEmpty()) {
-                fullyAssigned = false;
-                continue;
-            }
-            if (!Objects.equals(va.get(), vb.get())) return false;
-        }
-        return fullyAssigned;
     }
 
     /**
@@ -102,14 +99,42 @@ public class DistinctVectorsConstraint extends NaryConstraint implements Propaga
      */
     private record PairClassification(boolean guaranteedDiffer, int ambiguousCount, int ambiguousPosition) {}
 
-    private static PairClassification classify(Map<Variable<?>, Domain<?>> domains, List<Variable<?>> a, List<Variable<?>> b) {
+    /**
+     * Every cell's domain, and its single value or {@code null} when it has several, looked up once
+     * per call so that the pair loops read arrays instead of repeating a lookup per pair.
+     */
+    private record Cells(Domain<?>[][] domains, @Nullable Object[][] singles) {
+    }
+
+    private Cells cells(Map<Variable<?>, Domain<?>> domains) {
+        Domain<?>[][] cellDomains = new Domain<?>[vectors.size()][];
+        Object[][] singles = new Object[vectors.size()][];
+        for (int i = 0; i < vectors.size(); i++) {
+            List<Variable<?>> vector = vectors.get(i);
+            cellDomains[i] = new Domain<?>[vector.size()];
+            singles[i] = new Object[vector.size()];
+            for (int p = 0; p < vector.size(); p++) {
+                Domain<?> domain = domains.get(vector.get(p));
+                cellDomains[i][p] = domain;
+                singles[i][p] = domain.isSingleton() ? domain.singleValue().orElseThrow() : null;
+            }
+        }
+        return new Cells(cellDomains, singles);
+    }
+
+    /**
+     * Classifies vectors {@code i} and {@code j}. A position that does not certainly differ is
+     * certainly equal exactly when both sides are singletons: two different single values would
+     * have certainly differed.
+     */
+    private static PairClassification classify(Cells cells, int i, int j) {
+        Domain<?>[] da = cells.domains()[i], db = cells.domains()[j];
+        Object[] sa = cells.singles()[i], sb = cells.singles()[j];
         int ambiguousCount = 0;
         int ambiguousPosition = -1;
-        for (int p = 0; p < a.size(); p++) {
-            Domain<?> da = domains.get(a.get(p));
-            Domain<?> db = domains.get(b.get(p));
-            if (guaranteedDiffer(da, db)) return new PairClassification(true, 0, -1);
-            if (!guaranteedEqual(da, db)) {
+        for (int p = 0; p < da.length; p++) {
+            if (guaranteedDiffer(da[p], sa[p], db[p], sb[p])) return new PairClassification(true, 0, -1);
+            if (sa[p] == null || sb[p] == null) {
                 ambiguousCount++;
                 ambiguousPosition = p;
             }
@@ -117,22 +142,14 @@ public class DistinctVectorsConstraint extends NaryConstraint implements Propaga
         return new PairClassification(false, ambiguousCount, ambiguousPosition);
     }
 
-    private static boolean guaranteedDiffer(Domain<?> da, Domain<?> db) {
+    /** Whether the two domains share no value, decided from a single value when either side has one. */
+    private static boolean guaranteedDiffer(Domain<?> da, @Nullable Object sa, Domain<?> db, @Nullable Object sb) {
+        if (sa != null) return sb != null ? !sa.equals(sb) : !db.contains(sa);
+        if (sb != null) return !da.contains(sb);
         for (Object value : ((DiscreteDomain<?>) da).asCollection()) {
             if (db.contains(value)) return false;
         }
         return true;
-    }
-
-    /**
-     * Only ever called after {@link #guaranteedDiffer} already returned {@code false} for the same
-     * pair (see {@link #classify}), so a separate value-equality check would be dead code here: two
-     * singleton domains with different values always have an empty intersection, which {@link
-     * #guaranteedDiffer} would already have caught. Both singleton at this point necessarily means
-     * the same value.
-     */
-    private static boolean guaranteedEqual(Domain<?> da, Domain<?> db) {
-        return da.isSingleton() && db.isSingleton();
     }
 
     /**
@@ -158,12 +175,13 @@ public class DistinctVectorsConstraint extends NaryConstraint implements Propaga
 
     @Override
     public Optional<Map<Variable<?>, Domain<?>>> propagate(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        Cells cells = cells(domains);
         Map<Variable<?>, Domain<?>> updated = new HashMap<>();
         for (int i = 0; i < vectors.size(); i++) {
             List<Variable<?>> a = vectors.get(i);
             for (int j = i + 1; j < vectors.size(); j++) {
                 List<Variable<?>> b = vectors.get(j);
-                PairClassification result = classify(domains, a, b);
+                PairClassification result = classify(cells, i, j);
                 if (result.guaranteedDiffer()) continue;
                 if (result.ambiguousCount() == 0) return Optional.empty();
                 if (result.ambiguousCount() == 1) {
@@ -199,14 +217,13 @@ public class DistinctVectorsConstraint extends NaryConstraint implements Propaga
      */
     @Override
     public Optional<NogoodConstraint> explainInfeasible(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        Cells cells = cells(domains);
         for (int i = 0; i < vectors.size(); i++) {
-            List<Variable<?>> a = vectors.get(i);
             for (int j = i + 1; j < vectors.size(); j++) {
-                List<Variable<?>> b = vectors.get(j);
-                PairClassification result = classify(domains, a, b);
+                PairClassification result = classify(cells, i, j);
                 if (!result.guaranteedDiffer() && result.ambiguousCount() == 0) {
-                    List<Variable<?>> pair = new ArrayList<>(a);
-                    pair.addAll(b);
+                    List<Variable<?>> pair = new ArrayList<>(vectors.get(i));
+                    pair.addAll(vectors.get(j));
                     return GroundNogoodConstraint.fromReason(Propagatable.allSingletonReason(pair, domains));
                 }
             }

@@ -270,6 +270,31 @@ public class DistinctVectorsConstraintTest {
         assertThat(Solver.Factory.INSTANCE.createSolver(csp).getSolutions().toList()).hasSize(24);
     }
 
+    @Test
+    void isSatisfiedBy_randomizedCrossCheckAgainstPairwiseDefinition() {
+        var random = new Random(11);
+        List<List<Variable<Integer>>> vectors = List.of(List.of(a0, a1), List.of(b0, b1), List.of(c0, c1));
+        var c = DistinctVectorsConstraint.of(vectors);
+        for (int trial = 0; trial < 500; trial++) {
+            Map<Variable<?>, Integer> values = new HashMap<>();
+            for (var vector : vectors) {
+                for (var v : vector) if (random.nextInt(4) > 0) values.put(v, random.nextInt(2));
+            }
+            boolean violated = false;
+            for (int i = 0; i < vectors.size(); i++) {
+                for (int j = i + 1; j < vectors.size(); j++) {
+                    boolean equalAndFull = true;
+                    for (int p = 0; p < 2; p++) {
+                        Integer x = values.get(vectors.get(i).get(p)), y = values.get(vectors.get(j).get(p));
+                        equalAndFull &= x != null && x.equals(y);
+                    }
+                    violated |= equalAndFull;
+                }
+            }
+            assertThat(c.isSatisfiedBy(Assignment.of(values))).as(values.toString()).isEqualTo(!violated);
+        }
+    }
+
     // --- randomized cross-check against brute-force GAC ---
 
     /**
