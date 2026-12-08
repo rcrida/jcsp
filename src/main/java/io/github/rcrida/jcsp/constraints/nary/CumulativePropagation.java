@@ -151,6 +151,11 @@ final class CumulativePropagation {
         }
         leftEdges = distinctSorted(leftEdges);
         rightEdges = distinctSorted(rightEdges);
+        double maxResource = 0.0, maxDuration = 0.0;
+        for (int i = 0; i < n; i++) {
+            maxResource = Math.max(maxResource, resources[i]);
+            maxDuration = Math.max(maxDuration, durations[i]);
+        }
 
         double[] work = new double[n];
         for (double t1 : leftEdges) {
@@ -170,6 +175,10 @@ final class CumulativePropagation {
                     total += work[k];
                 }
                 if (total > capacity) return new Energetic(contributors(work), est, lst);
+                // A task's work in the window is at most its resource over min(duration, width), and
+                // its budget is at least capacity - total, so when even the largest task fits
+                // that, no bound below moves.
+                if (maxResource * Math.min(maxDuration, t2 - t1) <= capacity - total) continue;
 
                 for (int i = 0; i < n; i++) {
                     if (resources[i] <= 0.0) continue;   // nothing to bound, and nothing to divide by
