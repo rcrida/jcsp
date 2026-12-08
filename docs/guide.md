@@ -217,6 +217,39 @@ BoundSolver solver = Solver.Factory.INSTANCE.createSolver(csp, objective,
 
 Behaves exactly like a `SolverLimits` hit: `getSolutions()` truncates the stream silently in both chains, and `getSolution()` throws `SolverCancelledException` in the satisfaction chain — including when the cancellation lands during preprocessing, which used to be swallowed into an `Optional.empty()` indistinguishable from a genuine refutation. The optimization chain's `getSolution()` returns the best incumbent found so far instead. For the silent paths, a caller that needs to know *whether* a solve stopped early rather than finishing should check `cancellation.isCancelled()` itself.
 
+**Hints: the next deduction** — to guide someone solving a puzzle by hand, show them one thing they can deduce, not the answer. Propagation is the right source: it narrows a domain only when the constraints force it, whereas search guesses, and a guess is no hint. `onPropagatorProgress` reports each propagator run that narrowed something, with the propagator and the variables it narrowed mapped to their new domains. Cancel on the first report and you have exactly one deduction:
+
+```java
+record Hint(ConstraintConsistency propagator, Variable<?> variable, Domain<?> domain) {}
+
+Cancellation cancellation = new Cancellation();
+AtomicReference<Hint> hint = new AtomicReference<>();
+SolverListener listener = new SolverListener() {
+    @Override
+    public void onPropagatorProgress(ConstraintConsistency propagator, Map<Variable<?>, Domain<?>> narrowed) {
+        // One run can narrow several variables; offer the most constrained.
+        var tightest = narrowed.entrySet().stream()
+                .min(Comparator.comparingInt(e -> e.getValue().size())).orElseThrow();
+        hint.compareAndSet(null, new Hint(propagator, tightest.getKey(), tightest.getValue()));
+        cancellation.cancel();
+    }
+};
+
+try {
+    ConsistencyResult result = FixpointPropagation.FULL.applyFixpointWithReason(
+            puzzle, null, listener, new Statistics(), cancellation);
+    if (result.isInfeasible()) {
+        // The position is already contradictory; result.reason() may say which values clash.
+    } else {
+        // Nothing left to deduce: propagation alone is stuck, and only a guess would go further.
+    }
+} catch (SolverCancelledException deduced) {
+    // hint.get() is the next deduction.
+}
+```
+
+Run `FixpointPropagation` directly rather than `createSolver`, whose search would carry on and guess once propagation stalls. The three outcomes are worth telling apart: a hint, a stuck position, and a contradiction. A contradiction means an earlier entry was wrong, and guessing will never fix it. `ConsistencyResult.reason()`, when the propagator that failed could explain itself, is a `NogoodConstraint` naming the values that can't hold together, such as two equal cells in one row. To hint again, apply the deduced domain with `puzzle.toBuilder().variableDomain(variable, domain).build()` and repeat. Which deduction comes first follows the propagator catalog's order, not how easy it is for a person, and the reported propagator (all-different, a sum, …) says which rule it came from. `Prob057KillerSudokuTest` checks ten successive hints against the puzzle's solution, and the contradiction case.
+
 **Nogood learning (CDCL)** — both terminal solvers (`DomWdegLubySearch` for satisfaction, `BranchAndBoundSolver` for optimization) can learn a nogood on every domain wipeout, which pays off when learned nogoods get reused later in the search. **It is off by default**, because measurement says they mostly are not reused: across the bundled 85-instance XCSP3 corpus, enabling learning solved exactly the same instances as disabling it (72 of 85 when that was measured; the corpus baseline has since risen independently of this setting) while costing wall-clock on those that do solve (18 faster without it, 14 unaffected, none reliably slower), and `ChessboardColoration-07-07` only reaches `OPTIMUM FOUND` without it. See [ADR-0030](adr/0030-nogood-learning-is-not-cdcl.md) for why the clauses essentially never fire. Pass `nogoodLearningEnabled(true)` to opt in, or `false` to pin it off explicitly — dom/wdeg variable-ordering weight updates (satisfaction chain) and incumbent-bound pruning (optimization chain) are both unaffected, since they're separate mechanisms:
 
 ```java
