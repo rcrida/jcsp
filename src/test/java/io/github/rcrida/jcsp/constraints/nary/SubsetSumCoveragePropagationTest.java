@@ -33,6 +33,17 @@ class SubsetSumCoveragePropagationTest {
     }
 
     @Test
+    void aZeroCoefficientTermKeepsEveryValueTheOthersAllow() {
+        // 0·x1 + x2 == 5, x1 ∈ {1,4,9}, x2 ∈ {2,5}: x1 contributes nothing, so all of it stays.
+        List<int[]> values = List.of(new int[] {1, 4, 9}, new int[] {2, 5});
+        int[] coeffs = {0, 1};
+        var kept = SubsetSumCoveragePropagation.computeSubsetSumCoverage(
+                values, coeffs, new int[] {0, 2}, new int[] {0, 5}, 5);
+
+        assertThat(kept).contains(List.of(Set.of(1, 4, 9), Set.of(5))).isEqualTo(expected(values, coeffs, 5));
+    }
+
+    @Test
     void agreesWithEnumeratingEveryReachableSum() {
         Random random = new Random(12345);
         for (int trial = 0; trial < 2000; trial++) {

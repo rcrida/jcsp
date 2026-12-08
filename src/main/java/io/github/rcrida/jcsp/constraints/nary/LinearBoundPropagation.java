@@ -226,7 +226,10 @@ final class LinearBoundPropagation {
         List<int[]> values = new ArrayList<>(n);
         for (int i = 0; i < n; i++) {
             DiscreteDomain<N> dom = (DiscreteDomain<N>) boundsNarrowed.getOrDefault(vars.get(i), domains.get(vars.get(i)));
-            values.add(dom.stream().mapToInt(Number::intValue).toArray());
+            int[] ints = new int[dom.size()];
+            int k = 0;
+            for (N value : dom.asCollection()) ints[k++] = value.intValue();
+            values.add(ints);
         }
 
         Optional<List<Set<Integer>>> kept =

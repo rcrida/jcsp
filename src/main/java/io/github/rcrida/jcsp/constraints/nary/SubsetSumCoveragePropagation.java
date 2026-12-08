@@ -101,18 +101,19 @@ final class SubsetSumCoveragePropagation {
             sufMax[i] = sufMax[i + 1] + maxContribs[i];
         }
 
+        int[][] deltas = new int[n][];
+        for (int i = 0; i < n; i++) deltas[i] = deltas(values.get(i), coeffs[i], minContribs[i]);
+
         long[][] forward = new long[n + 1][];
         forward[0] = new long[] {1L};
         for (int i = 0; i < n; i++) {
-            forward[i + 1] = shiftedUnion(forward[i], deltas(values.get(i), coeffs[i], minContribs[i]),
-                    Math.abs(coeffs[i]), cumMax[i + 1] - cumMin[i + 1] + 1);
+            forward[i + 1] = shiftedUnion(forward[i], deltas[i], Math.abs(coeffs[i]), cumMax[i + 1] - cumMin[i + 1] + 1);
         }
 
         long[][] backward = new long[n + 1][];
         backward[n] = new long[] {1L};
         for (int i = n - 1; i >= 0; i--) {
-            backward[i] = shiftedUnion(backward[i + 1], deltas(values.get(i), coeffs[i], minContribs[i]),
-                    Math.abs(coeffs[i]), sufMax[i] - sufMin[i] + 1);
+            backward[i] = shiftedUnion(backward[i + 1], deltas[i], Math.abs(coeffs[i]), sufMax[i] - sufMin[i] + 1);
         }
 
         List<Set<Integer>> kept = new ArrayList<>(n);
@@ -141,11 +142,16 @@ final class SubsetSumCoveragePropagation {
         return anyEmpty ? Optional.empty() : Optional.of(kept);
     }
 
-    /** Each value's contribution above the term's minimum, ascending and without duplicates. */
+    /**
+     * Each value's contribution above the term's minimum, ascending. Distinct values give distinct
+     * deltas for a nonzero coefficient; a zero one gives equal deltas, which {@link #shiftedUnion}
+     * takes as one run of step zero.
+     */
     private static int[] deltas(int[] values, int coeff, int minContrib) {
         int[] deltas = new int[values.length];
         for (int k = 0; k < values.length; k++) deltas[k] = coeff * values[k] - minContrib;
-        return Arrays.stream(deltas).sorted().distinct().toArray();
+        Arrays.sort(deltas);
+        return deltas;
     }
 
     /**
