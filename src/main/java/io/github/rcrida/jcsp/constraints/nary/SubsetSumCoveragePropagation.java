@@ -118,16 +118,21 @@ final class SubsetSumCoveragePropagation {
         List<Set<Integer>> kept = new ArrayList<>(n);
         boolean anyEmpty = false;
         for (int i = 0; i < n; i++) {
-            // Every s1 + s2 with s1 reachable in forward[i] and s2 in backward[i + 1], built once so
-            // that each value's support is one bit test.
-            int width = (cumMax[i] - cumMin[i] + 1) + (sufMax[i + 1] - sufMin[i + 1] + 1) - 1;
-            long[] pairSums = pairSums(forward[i], backward[i + 1], width);
+            // v is supported when some a in forward[i] and b in backward[i + 1] have a + b = target,
+            // the sum v leaves to the other terms. With backward[i + 1] reversed (bit last - b for b),
+            // that is forward[i] meeting the reversal shifted by last - target, tested per value
+            // with an early exit rather than building every a + b.
+            int last = sufMax[i + 1] - sufMin[i + 1];
+            long[] reversed = reversed(backward[i + 1], last + 1);
             int offset = cumMin[i] + sufMin[i + 1];
 
             Set<Integer> keptForTerm = new HashSet<>();
             for (int v : values.get(i)) {
-                int index = bound - coeffs[i] * v - offset;
-                if (index >= 0 && index < width && isSet(pairSums, index)) keptForTerm.add(v);
+                int shift = last - (bound - coeffs[i] * v - offset);
+                boolean supported = shift >= 0
+                        ? meetsShifted(forward[i], reversed, shift)
+                        : meetsShifted(reversed, forward[i], -shift);
+                if (supported) keptForTerm.add(v);
             }
             if (keptForTerm.isEmpty()) anyEmpty = true;
             kept.add(keptForTerm);
@@ -170,10 +175,36 @@ final class SubsetSumCoveragePropagation {
         return result;
     }
 
-    /** {@code {a + b}} over the bits {@code a} of {@code left} and {@code b} of {@code right}, {@code width} bits wide. */
-    private static long[] pairSums(long[] left, long[] right, int width) {
-        boolean leftSmaller = cardinality(left) <= cardinality(right);
-        return shiftedUnion(leftSmaller ? right : left, setBits(leftSmaller ? left : right), 1, width);
+    /**
+     * {@code bits} mirrored within {@code width} bits: bit {@code width - 1 - j} for each bit {@code j},
+     * which must lie below {@code width}; {@code bits} is {@code width} bits wide, as the DP sizes it.
+     */
+    private static long[] reversed(long[] bits, int width) {
+        int words = bits.length;
+        long[] mirrored = new long[words];
+        for (int w = 0; w < words; w++) mirrored[words - 1 - w] = Long.reverse(bits[w]);
+        // mirrored holds bit j at words * 64 - 1 - j; move it down to width - 1 - j.
+        int drop = words * 64 - width;
+        if (drop == 0) return mirrored;
+        long[] result = new long[words];
+        for (int w = 0; w < words; w++) {
+            result[w] = mirrored[w] >>> drop;
+            if (w + 1 < words) result[w] |= mirrored[w + 1] << (64 - drop);
+        }
+        return result;
+    }
+
+    /** Whether some {@code a} has bit {@code a} of {@code left} and bit {@code a + shift} of {@code right}. */
+    private static boolean meetsShifted(long[] left, long[] right, int shift) {
+        int wordShift = shift >>> 6;
+        int bitShift = shift & 63;
+        for (int w = 0; w < left.length && w + wordShift < right.length; w++) {
+            int r = w + wordShift;
+            long aligned = right[r] >>> bitShift;
+            if (bitShift != 0 && r + 1 < right.length) aligned |= right[r + 1] << (64 - bitShift);
+            if ((left[w] & aligned) != 0) return true;
+        }
+        return false;
     }
 
     /**
@@ -194,27 +225,5 @@ final class SubsetSumCoveragePropagation {
 
     private static int wordsFor(int bits) {
         return (bits + 63) >>> 6;
-    }
-
-    private static boolean isSet(long[] bits, int index) {
-        return (bits[index >>> 6] & (1L << index)) != 0;
-    }
-
-    private static int cardinality(long[] bits) {
-        int count = 0;
-        for (long word : bits) count += Long.bitCount(word);
-        return count;
-    }
-
-    /** The indices of {@code bits}' set bits, ascending. */
-    private static int[] setBits(long[] bits) {
-        int[] indices = new int[cardinality(bits)];
-        int k = 0;
-        for (int w = 0; w < bits.length; w++) {
-            for (long word = bits[w]; word != 0; word &= word - 1) {
-                indices[k++] = (w << 6) + Long.numberOfTrailingZeros(word);
-            }
-        }
-        return indices;
     }
 }
