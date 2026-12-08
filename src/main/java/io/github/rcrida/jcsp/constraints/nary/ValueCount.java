@@ -13,11 +13,11 @@ import java.util.Map;
 
 /**
  * How many of a set of counted variables are already fixed to one value, and how many more could
- * still take it: {@link ClassificationSupport#classifyValue}'s three classes, kept per variable so
- * {@link CountConstraint} and {@link CountVariableConstraint} can bring them up to date one variable
- * at a time.
+ * still take it, kept per variable so {@link CountConstraint} and {@link CountVariableConstraint}
+ * can bring them up to date one variable at a time. Only {@link State} is public, as those
+ * constraints' {@link io.github.rcrida.jcsp.constraints.IncrementalPropagatable} state.
  */
-final class ValueCount {
+public final class ValueCount {
     private static final byte IMPOSSIBLE = 0, POSSIBLE = 1, DEFINITE = 2;
 
     private ValueCount() {
@@ -35,7 +35,7 @@ final class ValueCount {
     }
 
     /** Each counted variable's class, and how many are in each. */
-    static final class State implements PropagatorState {
+    public static final class State implements PropagatorState {
         private final byte[] classes;
         private int definite;
         private int possible;
