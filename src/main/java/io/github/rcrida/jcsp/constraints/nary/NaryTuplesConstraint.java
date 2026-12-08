@@ -2,7 +2,6 @@ package io.github.rcrida.jcsp.constraints.nary;
 
 import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.constraints.Propagatable;
-import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.solver.local.RaceLocalSolver;
 import io.github.rcrida.jcsp.variables.Variable;
@@ -11,13 +10,8 @@ import lombok.Getter;
 import lombok.Singular;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NonNull;
-import org.jspecify.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Comparator;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -45,9 +39,7 @@ public class NaryTuplesConstraint extends NaryConstraint implements Propagatable
     @Getter @Singular Set<Valuation> tuples;
 
     /**
-     * Lazily-built, immutable inverted index from {@link #tuples}: each variable's {@link Column}
-     * gives, per value, a bit set over tuple positions with bit {@code j} set iff {@code tuples}'
-     * {@code j}-th tuple assigns {@code v = val}. Computed once
+     * Lazily-built, immutable {@link TupleSupportIndex} of {@link #tuples}. Computed once
      * per constraint instance (a pure function of the immutable {@link #tuples} field) and read-only
      * thereafter, so it's safe to share across concurrently-executing search threads (e.g. {@link
      * RaceLocalSolver} runs multiple local-search strategies over the
@@ -62,29 +54,8 @@ public class NaryTuplesConstraint extends NaryConstraint implements Propagatable
      * own fresh, empty cache).
      */
     @EqualsAndHashCode.Exclude
-    private final AtomicReference<TupleIndex> supportIndex = new AtomicReference<>();
+    private final AtomicReference<TupleSupportIndex> supportIndex = new AtomicReference<>();
 
-    /**
-     * {@link #supportIndex}'s content: the variables in {@link #getVariables()} order, and for each
-     * a {@link Column} of its values' supports as bit sets {@code words} long, bit {@code j} for the
-     * {@code j}-th tuple. Plain {@code long[]} words rather than {@link java.util.BitSet}s, whose bookkeeping
-     * on every {@code or} cost more than the words themselves on small tables.
-     */
-    private record TupleIndex(Variable<?>[] variables, Column[] columns, int words) {
-    }
-
-    /**
-     * One variable's values' supports, found by offset from {@code min} when every value is an
-     * {@link Integer} spanning at most {@link BinaryTableSupport#MAX_SPAN}, else by hash.
-     */
-    private record Column(int min, long @Nullable [][] byOffset, @Nullable Map<Object, long[]> byValue) {
-        long @Nullable [] support(Object value) {
-            if (byOffset == null) return byValue.get(value);
-            if (!(value instanceof Integer integer)) return null;
-            long offset = (long) integer - min;
-            return offset >= 0 && offset < byOffset.length ? byOffset[(int) offset] : null;
-        }
-    }
     /**
      * {@link BinaryTableSupport}'s value-indexed support when this is a two-variable table of
      * integers, else empty; built once, on first propagation, like {@link #supportIndex}.
@@ -99,44 +70,15 @@ public class NaryTuplesConstraint extends NaryConstraint implements Propagatable
         return binarySupport.get();
     }
 
-    private TupleIndex supportIndex() {
-        TupleIndex existing = supportIndex.get();
+    private TupleSupportIndex supportIndex() {
+        TupleSupportIndex existing = supportIndex.get();
         if (existing != null) return existing;
         supportIndex.compareAndSet(null, buildSupportIndex());
         return supportIndex.get();
     }
 
-    private TupleIndex buildSupportIndex() {
-        Variable<?>[] variables = getVariables().toArray(new Variable<?>[0]);
-        int words = (tuples.size() + 63) >>> 6;
-        List<Map<Object, long[]>> byValue = new ArrayList<>(variables.length);
-        for (int k = 0; k < variables.length; k++) byValue.add(new LinkedHashMap<>());
-        int position = 0;
-        for (Valuation tuple : tuples) {
-            for (int k = 0; k < variables.length; k++) {
-                Object value = tuple.getValue(variables[k]).orElseThrow();
-                byValue.get(k).computeIfAbsent(value, key -> new long[words])[position >>> 6] |= 1L << position;
-            }
-            position++;
-        }
-        Column[] columns = new Column[variables.length];
-        for (int k = 0; k < variables.length; k++) columns[k] = column(byValue.get(k));
-        return new TupleIndex(variables, columns, words);
-    }
-
-    private static Column column(Map<Object, long[]> byValue) {
-        long min = Long.MAX_VALUE, max = Long.MIN_VALUE;
-        for (Object value : byValue.keySet()) {
-            if (!(value instanceof Integer integer)) return new Column(0, null, byValue);
-            min = Math.min(min, integer);
-            max = Math.max(max, integer);
-        }
-        if (max - min >= BinaryTableSupport.MAX_SPAN) return new Column(0, null, byValue);
-        long[][] byOffset = new long[(int) (max - min + 1)][];
-        for (Map.Entry<Object, long[]> entry : byValue.entrySet()) {
-            byOffset[(int) ((Integer) entry.getKey() - min)] = entry.getValue();
-        }
-        return new Column((int) min, byOffset, null);
+    private TupleSupportIndex buildSupportIndex() {
+        return TupleSupportIndex.of(getVariables(), tuples, (tuple, variable) -> tuple.getValue(variable).orElseThrow());
     }
 
     public static NaryTuplesConstraint of(@NonNull Set<? extends Valuation> tuples) {
@@ -176,62 +118,7 @@ public class NaryTuplesConstraint extends NaryConstraint implements Propagatable
 
     /** {@link #propagate} by the tuple-indexed {@link #supportIndex}, whatever the arity. */
     Optional<Map<Variable<?>, Domain<?>>> propagateByTuples(@NonNull Map<Variable<?>, Domain<?>> domains) {
-        TupleIndex index = supportIndex();
-        Variable<?>[] variables = index.variables();
-        int words = index.words();
-        // Each variable's domain and the support of each of its values in iteration order, so the
-        // second pass below reads them back instead of repeating every lookup.
-        DiscreteDomain<?>[] domainOf = new DiscreteDomain<?>[variables.length];
-        long[][][] supportOf = new long[variables.length][][];
-        long[] live = new long[words];
-        for (int position = 0; position < variables.length; position++) {
-            Column column = index.columns()[position];
-            DiscreteDomain<?> dom = (DiscreteDomain<?>) domains.get(variables[position]);
-            Collection<?> values = dom.asCollection();
-            long[][] supports = new long[values.size()][];
-            long[] union = position == 0 ? live : new long[words];
-            int k = 0;
-            for (Object value : values) {
-                long[] support = column.support(value);
-                supports[k++] = support;
-                if (support != null) {
-                    for (int w = 0; w < words; w++) union[w] |= support[w];
-                }
-            }
-            domainOf[position] = dom;
-            supportOf[position] = supports;
-            long any = 0;
-            for (int w = 0; w < words; w++) any |= position == 0 ? live[w] : (live[w] &= union[w]);
-            if (any == 0) return Optional.empty();
-        }
-
-        Map<Variable<?>, Domain<?>> updated = new HashMap<>();
-        for (int position = 0; position < variables.length; position++) {
-            DiscreteDomain<?> dom = domainOf[position];
-            long[][] supports = supportOf[position];
-            List<Object> unsupported = null;
-            int k = 0;
-            for (Object value : dom.asCollection()) {
-                long[] support = supports[k++];
-                if (support == null || !intersects(support, live)) {
-                    if (unsupported == null) unsupported = new ArrayList<>();
-                    unsupported.add(value);
-                }
-            }
-            if (unsupported != null) {
-                var builder = dom.toBuilder();
-                for (Object value : unsupported) builder.delete(value);
-                updated.put(variables[position], builder.build());
-            }
-        }
-        return Optional.of(updated);
-    }
-
-    private static boolean intersects(long[] support, long[] live) {
-        for (int w = 0; w < live.length; w++) {
-            if ((support[w] & live[w]) != 0) return true;
-        }
-        return false;
+        return supportIndex().propagate(domains);
     }
 
     /**

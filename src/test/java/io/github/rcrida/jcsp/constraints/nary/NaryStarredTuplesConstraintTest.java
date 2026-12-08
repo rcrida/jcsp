@@ -163,4 +163,57 @@ public class NaryStarredTuplesConstraintTest {
             assertThat(s.getValue(x).orElseThrow()).isIn(1, 2);
         }
     }
+
+    /**
+     * Propagation must be generalised arc consistency: a tuple is live when each non-starred cell is
+     * in its variable's domain, and each variable keeps exactly the values some live tuple names, or
+     * its whole domain when a live tuple is starred there.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void propagate_isGeneralisedArcConsistency() {
+        var random = new java.util.Random(41);
+        Variable<String> w = F.create("w_starred");
+        Variable<Integer> alwaysStarred = F.create("always_starred");
+        List<Variable<?>> scope = List.of(x, y, z, w, alwaysStarred);
+        for (int trial = 0; trial < 300; trial++) {
+            int count = 1 + random.nextInt(trial % 3 == 0 ? 150 : 12);
+            Set<Map<Variable<?>, Object>> tuples = new java.util.LinkedHashSet<>();
+            for (int t = 0; t < count; t++) {
+                Map<Variable<?>, Object> tuple = new HashMap<>();
+                for (Variable<?> v : List.of(x, y, z, w)) {
+                    if (random.nextInt(3) == 0) continue;   // starred
+                    tuple.put(v, v == w ? "s" + random.nextInt(4) : (Object) (random.nextInt(6) - 1));
+                }
+                tuples.add(tuple);
+            }
+            var table = NaryStarredTuplesConstraint.of(scope, tuples);
+            Map<Variable<?>, Domain<?>> domains = new HashMap<>();
+            for (Variable<?> v : scope) {
+                List<Object> values = new java.util.ArrayList<>();
+                for (int value = -1; value < 5; value++) {
+                    if (random.nextInt(3) > 0) values.add(v == w ? "s" + (value + 1) : (Object) value);
+                }
+                if (values.isEmpty()) values.add(v == w ? "s0" : (Object) 0);
+                domains.put(v, DiscreteDomain.of(values.toArray()));
+            }
+
+            List<Map<Variable<?>, Object>> live = tuples.stream()
+                    .filter(t -> t.entrySet().stream().allMatch(e -> domains.get(e.getKey()).contains(e.getValue())))
+                    .toList();
+            var result = table.propagate(domains);
+            if (live.isEmpty()) {
+                assertThat(result).as("trial %d", trial).isEmpty();
+                continue;
+            }
+            for (Variable<?> v : scope) {
+                DiscreteDomain<Object> before = (DiscreteDomain<Object>) domains.get(v);
+                List<Object> expected = live.stream().anyMatch(t -> !t.containsKey(v)) ? before.toList()
+                        : before.toList().stream().filter(value -> live.stream().anyMatch(t -> value.equals(t.get(v)))).toList();
+                Domain<?> after = result.orElseThrow().getOrDefault(v, before);
+                assertThat(((DiscreteDomain<Object>) after).toList()).as("trial %d, %s", trial, v)
+                        .containsExactlyInAnyOrderElementsOf(expected);
+            }
+        }
+    }
 }

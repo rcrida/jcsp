@@ -2,7 +2,6 @@ package io.github.rcrida.jcsp.constraints.nary;
 
 import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.constraints.Propagatable;
-import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
@@ -13,12 +12,12 @@ import org.jspecify.annotations.NonNull;
 
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 /**
@@ -53,6 +52,10 @@ public class NaryStarredTuplesConstraint extends NaryConstraint implements Propa
 
     /** The tuples, each naming only its non-starred cells: a scope variable missing from a tuple is starred there. */
     @Getter @Singular Set<Map<Variable<?>, Object>> tuples;
+
+    /** {@link #tuples} indexed for {@link #propagate}, built on first use, as {@link NaryTuplesConstraint} does. */
+    @EqualsAndHashCode.Exclude
+    private final AtomicReference<TupleSupportIndex> supportIndex = new AtomicReference<>();
 
     /** Tuples that each name every variable of the scope, with {@link #STAR} for a starred cell. */
     public static NaryStarredTuplesConstraint of(@NonNull Set<Map<Variable<?>, Object>> tuples) {
@@ -96,27 +99,17 @@ public class NaryStarredTuplesConstraint extends NaryConstraint implements Propa
      * is live regardless of {@code v}'s current domain (liveness check), and -- since a tuple that
      * doesn't constrain {@code v} at all supports every value {@code v}'s domain currently holds
      * -- a variable with any live starred-at-{@code v} tuple is fully supported without needing to
-     * enumerate its domain at all, skipped rather than pruned to a materialised union.
+     * enumerate its domain at all, skipped rather than pruned to a materialised union. Both are
+     * read from a {@link TupleSupportIndex}.
      */
     @Override
     public Optional<Map<Variable<?>, Domain<?>>> propagate(@NonNull Map<Variable<?>, Domain<?>> domains) {
-        var liveTuples = tuples.stream()
-                .filter(t -> t.entrySet().stream().allMatch(e -> domains.get(e.getKey()).contains(e.getValue())))
-                .toList();
-        if (liveTuples.isEmpty()) return Optional.empty();
-
-        Map<Variable<?>, Domain<?>> updated = new HashMap<>();
-        for (Variable<?> v : getVariables()) {
-            if (liveTuples.stream().anyMatch(t -> !t.containsKey(v))) continue;
-            DiscreteDomain<?> dom = (DiscreteDomain<?>) domains.get(v);
-            var supportedValues = liveTuples.stream().map(t -> t.get(v)).collect(Collectors.toSet());
-            if (supportedValues.size() < dom.size()) {
-                var builder = dom.toBuilder();
-                for (var value : dom.toList()) if (!supportedValues.contains(value)) builder.delete(value);
-                updated.put(v, builder.build());
-            }
+        TupleSupportIndex existing = supportIndex.get();
+        if (existing == null) {
+            supportIndex.compareAndSet(null, TupleSupportIndex.of(getVariables(), tuples, Map::get));
+            existing = supportIndex.get();
         }
-        return Optional.of(updated);
+        return existing.propagate(domains);
     }
 
     /** Mirrors {@link NaryTuplesConstraint#explainInfeasible}'s own reasoning exactly. */
