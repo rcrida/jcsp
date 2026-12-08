@@ -118,10 +118,11 @@ public class NaryConflictTuplesConstraint extends NaryConstraint implements Prop
 
     public static NaryConflictTuplesConstraint of(@NonNull Set<? extends Valuation> conflicts) {
         assert !conflicts.isEmpty() : "conflicts must not be empty";
-        var variableSets = conflicts.stream().map(Valuation::variables).collect(Collectors.toSet());
-        assert variableSets.size() == 1 : "all conflict tuples must contain exactly the same variables";
+        Set<Variable<?>> variables = conflicts.iterator().next().variables();
+        assert conflicts.stream().allMatch(conflict -> conflict.variables().equals(variables))
+                : "all conflict tuples must contain exactly the same variables";
         return NaryConflictTuplesConstraint.builder()
-                .variables(variableSets.iterator().next())
+                .variables(variables)
                 .conflicts(conflicts.stream().map(Valuation::copyOf).toList())
                 .build();
     }

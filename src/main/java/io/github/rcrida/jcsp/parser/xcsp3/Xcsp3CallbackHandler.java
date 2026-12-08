@@ -1290,10 +1290,12 @@ final class Xcsp3CallbackHandler implements XCallbacks2 {
             addOrReify(NaryStarredTuplesConstraint.of(vars, starredTuples), id);
             return;
         }
-        Set<Valuation> valuations = new LinkedHashSet<>();
+        Set<Valuation> valuations = LinkedHashSet.newLinkedHashSet(tuples.length);
+        // One map refilled per tuple: Valuation.of copies it.
+        Map<Variable<Integer>, Integer> tupleValues = new LinkedHashMap<>();
         for (int[] tuple : tuples) {
             checkCancelled();
-            Map<Variable<Integer>, Integer> tupleValues = new LinkedHashMap<>();
+            tupleValues.clear();
             for (int i = 0; i < vars.size(); i++) {
                 tupleValues.put(vars.get(i), tuple[i]);
             }

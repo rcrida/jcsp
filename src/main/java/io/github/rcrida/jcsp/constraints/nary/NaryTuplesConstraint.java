@@ -110,10 +110,11 @@ public class NaryTuplesConstraint extends NaryConstraint implements Propagatable
 
     public static NaryTuplesConstraint of(@NonNull Set<? extends Valuation> tuples) {
         assert !tuples.isEmpty() : "tuples must not be empty";
-        var variableSets = tuples.stream().map(Valuation::variables).collect(Collectors.toSet());
-        assert variableSets.size() == 1 : "all tuples must contain exactly the same variables";
+        Set<Variable<?>> variables = tuples.iterator().next().variables();
+        assert tuples.stream().allMatch(tuple -> tuple.variables().equals(variables))
+                : "all tuples must contain exactly the same variables";
         return NaryTuplesConstraint.builder()
-                .variables(variableSets.iterator().next())
+                .variables(variables)
                 .tuples(tuples.stream().map(Valuation::copyOf).toList())
                 .build();
     }
