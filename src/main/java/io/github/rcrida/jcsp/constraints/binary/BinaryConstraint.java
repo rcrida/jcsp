@@ -108,6 +108,19 @@ public abstract class BinaryConstraint<L, R> implements Constraint {
     }
 
     /**
+     * Whether {@code fromValue}, a value of the arc's from-side, has a supporting value in {@code to},
+     * the to-side's domain. This default tries {@code to}'s values in turn with {@link
+     * #isSatisfiedByArcValues(boolean, Object, Object)}; a constraint that can find a support
+     * directly overrides it with the same answer.
+     */
+    public boolean hasSupportAlongArc(boolean arcFromLeft, @NonNull Object fromValue, @NonNull DiscreteDomain<?> to) {
+        for (Object toValue : to.asCollection()) {
+            if (isSatisfiedByArcValues(arcFromLeft, fromValue, toValue)) return true;
+        }
+        return false;
+    }
+
+    /**
      * Forward checking: once either side holds a single value, deletes every value of the other,
      * {@link DiscreteDomain} side that {@link #isSatisfiedBy(Object, Object)} rejects against it.
      * Reads each side from {@code updated} when present, else from {@code domains}, and records any

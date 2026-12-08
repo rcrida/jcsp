@@ -410,7 +410,7 @@ public class AC3 implements ConstraintConsistency {
         if (!constraint.mayPruneAlongArc(arcFromLeft, jValues)) return Optional.empty();
         List<Object> valuesToDelete = null;
         for (Object x : D_i.asCollection()) {
-            if (!hasSupport(constraint, arcFromLeft, x, jValues)) {
+            if (!constraint.hasSupportAlongArc(arcFromLeft, x, D_j)) {
                 if (valuesToDelete == null) valuesToDelete = new ArrayList<>();
                 valuesToDelete.add(x);
             }
@@ -419,12 +419,5 @@ public class AC3 implements ConstraintConsistency {
         val revisedBuilder = D_i.toBuilder();
         valuesToDelete.forEach(revisedBuilder::delete);
         return Optional.of(revisedBuilder.build());
-    }
-
-    private static boolean hasSupport(BinaryConstraint<?, ?> constraint, boolean arcFromLeft, Object x, Collection<?> jValues) {
-        for (Object y : jValues) {
-            if (constraint.isSatisfiedByArcValues(arcFromLeft, x, y)) return true;
-        }
-        return false;
     }
 }

@@ -9,8 +9,10 @@ import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -25,6 +27,34 @@ public class BinaryElementConstraintTest {
     @BeforeEach
     void setUp() {
         constraint = BinaryElementConstraint.of(INDEX, RESULT, ARRAY);
+    }
+
+    @Test
+    void hasSupportAlongArc_agreesWithTryingEveryValue() {
+        Random random = new Random(20261208);
+        Variable<Integer> index = F.create("supportIndex"), result = F.create("supportResult");
+        for (int trial = 0; trial < 300; trial++) {
+            List<Integer> array = new ArrayList<>();
+            for (int i = 0, n = 1 + random.nextInt(8); i < n; i++) array.add(random.nextInt(5));
+            var element = BinaryElementConstraint.of(index, result, array);
+            DiscreteDomain<Integer> indices = randomSubset(random, -1, array.size() + 1);
+            DiscreteDomain<Integer> results = randomSubset(random, -1, 6);
+            for (int i : indices.toList()) {
+                assertThat(element.hasSupportAlongArc(true, i, results))
+                        .isEqualTo(results.toList().stream().anyMatch(r -> element.isSatisfiedBy(i, r)));
+            }
+            for (int r : results.toList()) {
+                assertThat(element.hasSupportAlongArc(false, r, indices))
+                        .isEqualTo(indices.toList().stream().anyMatch(i -> element.isSatisfiedBy(i, r)));
+            }
+        }
+    }
+
+    private static DiscreteDomain<Integer> randomSubset(Random random, int min, int max) {
+        List<Integer> values = new ArrayList<>();
+        for (int v = min; v <= max; v++) if (random.nextBoolean()) values.add(v);
+        if (values.isEmpty()) values.add(min);
+        return DiscreteDomain.of(values.toArray(Integer[]::new));
     }
 
     @Test
