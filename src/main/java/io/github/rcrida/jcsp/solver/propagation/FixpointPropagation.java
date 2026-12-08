@@ -453,7 +453,7 @@ public class FixpointPropagation {
                 worklist.wake(i, changed.get());
             }
         }
-        return Optional.of(csp.withDomains(updates));
+        return Optional.of(csp.withDomains(updates, view.collectedStates()));
     }
 
     private static void checkCancelled(Statistics statistics, Cancellation cancellation) {

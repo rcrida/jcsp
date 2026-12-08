@@ -1,6 +1,7 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
 import io.github.rcrida.jcsp.assignments.Valuation;
+import io.github.rcrida.jcsp.constraints.IncrementalPropagatable;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.NumericBounds;
 import io.github.rcrida.jcsp.constraints.Operator;
@@ -19,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * An n-ary constraint that compares the number of {@link #countedVariables} taking {@link #value}
@@ -35,11 +37,22 @@ import java.util.Set;
  */
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true)
-public class CountVariableConstraint<T> extends NaryConstraint implements Propagatable {
+public class CountVariableConstraint<T> extends NaryConstraint implements IncrementalPropagatable<ValueCount.State> {
     @Getter @NonNull private final Set<Variable<T>> countedVariables;
     @Getter @NonNull private final T value;
     @Getter @NonNull private final Operator operator;
     @Getter @NonNull private final Variable<Integer> target;
+
+    /** {@link #countedVariables} in a fixed order, built on first use; derived, so outside identity. */
+    @EqualsAndHashCode.Exclude
+    private final AtomicReference<ValueCount.Scope> scope = new AtomicReference<>();
+
+    private ValueCount.Scope scope() {
+        ValueCount.Scope existing = scope.get();
+        if (existing != null) return existing;
+        scope.compareAndSet(null, new ValueCount.Scope(countedVariables));
+        return scope.get();
+    }
 
     public static <T> CountVariableConstraint<T> of(@NonNull Set<Variable<T>> countedVariables,
                                                       @NonNull T value,
@@ -101,17 +114,42 @@ public class CountVariableConstraint<T> extends NaryConstraint implements Propag
      * defensive emptiness check either.
      */
     @Override
-    @SuppressWarnings("unchecked")
     public Optional<Map<Variable<?>, Domain<?>>> propagate(@NonNull Map<Variable<?>, Domain<?>> domains) {
-        if (operator != Operator.EQ && operator != Operator.LEQ && operator != Operator.GEQ) {
+        if (!propagates()) {
+            return Optional.of(Map.of());
+        }
+        return propagateFrom(domains, initialState(domains));
+    }
+
+    private boolean propagates() {
+        return operator == Operator.EQ || operator == Operator.LEQ || operator == Operator.GEQ;
+    }
+
+    @Override
+    public ValueCount.State initialState(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        return ValueCount.initialState(scope(), value, domains);
+    }
+
+    /** Reclassifies a counted {@code variable}; {@link #target} is read afresh by every propagation. */
+    @Override
+    public void update(ValueCount.@NonNull State state, @NonNull Variable<?> variable,
+                       @NonNull Map<Variable<?>, Domain<?>> domains) {
+        ValueCount.update(state, scope(), value, variable, domains);
+    }
+
+    /** {@link #propagate}, reading the counts from {@code state}. */
+    @Override
+    @SuppressWarnings("unchecked")
+    public Optional<Map<Variable<?>, Domain<?>>> propagateFrom(@NonNull Map<Variable<?>, Domain<?>> domains,
+                                                                ValueCount.@NonNull State state) {
+        if (!propagates()) {
             return Optional.of(Map.of());
         }
         boolean leqLike = operator == Operator.EQ || operator == Operator.LEQ;
         boolean geqLike = operator == Operator.EQ || operator == Operator.GEQ;
 
-        ClassificationSupport.Classification<T> c = ClassificationSupport.classifyValue(countedVariables, value, domains);
-        int definiteCount = c.definite().size();
-        int maxCount = definiteCount + c.possible().size();
+        int definiteCount = state.definite();
+        int maxCount = state.reachable();
 
         DiscreteDomain<Integer> targetDomain = (DiscreteDomain<Integer>) domains.get(target);
         double tLo = NumericBounds.min(targetDomain), tHi = NumericBounds.max(targetDomain);
@@ -126,14 +164,14 @@ public class CountVariableConstraint<T> extends NaryConstraint implements Propag
         if (!NumericBounds.narrowInto(updated, target, targetDomain, newTLo, newTHi)) return Optional.empty();
 
         if (leqLike && definiteCount == tHi) {
-            for (Variable<T> v : c.possible()) {
+            for (Variable<T> v : ValueCount.<T>possible(state, scope())) {
                 DiscreteDomain<T> dom = (DiscreteDomain<T>) domains.get(v);
                 updated.put(v, dom.toBuilder().delete(value).build());
             }
         }
 
         if (geqLike && maxCount == tLo) {
-            for (Variable<T> v : c.possible()) {
+            for (Variable<T> v : ValueCount.<T>possible(state, scope())) {
                 DiscreteDomain<T> dom = (DiscreteDomain<T>) domains.get(v);
                 var builder = dom.toBuilder();
                 for (T val : dom.toList()) {

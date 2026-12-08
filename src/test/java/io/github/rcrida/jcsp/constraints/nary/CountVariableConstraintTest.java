@@ -89,6 +89,13 @@ public class CountVariableConstraintTest {
         assertThat(result.get()).isEmpty();
     }
 
+    @Test void propagateFrom_neq_returnsEmptyMap() {
+        var constraint = of(Operator.NEQ);
+        var domains = domains(
+                IntRangeDomain.of(5, 5), DiscreteDomain.of(5, 7), IntRangeDomain.of(3, 3), IntRangeDomain.of(0, 0));
+        assertThat(constraint.propagateFrom(domains, constraint.initialState(domains))).hasValue(Map.of());
+    }
+
     // --- propagate: LEQ (count <= target) ---
 
     @Test void propagate_leq_narrowsTargetLowerBoundAndClipsPossible() {

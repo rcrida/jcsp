@@ -25,6 +25,7 @@ import java.util.Set;
 public final class DomainOverlay extends AbstractMap<Variable<?>, Domain<?>> {
     private final Map<Variable<?>, Domain<?>> base;
     private final Map<Variable<?>, Domain<?>> updates;
+    private @Nullable PropagatorStates runStates;
 
     private DomainOverlay(Map<Variable<?>, Domain<?>> base, Map<Variable<?>, Domain<?>> updates) {
         this.base = base;
@@ -35,6 +36,25 @@ public final class DomainOverlay extends AbstractMap<Variable<?>, Domain<?>> {
     public static DomainOverlay of(@NonNull Map<Variable<?>, Domain<?>> base,
                                    @NonNull Map<Variable<?>, Domain<?>> updates) {
         return new DomainOverlay(base, updates);
+    }
+
+    /** Whether this view layers its updates over exactly {@code domains}. */
+    public boolean isOver(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        return base == domains;
+    }
+
+    /**
+     * The states a fixpoint run through this view collects for {@code owner}'s graph, begun on first
+     * use. A run is over one graph, so a different owner starts afresh.
+     */
+    public PropagatorStates runStates(PropagatorStates.@NonNull Owner owner) {
+        if (runStates == null || runStates.owner() != owner) runStates = PropagatorStates.forRun(owner);
+        return runStates;
+    }
+
+    /** The states collected through {@link #runStates}, or {@code null} if none were. */
+    public @Nullable PropagatorStates collectedStates() {
+        return runStates;
     }
 
     @Override

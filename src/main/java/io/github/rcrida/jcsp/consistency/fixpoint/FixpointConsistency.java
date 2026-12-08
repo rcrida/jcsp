@@ -4,6 +4,9 @@ import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.consistency.ConsistencyResult;
 import io.github.rcrida.jcsp.consistency.ConstraintConsistency;
 import io.github.rcrida.jcsp.domains.DomainOverlay;
+import io.github.rcrida.jcsp.domains.PropagatorState;
+import io.github.rcrida.jcsp.domains.PropagatorStates;
+import io.github.rcrida.jcsp.constraints.IncrementalPropagatable;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.Constraint;
 import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
@@ -20,6 +23,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Collections;
 import java.util.HashSet;
@@ -51,7 +55,8 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
      * BitSet} keyed on those positions -- see its own Javadoc for why that replaced an
      * {@link java.util.IdentityHashMap}-backed {@link Set}.
      */
-    private record FilterCache<C>(Set<Constraint> source, List<C> filtered, IncidenceIndex indicesByVariable) {}
+    private record FilterCache<C>(Set<Constraint> source, List<C> filtered, IncidenceIndex indicesByVariable,
+                                  PropagatorStates.@Nullable Key<PropagatorState> stateKey) {}
 
     public static <C extends Constraint & Propagatable> FixpointConsistency<C> of(Class<C> constraintType) {
         return new FixpointConsistency<>(constraintType);
@@ -112,7 +117,10 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
         List<C> filtered = ConstraintsByClass.of(csp).instancesOf(constraintType);
         IncidenceIndex indicesByVariable = IncidenceIndex.of(
                 filtered.stream().map(Constraint::getVariables).toList());
-        FilterCache<C> fresh = new FilterCache<>(source, filtered, indicesByVariable);
+        // Positions are this list's, so a new list is filed under a new key.
+        PropagatorStates.Key<PropagatorState> stateKey = IncrementalPropagatable.class.isAssignableFrom(constraintType)
+                ? new PropagatorStates.Key<>(csp.propagatorStatesOwner(), constraintType, filtered.size()) : null;
+        FilterCache<C> fresh = new FilterCache<>(source, filtered, indicesByVariable, stateKey);
         holder.set(fresh);
         return fresh;
     }
@@ -179,13 +187,24 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
     public Optional<ConstraintSatisfactionProblem> apply(ConstraintSatisfactionProblem csp,
                                                           @Nullable Set<Variable<?>> changedSinceLastRun) {
         Map<Variable<?>, Domain<?>> updates = new VariableMap<>();
-        return narrow(csp, DomainOverlay.of(csp.getVariableDomains(), updates), updates, changedSinceLastRun)
-                .map(changed -> csp.withDomains(updates));
+        DomainOverlay view = DomainOverlay.of(csp.getVariableDomains(), updates);
+        return narrow(csp, view, updates, changedSinceLastRun)
+                .map(changed -> csp.withDomains(updates, view.collectedStates()));
     }
 
     /**
      * Runs this type's constraints to their own fixpoint against {@code view}, writing each
      * narrowing into {@code updates} as it goes so the next constraint sees it.
+     * <p>
+     * An {@link IncrementalPropagatable} type propagates from states kept in {@code view}'s
+     * {@link DomainOverlay#runStates}, when {@code view} lays its updates over {@code csp}'s own
+     * domains. A constraint's state starts from the one {@code csp}'s domains carry, or is read from
+     * {@code view} if they carry none, and is brought up to date with each of its variables named in
+     * {@code changedSinceLastRun} or narrowed by this run since its last call. That names every
+     * change: the caller's set covers everything other passes did since this one last ran, and a
+     * constraint left alone by earlier passes of this run had no variable changed before them. Without
+     * {@code changedSinceLastRun} nothing can be trusted, so every state is read afresh from
+     * {@code view}.
      */
     @Override
     public Optional<Set<Variable<?>>> narrow(ConstraintSatisfactionProblem csp,
@@ -193,10 +212,24 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
                                              Map<Variable<?>, Domain<?>> updates,
                                              @Nullable Set<Variable<?>> changedSinceLastRun) {
         var name = constraintType.getSimpleName();
-        ConstraintQueue<C> queue = new ConstraintQueue<>(filterCache(csp), changedSinceLastRun);
+        FilterCache<C> cache = filterCache(csp);
+        PropagatorStates.Key<PropagatorState> key = cache.stateKey();
+        PropagatorStates run = null;
+        PropagatorStates inherited = null;
+        if (key != null && view instanceof DomainOverlay overlay && overlay.isOver(csp.getVariableDomains())) {
+            run = overlay.runStates(key.owner());
+            if (changedSinceLastRun == null) {
+                run.clear(key);
+            } else {
+                inherited = csp.getPropagatorStates();
+            }
+        }
+        ConstraintQueue<C> queue = new ConstraintQueue<>(cache, changedSinceLastRun, run != null);
         Set<Variable<?>> changed = new HashSet<>();
-        for (C constraint = queue.poll(); constraint != null; constraint = queue.poll()) {
-            var result = constraint.propagate(view);
+        for (int index = queue.pollIndex(); index >= 0; index = queue.pollIndex()) {
+            C constraint = cache.filtered().get(index);
+            var result = run == null ? constraint.propagate(view)
+                    : propagateFromState(constraint, key, index, run, inherited, queue.takePending(index), view);
             if (result.isEmpty()) {
                 log.debug("{}: infeasible detected", name);
                 return Optional.empty();
@@ -210,6 +243,27 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
         }
         log.debug("{}: fixpoint reached", name);
         return Optional.of(Collections.unmodifiableSet(changed));
+    }
+
+    /**
+     * {@code constraint}'s propagation from its state in {@code run}: a copy of the one in
+     * {@code inherited} on first use, else one read from {@code view}, brought up to date with
+     * {@code pending}.
+     */
+    @SuppressWarnings("unchecked")   // the key exists only for an IncrementalPropagatable type
+    private static Optional<Map<Variable<?>, Domain<?>>> propagateFromState(
+            Propagatable constraint, PropagatorStates.Key<PropagatorState> key, int index,
+            PropagatorStates run, @Nullable PropagatorStates inherited, List<Variable<?>> pending,
+            Map<Variable<?>, Domain<?>> view) {
+        var incremental = (IncrementalPropagatable<PropagatorState>) constraint;
+        PropagatorState state = run.get(key, index);
+        if (state == null) {
+            PropagatorState carried = inherited == null ? null : inherited.get(key, index);
+            state = carried == null ? incremental.initialState(view) : carried.copy();
+            run.put(key, index, state);
+        }
+        for (Variable<?> variable : pending) incremental.update(state, variable, view);
+        return incremental.propagateFrom(view, state);
     }
 
     /**
@@ -252,7 +306,7 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
     @Override
     public ConsistencyResult applyWithReason(ConstraintSatisfactionProblem csp,
                                              @Nullable Set<Variable<?>> changedSinceLastRun) {
-        ConstraintQueue<C> queue = new ConstraintQueue<>(filterCache(csp), changedSinceLastRun);
+        ConstraintQueue<C> queue = new ConstraintQueue<>(filterCache(csp), changedSinceLastRun, false);
         if (queue.isEmpty()) return ConsistencyResult.feasible(csp);
         DomainAccumulator domains = new DomainAccumulator(csp.getVariableDomains());
         for (C constraint = queue.poll(); constraint != null; constraint = queue.poll()) {
@@ -306,6 +360,8 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
          */
         private final int[] queue;
         private final BitSet queued;
+        /** Per position, the variables that woke it since it was last polled; {@code null} when not tracked. */
+        private final List<Variable<?>> @Nullable [] pending;
         private int head;
         private int tail;
         private int size;
@@ -319,11 +375,13 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
          * only for the constructor to immediately copy it into the queue and again into the queued
          * set, three traversals and two allocations per {@code apply} call where this does one.
          */
-        ConstraintQueue(FilterCache<C> cache, @Nullable Set<Variable<?>> changed) {
+        @SuppressWarnings("unchecked")
+        ConstraintQueue(FilterCache<C> cache, @Nullable Set<Variable<?>> changed, boolean trackPending) {
             this.cache = cache;
             int count = cache.filtered().size();
             this.queue = new int[count];
             this.queued = new BitSet(count);
+            this.pending = trackPending ? new List[count] : null;
             if (changed == null) {
                 for (int i = 0; i < count; i++) queue[i] = i;
                 queued.set(0, count);
@@ -338,17 +396,34 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
         }
 
         @Nullable C poll() {
-            if (size == 0) return null;
+            int index = pollIndex();
+            return index < 0 ? null : cache.filtered().get(index);
+        }
+
+        /** The next queued position, or -1 when none is. */
+        int pollIndex() {
+            if (size == 0) return -1;
             int index = queue[head];
             if (++head == queue.length) head = 0;
             size--;
             queued.clear(index);
-            return cache.filtered().get(index);
+            return index;
+        }
+
+        /** The variables that woke {@code index} since this was last asked, possibly repeated. */
+        List<Variable<?>> takePending(int index) {
+            List<Variable<?>> taken = pending[index];
+            pending[index] = null;
+            return taken == null ? List.of() : taken;
         }
 
         void wake(Set<Variable<?>> narrowed) {
             for (Variable<?> variable : narrowed) {
                 for (int index : cache.indicesByVariable().positionsOf(variable)) {
+                    if (pending != null) {
+                        if (pending[index] == null) pending[index] = new ArrayList<>(4);
+                        pending[index].add(variable);
+                    }
                     if (!queued.get(index)) {
                         queued.set(index);
                         queue[tail] = index;

@@ -1,6 +1,7 @@
 package io.github.rcrida.jcsp;
 
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.domains.PropagatorStates;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -52,12 +53,20 @@ final class DomainMap extends AbstractMap<Variable<?>, Domain<?>> {
     private final int size;
     /** The most-derived factory that issued any of the variables, or null for no variables. */
     private final Variable.@Nullable Factory leaf;
+    /** What incremental propagators derived from exactly these domains, or null for nothing. */
+    private final @Nullable PropagatorStates states;
 
-    private DomainMap(Variable<?>[] variables, Domain<?>[] domains, int size, Variable.@Nullable Factory leaf) {
+    private DomainMap(Variable<?>[] variables, Domain<?>[] domains, int size, Variable.@Nullable Factory leaf,
+                      @Nullable PropagatorStates states) {
         this.variables = variables;
         this.domains = domains;
         this.size = size;
         this.leaf = leaf;
+        this.states = states;
+    }
+
+    @Nullable PropagatorStates states() {
+        return states;
     }
 
     /**
@@ -101,7 +110,7 @@ final class DomainMap extends AbstractMap<Variable<?>, Domain<?>> {
             variables[index] = entry.getKey();
             domains[index] = entry.getValue();
         }
-        return new DomainMap(variables, domains, source.size(), leaf);
+        return new DomainMap(variables, domains, source.size(), leaf, null);
     }
 
     /**
@@ -144,11 +153,20 @@ final class DomainMap extends AbstractMap<Variable<?>, Domain<?>> {
         }
         Domain<?>[] replaced = domains.clone();
         replaced[index] = domain;
-        return new DomainMap(variables, replaced, size, leaf);
+        return new DomainMap(variables, replaced, size, leaf, null);
     }
 
     /** As {@link #with}, for every entry of {@code updates} in one pass. */
     DomainMap withAll(@NonNull Map<Variable<?>, Domain<?>> updates) {
+        return withAll(updates, null);
+    }
+
+    /**
+     * {@link #withAll(Map)}, carrying the states {@code run} collected while deriving {@code updates}
+     * from these domains, {@linkplain PropagatorStates#handOver handed over} onto this map's own.
+     * Without them the new map carries none, since these domains' states may not describe it.
+     */
+    DomainMap withAll(@NonNull Map<Variable<?>, Domain<?>> updates, @Nullable PropagatorStates run) {
         Domain<?>[] replaced = domains.clone();
         for (Map.Entry<Variable<?>, Domain<?>> update : updates.entrySet()) {
             int index = indexOf(update.getKey());
@@ -157,7 +175,7 @@ final class DomainMap extends AbstractMap<Variable<?>, Domain<?>> {
             }
             replaced[index] = update.getValue();
         }
-        return new DomainMap(variables, replaced, size, leaf);
+        return new DomainMap(variables, replaced, size, leaf, run == null ? null : run.handOver(states));
     }
 
     /** The rare case of an update naming a variable this map does not have: a map built afresh. */

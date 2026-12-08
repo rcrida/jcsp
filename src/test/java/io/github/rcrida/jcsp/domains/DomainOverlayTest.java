@@ -20,6 +20,26 @@ class DomainOverlayTest {
     }
 
     @Test
+    void isOver_isTrueOnlyForTheBaseItself() {
+        Map<Variable<?>, Domain<?>> base = new HashMap<>();
+        DomainOverlay overlay = DomainOverlay.of(base, new HashMap<>());
+        assertThat(overlay.isOver(base)).isTrue();
+        assertThat(overlay.isOver(new HashMap<>())).isFalse();
+    }
+
+    @Test
+    void runStates_areKeptForOneOwnerAndBegunAfreshForAnother() {
+        DomainOverlay overlay = DomainOverlay.of(new HashMap<>(), new HashMap<>());
+        assertThat(overlay.collectedStates()).isNull();
+        var owner = new PropagatorStates.Owner();
+        PropagatorStates first = overlay.runStates(owner);
+        assertThat(overlay.runStates(owner)).isSameAs(first);
+        assertThat(overlay.collectedStates()).isSameAs(first);
+        var other = new PropagatorStates.Owner();
+        assertThat(overlay.runStates(other).owner()).isSameAs(other);
+    }
+
+    @Test
     void get_variableWithAnUpdate_readsTheUpdate() {
         Variable<Integer> x = F.create("x"), y = F.create("y");
         Map<Variable<?>, Domain<?>> updates = new HashMap<>();

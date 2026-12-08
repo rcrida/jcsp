@@ -109,6 +109,7 @@ import io.github.rcrida.jcsp.domains.BooleanDomain;
 import io.github.rcrida.jcsp.domains.BoundedDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
+import io.github.rcrida.jcsp.domains.PropagatorStates;
 import io.github.rcrida.jcsp.domains.SetBoundedDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
@@ -391,8 +392,32 @@ public class ConstraintSatisfactionProblem {
 
     /** As {@link #withDomain}, applying every entry of {@code updates} in one pass; returns {@code this} unchanged if {@code updates} is empty. */
     public ConstraintSatisfactionProblem withDomains(@NonNull Map<Variable<?>, Domain<?>> updates) {
+        return withDomains(updates, null);
+    }
+
+    /**
+     * {@link #withDomains(Map)} for a fixpoint run that collected {@code runStates} while deriving
+     * {@code updates} from this problem's domains: the new problem carries them, so the next run over
+     * it starts from them. See {@link #getPropagatorStates}.
+     */
+    public ConstraintSatisfactionProblem withDomains(@NonNull Map<Variable<?>, Domain<?>> updates,
+                                                     @Nullable PropagatorStates runStates) {
         if (updates.isEmpty()) return this;
-        return new ConstraintSatisfactionProblem(variableDomains.withAll(updates), constraintGraph.getConstraints(), constraintGraph, nogoods, nogoodMergeCache, nogoodsByVariable, variableFactory);
+        return new ConstraintSatisfactionProblem(variableDomains.withAll(updates, runStates), constraintGraph.getConstraints(), constraintGraph, nogoods, nogoodMergeCache, nogoodsByVariable, variableFactory);
+    }
+
+    /**
+     * What incremental propagators derived from exactly this problem's domains, or {@code null} for
+     * nothing: only domains a fixpoint run produced through {@link #withDomains(Map, PropagatorStates)}
+     * carry any.
+     */
+    public @Nullable PropagatorStates getPropagatorStates() {
+        return variableDomains.states();
+    }
+
+    /** The token {@link PropagatorStates} uses for this problem's constraint graph. */
+    public PropagatorStates.Owner propagatorStatesOwner() {
+        return computeAuxiliaryCacheIfAbsent(PropagatorStates.Owner.class, ignored -> new PropagatorStates.Owner());
     }
 
     /**

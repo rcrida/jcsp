@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.constraints.IncrementalPropagatable;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
@@ -15,6 +16,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * An n-ary constraint that counts how many variables in a set take a specific value,
@@ -26,12 +28,23 @@ import java.util.Set;
  */
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true)
-public class CountConstraint<T> extends UniformNaryConstraint<T> implements Propagatable {
+public class CountConstraint<T> extends UniformNaryConstraint<T> implements IncrementalPropagatable<ValueCount.State> {
     private static final Set<Operator> PROPAGATING_OPERATORS = EnumSet.of(Operator.EQ, Operator.LEQ, Operator.GEQ);
 
     @NonNull private final T value;
     @NonNull private final Operator operator;
     private final int n;
+
+    /** {@link #getVariables()} in a fixed order, built on first use; derived, so outside identity. */
+    @EqualsAndHashCode.Exclude
+    private final AtomicReference<ValueCount.Scope> scope = new AtomicReference<>();
+
+    private ValueCount.Scope scope() {
+        ValueCount.Scope existing = scope.get();
+        if (existing != null) return existing;
+        scope.compareAndSet(null, new ValueCount.Scope(getVariables()));
+        return scope.get();
+    }
 
     public static <T> CountConstraint<T> of(@NonNull Set<Variable<T>> variables,
                                             @NonNull T value,
@@ -58,15 +71,34 @@ public class CountConstraint<T> extends UniformNaryConstraint<T> implements Prop
      * possible domains are forced to {@code {value}}.
      */
     @Override
-    @SuppressWarnings("unchecked")
     public Optional<Map<Variable<?>, Domain<?>>> propagate(@NonNull Map<Variable<?>, Domain<?>> domains) {
         if (!PROPAGATING_OPERATORS.contains(operator)) {
             return Optional.of(Map.of());
         }
+        return propagateFrom(domains, initialState(domains));
+    }
 
-        ClassificationSupport.Classification<T> c = ClassificationSupport.classifyValue(getVariables(), value, domains);
-        int definiteCount = c.definite().size();
-        int maxCount = definiteCount + c.possible().size();
+    @Override
+    public ValueCount.State initialState(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        return ValueCount.initialState(scope(), value, domains);
+    }
+
+    @Override
+    public void update(ValueCount.@NonNull State state, @NonNull Variable<?> variable,
+                       @NonNull Map<Variable<?>, Domain<?>> domains) {
+        ValueCount.update(state, scope(), value, variable, domains);
+    }
+
+    /** {@link #propagate}, reading the counts from {@code state}. */
+    @Override
+    @SuppressWarnings("unchecked")
+    public Optional<Map<Variable<?>, Domain<?>>> propagateFrom(@NonNull Map<Variable<?>, Domain<?>> domains,
+                                                                ValueCount.@NonNull State state) {
+        if (!PROPAGATING_OPERATORS.contains(operator)) {
+            return Optional.of(Map.of());
+        }
+        int definiteCount = state.definite();
+        int maxCount = state.reachable();
 
         boolean applyUpper = operator == Operator.EQ || operator == Operator.LEQ;
         boolean applyLower = operator == Operator.EQ || operator == Operator.GEQ;
@@ -77,12 +109,12 @@ public class CountConstraint<T> extends UniformNaryConstraint<T> implements Prop
         Map<Variable<?>, Domain<?>> updated = new HashMap<>();
 
         if (applyUpper && definiteCount == n) {
-            for (Variable<T> var : c.possible())
+            for (Variable<T> var : ValueCount.<T>possible(state, scope()))
                 updated.put(var, ((DiscreteDomain<T>) domains.get(var)).toBuilder().delete(value).build());
         }
 
         if (applyLower && maxCount == n) {
-            for (Variable<T> var : c.possible()) {
+            for (Variable<T> var : ValueCount.<T>possible(state, scope())) {
                 DiscreteDomain<T> dom = (DiscreteDomain<T>) domains.get(var);
                 DiscreteDomain.Builder<T> builder = dom.toBuilder();
                 for (T v : dom.toList()) {

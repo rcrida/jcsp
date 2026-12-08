@@ -3,12 +3,17 @@ package io.github.rcrida.jcsp.consistency.fixpoint;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.constraints.binary.BinaryOffsetConstraint;
+import io.github.rcrida.jcsp.constraints.nary.CountConstraint;
 import io.github.rcrida.jcsp.constraints.nary.SumBoundConstraint;
+import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.domains.DomainOverlay;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -16,6 +21,29 @@ import static org.assertj.core.api.Assertions.assertThat;
 public class FixpointConsistencyTest {
     private final Variable.Factory variableFactory = new Variable.Factory();
 
+
+    @Test
+    void narrow_incrementalTypeOverAViewOfOtherDomains_propagatesStatelessly() {
+        Variable<Integer> a = variableFactory.create("a"), b = variableFactory.create("b");
+        var csp = ConstraintSatisfactionProblem.builder()
+                .variableDomain(a, IntRangeDomain.of(0, 1))
+                .variableDomain(b, IntRangeDomain.of(0, 1))
+                .countConstraint(Set.of(a, b), 1, Operator.EQ, 2)
+                .build();
+        var count = FixpointConsistency.of(CountConstraint.class);
+        Map<Variable<?>, Domain<?>> expected = Map.of(a, IntRangeDomain.of(1, 1), b, IntRangeDomain.of(1, 1));
+
+        // A plain map serves as both view and updates, so it sees every narrowing as it is written.
+        Map<Variable<?>, Domain<?>> plain = new HashMap<>(csp.getVariableDomains());
+        assertThat(count.narrow(csp, plain, plain, Set.of(a))).isPresent();
+        assertThat(plain).isEqualTo(expected);
+
+        Map<Variable<?>, Domain<?>> otherUpdates = new HashMap<>();
+        DomainOverlay otherView = DomainOverlay.of(new HashMap<>(csp.getVariableDomains()), otherUpdates);
+        assertThat(count.narrow(csp, otherView, otherUpdates, Set.of(a))).isPresent();
+        assertThat(otherUpdates).isEqualTo(expected);
+        assertThat(otherView.collectedStates()).isNull();
+    }
 
     @Test
     void toString_namesTheConstraintType() {
