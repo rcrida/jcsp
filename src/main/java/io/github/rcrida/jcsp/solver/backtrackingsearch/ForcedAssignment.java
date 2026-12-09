@@ -24,7 +24,8 @@ import java.util.Set;
  * every {@link Propagatable} reads domains only, and the domain
  * already holds {@code {v}}. The intermediate per-variable checks could only have rejected earlier,
  * so {@link #extend} runs one batch check over the union of constraints touching all the newly
- * assigned variables instead.
+ * assigned variables instead. No solver limit or cancellation is checked between those variables:
+ * the whole batch is one step.
  * <p>
  * The union of touching constraints is held by identity: a table constraint's {@code hashCode} is
  * linear in its tuples, and hashing it per node dominated the search.
