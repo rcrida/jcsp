@@ -7,6 +7,7 @@ import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.constraints.binary.BinaryLogicConstraint;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.domains.NumericDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -15,8 +16,8 @@ import org.jspecify.annotations.NonNull;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -212,8 +213,7 @@ public class RelationLogicConstraint extends NaryConstraint implements Propagata
         }
         Operator operator = variableLiteral.operator();
         if (operator == Operator.EQ || operator == Operator.NEQ) {
-            List<Object> leftValues = leftDiscrete.toList();
-            boolean disjoint = rightDiscrete.stream().noneMatch(leftValues::contains);
+            boolean disjoint = disjoint(leftDiscrete, rightDiscrete);
             boolean bothSingletonEqual = leftDiscrete.isSingleton() && rightDiscrete.isSingleton()
                     && leftDiscrete.singleValue().equals(rightDiscrete.singleValue());
             if (operator == Operator.EQ) {
@@ -240,14 +240,36 @@ public class RelationLogicConstraint extends NaryConstraint implements Propagata
         return operator == Operator.LT || operator == Operator.LEQ;
     }
 
-    @SuppressWarnings("unchecked")
+    /** The domain's least value: a numeric domain's own bound, else found by one pass. */
     private static Object min(DiscreteDomain<Object> domain) {
-        return domain.stream().min((a, b) -> ((Comparable<Object>) a).compareTo(b)).orElseThrow();
+        return domain instanceof NumericDomain<?> numeric ? numeric.getMin() : extreme(domain, -1);
     }
 
-    @SuppressWarnings("unchecked")
+    /** The domain's greatest value, as {@link #min}. */
     private static Object max(DiscreteDomain<Object> domain) {
-        return domain.stream().max((a, b) -> ((Comparable<Object>) a).compareTo(b)).orElseThrow();
+        return domain instanceof NumericDomain<?> numeric ? numeric.getMax() : extreme(domain, 1);
+    }
+
+    /** The value {@code sign} orders last: the greatest for {@code 1}, the least for {@code -1}. */
+    @SuppressWarnings("unchecked")
+    private static Object extreme(DiscreteDomain<Object> domain, int sign) {
+        Iterator<Object> values = domain.asCollection().iterator();
+        Object best = values.next();
+        while (values.hasNext()) {
+            Object value = values.next();
+            if (sign * ((Comparable<Object>) value).compareTo(best) > 0) best = value;
+        }
+        return best;
+    }
+
+    /** Whether the two domains share no value, testing the smaller's values against the larger. */
+    private static boolean disjoint(DiscreteDomain<Object> left, DiscreteDomain<Object> right) {
+        DiscreteDomain<Object> smaller = left.size() <= right.size() ? left : right;
+        DiscreteDomain<Object> larger = smaller == left ? right : left;
+        for (Object value : smaller.asCollection()) {
+            if (larger.contains(value)) return false;
+        }
+        return true;
     }
 
     /**

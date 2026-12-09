@@ -407,6 +407,38 @@ class RelationLogicConstraintTest {
     }
 
     @Test
+    void classify_orderingOverNonNumericDomains_findsTheExtremesByComparing() {
+        // y in {"d","b","c"} (unordered), z in {"a","e"}: y < z is undetermined, so forcing it
+        // narrows y below max(z) = "e" (nothing) and z above min(y) = "b" (drops "a").
+        Variable<Integer> a = F.create("a");
+        Variable<String> y = F.create("y"), z = F.create("z");
+        var constraint = RelationLogicConstraint.of(
+                new RelationLogicConstraint.ValueLiteral(a, Operator.EQ, 1), LogicOperator.OR,
+                new RelationLogicConstraint.VariableLiteral(y, Operator.LT, z));
+        var result = constraint.propagate(Map.of(a, ZERO_ONLY, y, DiscreteDomain.of("d", "b", "c"),
+                z, DiscreteDomain.of("e", "a")));
+        assertThat(result).contains(Map.of(z, DiscreteDomain.of("e")));
+
+        var valueResult = RelationLogicConstraint.of(
+                new RelationLogicConstraint.ValueLiteral(a, Operator.EQ, 1), LogicOperator.OR,
+                new RelationLogicConstraint.ValueLiteral(y, Operator.GT, "c"))
+                .propagate(Map.of(a, ZERO_ONLY, y, DiscreteDomain.of("d", "b", "c")));
+        assertThat(valueResult).contains(Map.of(y, DiscreteDomain.of("d")));
+    }
+
+    @Test
+    void propagate_forcesVariableLiteralEq_disjointDomains_infeasibleWhicheverIsSmaller() {
+        Variable<Integer> a = F.create("a"), b = F.create("b"), c = F.create("c");
+        var constraint = RelationLogicConstraint.of(
+                new RelationLogicConstraint.ValueLiteral(a, Operator.EQ, 1), LogicOperator.OR,
+                new RelationLogicConstraint.VariableLiteral(b, Operator.EQ, c));
+        assertThat(constraint.propagate(Map.of(a, ZERO_ONLY, b, IntRangeDomain.of(1, 5), c, IntRangeDomain.of(7, 7)))).isEmpty();
+        assertThat(constraint.propagate(Map.of(a, ZERO_ONLY, b, IntRangeDomain.of(7, 7), c, IntRangeDomain.of(1, 5)))).isEmpty();
+        assertThat(constraint.propagate(Map.of(a, ZERO_ONLY, b, IntRangeDomain.of(1, 5), c, IntRangeDomain.of(2, 2))))
+                .contains(Map.of(b, IntRangeDomain.of(2, 2)));
+    }
+
+    @Test
     void propagate_forcesVariableLiteralNeq_leftSingletonDeletesFromRight() {
         Variable<Integer> a = F.create("a"), b = F.create("b"), c = F.create("c");
         var constraint = RelationLogicConstraint.of(
