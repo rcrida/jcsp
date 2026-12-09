@@ -147,3 +147,4 @@ section instead.
 | [0083](0083-search-depth-lives-on-the-heap.md) | Search depth lives on the heap | Accepted |
 | [0084](0084-propagation-progress-reports-only-what-changed.md) | Propagation progress reports only what changed | Accepted |
 | [0085](0085-incremental-propagator-state-is-handed-over-with-the-domains.md) | Incremental propagator state is handed over with the domains | Accepted |
+| [0086](0086-a-constraint-iterates-its-scope-in-variable-index-order.md) | A constraint iterates its scope in variable-index order | Accepted |

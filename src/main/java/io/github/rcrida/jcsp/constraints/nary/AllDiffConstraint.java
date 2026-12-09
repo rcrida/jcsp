@@ -13,6 +13,7 @@ import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
+import java.util.LinkedHashSet;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
@@ -68,7 +69,7 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
     @SuppressWarnings({"unchecked", "rawtypes"})
     public Set<BinaryConstraint<?, ?>> getAsBinaryConstraints() {
         val variables = new ArrayList<>(getVariables());
-        val binaryConstraints = new HashSet<BinaryConstraint<?, ?>>();
+        val binaryConstraints = new LinkedHashSet<BinaryConstraint<?, ?>>();
         for (int i = 0; i < variables.size(); i++) {
             for (int j = i + 1; j < variables.size(); j++) {
                 binaryConstraints.add(BinaryNotEqualsConstraint.of(

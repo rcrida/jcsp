@@ -6,6 +6,7 @@ import io.github.rcrida.jcsp.constraints.NumericBounds;
 import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.variables.Scope;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -56,7 +57,7 @@ public class MinVariableConstraint<N extends Number> extends NaryConstraint impl
         allVars.add(target);
         return MinVariableConstraint.<N>builder()
                 .variables(allVars)
-                .minedVariables(Set.copyOf(variables))
+                .minedVariables(variables)
                 .target(target)
                 .operator(operator)
                 .build();
@@ -136,5 +137,14 @@ public class MinVariableConstraint<N extends Number> extends NaryConstraint impl
     public String getRelation() {
         String varNames = minedVariables.stream().map(Object::toString).sorted().collect(Collectors.joining(", "));
         return "min(" + varNames + ") " + operator.symbol + " " + target;
+    }
+
+    public abstract static class MinVariableConstraintBuilder<N extends Number, C extends MinVariableConstraint<N>, B extends MinVariableConstraintBuilder<N, C, B>>
+            extends NaryConstraint.NaryConstraintBuilder<C, B> {
+        /** Stored in ascending {@link Variable#getIndex()} order, as the scope is. */
+        public B minedVariables(Set<Variable<N>> minedVariables) {
+            this.minedVariables = Scope.byIndex(minedVariables);
+            return self();
+        }
     }
 }

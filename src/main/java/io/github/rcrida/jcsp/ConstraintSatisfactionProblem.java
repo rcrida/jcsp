@@ -118,6 +118,7 @@ import org.jspecify.annotations.Nullable;
 import java.math.BigInteger;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -602,7 +603,7 @@ public class ConstraintSatisfactionProblem {
         Map<Variable<?>, Set<Constraint>> byVariable = new HashMap<>();
         for (Constraint constraint : csp.constraintGraph.getConstraints()) {
             for (Variable<?> variable : constraint.getVariables()) {
-                byVariable.computeIfAbsent(variable, ignored -> new HashSet<>()).add(constraint);
+                byVariable.computeIfAbsent(variable, ignored -> new LinkedHashSet<>()).add(constraint);
             }
         }
         return new TouchingIndex(byVariable);
@@ -815,9 +816,9 @@ public class ConstraintSatisfactionProblem {
         // for the predicate overload -- can be folded in with one final pass, after the component's
         // full constraint set is already known.
         val unassignedVariables = new HashSet<>(allVariables);
-        val subproblems = new HashSet<ConstraintSatisfactionProblem>();
+        val subproblems = new LinkedHashSet<ConstraintSatisfactionProblem>();
         while (!unassignedVariables.isEmpty()) {
-            val componentConstraints = new HashSet<Constraint>();
+            val componentConstraints = new LinkedHashSet<Constraint>();
             val componentVariables = new HashSet<Variable<?>>();
             val queue = new ArrayDeque<Variable<?>>();
             addUnassignedVariable(queue, unassignedVariables.iterator().next(), unassignedVariables);
@@ -939,9 +940,9 @@ public class ConstraintSatisfactionProblem {
             if (this.nogoods == null) {
                 this.nogoods = Set.of(nogood);
             } else {
-                val combined = new HashSet<>(this.nogoods);
+                val combined = new LinkedHashSet<>(this.nogoods);
                 combined.add(nogood);
-                this.nogoods = Set.copyOf(combined);
+                this.nogoods = Collections.unmodifiableSet(combined);
             }
             return this;
         }

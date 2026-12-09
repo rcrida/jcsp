@@ -6,6 +6,7 @@ import io.github.rcrida.jcsp.constraints.NumericBounds;
 import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.variables.Scope;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -55,7 +56,7 @@ public class ProductVariableConstraint<N extends Number> extends NaryConstraint 
         allVars.add(target);
         return ProductVariableConstraint.<N>builder()
                 .variables(allVars)
-                .factors(Set.copyOf(factors))
+                .factors(factors)
                 .operator(operator)
                 .target(target)
                 .build();
@@ -230,5 +231,14 @@ public class ProductVariableConstraint<N extends Number> extends NaryConstraint 
     public String getRelation() {
         String varProduct = factors.stream().map(Object::toString).sorted().collect(Collectors.joining(" * "));
         return varProduct + " " + operator.symbol + " " + target;
+    }
+
+    public abstract static class ProductVariableConstraintBuilder<N extends Number, C extends ProductVariableConstraint<N>, B extends ProductVariableConstraintBuilder<N, C, B>>
+            extends NaryConstraint.NaryConstraintBuilder<C, B> {
+        /** Stored in ascending {@link Variable#getIndex()} order, as the scope is. */
+        public B factors(Set<Variable<N>> factors) {
+            this.factors = Scope.byIndex(factors);
+            return self();
+        }
     }
 }

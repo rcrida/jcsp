@@ -1,7 +1,9 @@
 package io.github.rcrida.jcsp.domains;
 
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * Represents a domain containing the two boolean values {@code true} and {@code false}.
@@ -9,7 +11,9 @@ import java.util.stream.Collectors;
 public record BooleanDomain() implements DiscreteSetDomain<Boolean> {
     public static final BooleanDomain INSTANCE = new BooleanDomain();
 
-    private static final Set<Boolean> BOOLEAN_VALUES = Set.of(true, false);
+    /** Ascending, as numeric domains are: {@code false} is tried first. */
+    private static final Set<Boolean> BOOLEAN_VALUES =
+            Collections.unmodifiableSequencedSet(new LinkedHashSet<>(List.of(false, true)));
 
     /** The narrowed domain containing only {@code true} -- an {@link ObjectSingletonDomain}, not a {@link BooleanDomain}. */
     public static final DiscreteDomain<Boolean> TRUE_ONLY = INSTANCE.toBuilder().delete(false).build();

@@ -12,8 +12,8 @@ import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.util.LinkedHashMap;
+import java.util.SequencedMap;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -141,7 +141,7 @@ public final class ObjectiveCut {
         if (!isExactInt(bound) || !isExpressible(objective, csp)) {
             return null;
         }
-        Map<Variable<Integer>, Integer> coefficients = new HashMap<>();
+        SequencedMap<Variable<Integer>, Integer> coefficients = new LinkedHashMap<>();
         for (var entry : objective.getCoefficients().entrySet()) {
             coefficients.put((Variable<Integer>) entry.getKey(), entry.getValue().intValue());
         }

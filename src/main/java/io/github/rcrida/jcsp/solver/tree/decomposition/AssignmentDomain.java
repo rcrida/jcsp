@@ -13,6 +13,7 @@ import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -84,7 +85,7 @@ public record AssignmentDomain(Set<Valuation> values) implements DiscreteSetDoma
                 .takeWhile(a -> !cancellation.isCancelled())
                 .filter(a -> a.isConsistent(csp))
                 .map(Valuation::copyOf)
-                .collect(Collectors.toSet());
+                .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
     /**

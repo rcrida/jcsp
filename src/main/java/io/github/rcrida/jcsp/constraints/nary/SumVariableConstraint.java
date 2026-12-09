@@ -5,6 +5,7 @@ import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.NumericBounds;
 import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.variables.Scope;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -47,7 +48,7 @@ public class SumVariableConstraint<N extends Number> extends NaryConstraint impl
         allVars.add(target);
         return SumVariableConstraint.<N>builder()
                 .variables(allVars)
-                .summedVariables(Set.copyOf(variables))
+                .summedVariables(variables)
                 .target(target)
                 .operator(operator)
                 .build();
@@ -130,5 +131,14 @@ public class SumVariableConstraint<N extends Number> extends NaryConstraint impl
     public String getRelation() {
         String varSum = summedVariables.stream().map(Object::toString).sorted().collect(Collectors.joining(" + "));
         return varSum + " " + operator.symbol + " " + target;
+    }
+
+    public abstract static class SumVariableConstraintBuilder<N extends Number, C extends SumVariableConstraint<N>, B extends SumVariableConstraintBuilder<N, C, B>>
+            extends NaryConstraint.NaryConstraintBuilder<C, B> {
+        /** Stored in ascending {@link Variable#getIndex()} order, as the scope is. */
+        public B summedVariables(Set<Variable<N>> summedVariables) {
+            this.summedVariables = Scope.byIndex(summedVariables);
+            return self();
+        }
     }
 }

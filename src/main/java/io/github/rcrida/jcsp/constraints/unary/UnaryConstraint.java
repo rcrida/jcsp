@@ -6,10 +6,12 @@ import lombok.experimental.SuperBuilder;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.constraints.Constraint;
+import io.github.rcrida.jcsp.variables.Scope;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
+import java.util.SequencedSet;
 import java.util.Set;
 
 /**
@@ -44,8 +46,8 @@ public abstract class UnaryConstraint<T> implements Constraint {
     protected abstract boolean checkValue(@NonNull T value);
 
     @Override
-    public Set<Variable<?>> getVariables() {
-        return Set.of(variable);
+    public SequencedSet<Variable<?>> getVariables() {
+        return Scope.of(variable);
     }
 
     @Override

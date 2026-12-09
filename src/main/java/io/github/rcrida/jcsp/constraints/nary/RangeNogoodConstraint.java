@@ -7,6 +7,7 @@ import io.github.rcrida.jcsp.domains.BoundedDomain;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.IntervalDomain;
+import io.github.rcrida.jcsp.variables.Scope;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.SuperBuilder;
@@ -46,7 +47,7 @@ public class RangeNogoodConstraint extends NaryConstraint implements NogoodConst
         assert !forbidden.isEmpty() : "RangeNogoodConstraint requires at least one forbidden range";
         return RangeNogoodConstraint.builder()
                 .variables(forbidden.keySet())
-                .forbidden(Map.copyOf(forbidden))
+                .forbidden(forbidden)
                 .build();
     }
 
@@ -248,5 +249,14 @@ public class RangeNogoodConstraint extends NaryConstraint implements NogoodConst
                 .map(e -> e.getKey() + " not in " + e.getValue())
                 .sorted()
                 .collect(Collectors.joining(" OR ", "nogood(", ")"));
+    }
+
+    public abstract static class RangeNogoodConstraintBuilder<C extends RangeNogoodConstraint, B extends RangeNogoodConstraintBuilder<C, B>>
+            extends NaryConstraint.NaryConstraintBuilder<C, B> {
+        /** Stored in ascending {@link Variable#getIndex()} order, as the scope is. */
+        public B forbidden(Map<Variable<?>, IntervalDomain> forbidden) {
+            this.forbidden = Scope.byIndex(forbidden);
+            return self();
+        }
     }
 }

@@ -6,6 +6,7 @@ import io.github.rcrida.jcsp.constraints.NumericBounds;
 import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.variables.Scope;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -49,7 +50,7 @@ public class LinearBooleanVariableConstraint<N extends Number> extends NaryConst
         allVars.add(target);
         return LinearBooleanVariableConstraint.<N>builder()
                 .variables(allVars)
-                .coefficients(Map.copyOf(coefficients))
+                .coefficients(coefficients)
                 .target(target)
                 .operator(operator)
                 .build();
@@ -138,5 +139,14 @@ public class LinearBooleanVariableConstraint<N extends Number> extends NaryConst
                 .map(e -> e.getValue() + "*" + e.getKey())
                 .collect(Collectors.joining(" + "));
         return terms + " " + operator.symbol + " " + target;
+    }
+
+    public abstract static class LinearBooleanVariableConstraintBuilder<N extends Number, C extends LinearBooleanVariableConstraint<N>, B extends LinearBooleanVariableConstraintBuilder<N, C, B>>
+            extends NaryConstraint.NaryConstraintBuilder<C, B> {
+        /** Stored in ascending {@link Variable#getIndex()} order, as the scope is. */
+        public B coefficients(Map<Variable<Boolean>, N> coefficients) {
+            this.coefficients = Scope.byIndex(coefficients);
+            return self();
+        }
     }
 }

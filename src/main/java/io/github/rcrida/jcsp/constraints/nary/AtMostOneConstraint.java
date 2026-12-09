@@ -13,10 +13,10 @@ import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
 
+import java.util.LinkedHashSet;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -51,7 +51,7 @@ public class AtMostOneConstraint extends UniformNaryConstraint<Boolean> implemen
     @SuppressWarnings("unchecked")
     public Set<BinaryConstraint<?, ?>> getAsBinaryConstraints() {
         val variables = new ArrayList<>(getVariables());
-        val binaryConstraints = new HashSet<BinaryConstraint<?, ?>>();
+        val binaryConstraints = new LinkedHashSet<BinaryConstraint<?, ?>>();
         for (int i = 0; i < variables.size(); i++) {
             for (int j = i + 1; j < variables.size(); j++) {
                 binaryConstraints.add(BinaryLogicConstraint.of(

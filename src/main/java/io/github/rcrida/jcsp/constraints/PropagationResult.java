@@ -5,6 +5,8 @@ import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.Map;
 
 /**
@@ -23,7 +25,7 @@ public record PropagationResult(
         @Nullable NogoodConstraint reason) {
 
     public PropagationResult {
-        updatedDomains = updatedDomains == null ? null : Map.copyOf(updatedDomains);
+        updatedDomains = updatedDomains == null ? null : Collections.unmodifiableMap(new HashMap<>(updatedDomains));
     }
 
     public static PropagationResult feasible(Map<Variable<?>, Domain<?>> domains) {

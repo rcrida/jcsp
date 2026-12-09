@@ -5,6 +5,7 @@ import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.SetBoundedDomain;
 import io.github.rcrida.jcsp.domains.SetIntervalDomain;
+import io.github.rcrida.jcsp.variables.Scope;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.SuperBuilder;
@@ -51,7 +52,7 @@ public class SetBoundsNogoodConstraint extends NaryConstraint implements NogoodC
         assert !forbidden.isEmpty() : "SetBoundsNogoodConstraint requires at least one forbidden region";
         return SetBoundsNogoodConstraint.builder()
                 .variables(forbidden.keySet())
-                .forbidden(Map.copyOf(forbidden))
+                .forbidden(forbidden)
                 .build();
     }
 
@@ -222,5 +223,14 @@ public class SetBoundsNogoodConstraint extends NaryConstraint implements NogoodC
                 .map(e -> e.getKey() + " not in " + e.getValue())
                 .sorted()
                 .collect(Collectors.joining(" OR ", "nogood(", ")"));
+    }
+
+    public abstract static class SetBoundsNogoodConstraintBuilder<C extends SetBoundsNogoodConstraint, B extends SetBoundsNogoodConstraintBuilder<C, B>>
+            extends NaryConstraint.NaryConstraintBuilder<C, B> {
+        /** Stored in ascending {@link Variable#getIndex()} order, as the scope is. */
+        public B forbidden(Map<Variable<?>, SetIntervalDomain<?>> forbidden) {
+            this.forbidden = Scope.byIndex(forbidden);
+            return self();
+        }
     }
 }

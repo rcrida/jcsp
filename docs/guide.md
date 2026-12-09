@@ -383,6 +383,8 @@ InitialAssignmentFactory factory = FallbackAssignmentFactory.builder()
 
 ## Constraint builder methods
 
+An n-ary constraint works through its variables in the order they were created (variable index), whatever order its `Set` or `Map` iterates in, so a model searches the same way on every run at a fixed seed. A constraint whose meaning depends on position, such as `lexConstraint` or `circuitConstraint`, takes a `List` and keeps it as given ([ADR-0086](adr/0086-a-constraint-iterates-its-scope-in-variable-index-order.md)).
+
 **Unary**
 ```java
 builder.equalsConstraint(v, value)                          // v == value  (value must be Comparable<T>)

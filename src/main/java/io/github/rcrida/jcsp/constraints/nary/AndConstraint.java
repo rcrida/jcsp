@@ -16,6 +16,8 @@ import org.jspecify.annotations.Nullable;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
@@ -42,7 +44,7 @@ public class AndConstraint extends NaryConstraint implements Propagatable, Negat
         Set<Variable<?>> vars = conjuncts.stream()
                 .flatMap(c -> c.getVariables().stream())
                 .collect(Collectors.toSet());
-        return AndConstraint.builder().variables(vars).conjuncts(Set.copyOf(conjuncts)).build();
+        return AndConstraint.builder().variables(vars).conjuncts(Collections.unmodifiableSet(new LinkedHashSet<>(conjuncts))).build();
     }
 
     @Override

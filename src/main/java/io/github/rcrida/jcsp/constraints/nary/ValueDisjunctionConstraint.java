@@ -4,6 +4,7 @@ import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.variables.Scope;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -36,7 +37,7 @@ public class ValueDisjunctionConstraint<T> extends NaryConstraint implements Pro
         assert !literals.isEmpty() : "ValueDisjunctionConstraint requires at least one literal";
         return ValueDisjunctionConstraint.<T>builder()
                 .variables(Set.copyOf(literals.keySet()))
-                .literals(Map.copyOf(literals))
+                .literals(literals)
                 .build();
     }
 
@@ -104,5 +105,14 @@ public class ValueDisjunctionConstraint<T> extends NaryConstraint implements Pro
                 .map(e -> e.getKey() + " == " + e.getValue())
                 .sorted()
                 .collect(Collectors.joining(" OR "));
+    }
+
+    public abstract static class ValueDisjunctionConstraintBuilder<T, C extends ValueDisjunctionConstraint<T>, B extends ValueDisjunctionConstraintBuilder<T, C, B>>
+            extends NaryConstraint.NaryConstraintBuilder<C, B> {
+        /** Stored in ascending {@link Variable#getIndex()} order, as the scope is. */
+        public B literals(Map<Variable<T>, T> literals) {
+            this.literals = Scope.byIndex(literals);
+            return self();
+        }
     }
 }

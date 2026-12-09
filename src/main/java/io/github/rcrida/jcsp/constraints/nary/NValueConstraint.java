@@ -4,6 +4,7 @@ import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.variables.Scope;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.SuperBuilder;
@@ -54,7 +55,7 @@ public class NValueConstraint<T> extends NaryConstraint implements Propagatable 
         allVars.add(count);
         return NValueConstraint.<T>builder()
                 .variables(allVars)
-                .trackedVariables(Set.copyOf(trackedVariables))
+                .trackedVariables(trackedVariables)
                 .count(count)
                 .build();
     }
@@ -287,5 +288,14 @@ public class NValueConstraint<T> extends NaryConstraint implements Propagatable 
     public String getRelation() {
         return count + " = NValue(" + trackedVariables.stream().map(Object::toString).sorted()
                 .collect(Collectors.joining(", ", "{", "}")) + ")";
+    }
+
+    public abstract static class NValueConstraintBuilder<T, C extends NValueConstraint<T>, B extends NValueConstraintBuilder<T, C, B>>
+            extends NaryConstraint.NaryConstraintBuilder<C, B> {
+        /** Stored in ascending {@link Variable#getIndex()} order, as the scope is. */
+        public B trackedVariables(Set<Variable<T>> trackedVariables) {
+            this.trackedVariables = Scope.byIndex(trackedVariables);
+            return self();
+        }
     }
 }

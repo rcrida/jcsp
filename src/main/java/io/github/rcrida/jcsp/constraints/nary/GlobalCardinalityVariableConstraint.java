@@ -5,6 +5,7 @@ import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.NumericBounds;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.variables.Scope;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -12,8 +13,10 @@ import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NonNull;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -60,8 +63,8 @@ public class GlobalCardinalityVariableConstraint<T> extends NaryConstraint imple
         allVars.addAll(targets.values());
         return GlobalCardinalityVariableConstraint.<T>builder()
                 .variables(allVars)
-                .countedVariables(Set.copyOf(countedVariables))
-                .targets(Map.copyOf(targets))
+                .countedVariables(countedVariables)
+                .targets(Collections.unmodifiableMap(new LinkedHashMap<>(targets)))
                 .build();
     }
 
@@ -231,5 +234,14 @@ public class GlobalCardinalityVariableConstraint<T> extends NaryConstraint imple
                 .sorted(Map.Entry.comparingByKey(Comparator.comparing(Object::toString)))
                 .map(e -> e.getKey() + "=" + e.getValue())
                 .collect(Collectors.joining(", ", "{", "}")) + ")";
+    }
+
+    public abstract static class GlobalCardinalityVariableConstraintBuilder<T, C extends GlobalCardinalityVariableConstraint<T>, B extends GlobalCardinalityVariableConstraintBuilder<T, C, B>>
+            extends NaryConstraint.NaryConstraintBuilder<C, B> {
+        /** Stored in ascending {@link Variable#getIndex()} order, as the scope is. */
+        public B countedVariables(Set<Variable<T>> countedVariables) {
+            this.countedVariables = Scope.byIndex(countedVariables);
+            return self();
+        }
     }
 }

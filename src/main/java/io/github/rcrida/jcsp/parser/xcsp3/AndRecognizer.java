@@ -8,6 +8,7 @@ import org.xcsp.common.predicates.XNode;
 import org.xcsp.parser.entries.XVariables.XVarInteger;
 
 import java.util.Optional;
+import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -34,6 +35,6 @@ final class AndRecognizer implements ConstraintRecognizer {
     public Optional<Constraint> recognize(XNode<XVarInteger> node) {
         if (node.getType() != TypeExpr.AND) return Optional.empty();
         return ConstraintRecognizer.resolveEachChild(node, dispatch)
-                .map(constraints -> AndConstraint.of(Set.copyOf(constraints)));
+                .map(constraints -> AndConstraint.of(new LinkedHashSet<>(constraints)));
     }
 }

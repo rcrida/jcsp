@@ -8,6 +8,7 @@ import io.github.rcrida.jcsp.constraints.binary.BinaryLogicConstraint;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.NumericDomain;
+import io.github.rcrida.jcsp.variables.Scope;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -96,7 +97,7 @@ public class RelationLogicConstraint extends NaryConstraint implements Propagata
     public record VariableLiteral(Variable<?> left, Operator operator, Variable<?> right) implements Literal {
         @Override
         public Set<Variable<?>> variables() {
-            return Set.of(left, right);
+            return Scope.of(left, right);
         }
 
         @Override

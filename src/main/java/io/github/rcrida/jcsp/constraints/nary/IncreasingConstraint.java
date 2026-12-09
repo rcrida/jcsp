@@ -13,8 +13,8 @@ import lombok.EqualsAndHashCode;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NonNull;
 
+import java.util.LinkedHashSet;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -65,7 +65,7 @@ public class IncreasingConstraint<T extends Comparable<T>> extends NaryConstrain
 
     @Override
     public Set<BinaryConstraint<?, ?>> getAsBinaryConstraints() {
-        var binaryConstraints = new HashSet<BinaryConstraint<?, ?>>();
+        var binaryConstraints = new LinkedHashSet<BinaryConstraint<?, ?>>();
         for (int i = 0; i < orderedVariables.size() - 1; i++)
             binaryConstraints.add(BinaryComparatorConstraint.of(orderedVariables.get(i), Operator.LEQ, orderedVariables.get(i + 1)));
         return binaryConstraints;

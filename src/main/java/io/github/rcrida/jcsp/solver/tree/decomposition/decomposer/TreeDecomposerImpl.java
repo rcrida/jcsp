@@ -114,7 +114,7 @@ public class TreeDecomposerImpl implements TreeDecomposer {
             val cliqueVariable = treeBuilder.<Valuation>createVariable(cliqueName, cliqueDomain.get());
             cliqueVariables.add(cliqueVariable);
         }
-        val consistencyConstraints = new HashSet<AssignmentVariableConsistencyConstraint>();
+        val consistencyConstraints = new LinkedHashSet<AssignmentVariableConsistencyConstraint>();
         for (val treeEntry : tree.entrySet()) {
             val clique = maximal.get(treeEntry.getKey());
             for (val neighbourIndex : treeEntry.getValue()) {

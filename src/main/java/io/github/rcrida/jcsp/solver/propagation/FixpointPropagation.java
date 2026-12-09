@@ -527,7 +527,7 @@ public class FixpointPropagation {
                 // One frozen copy shared by every slot, rather than a copy per propagator. Copied
                 // rather than wrapped because this one set is the caller's: an unmodifiable view
                 // would still show a later mutation of it through every slot sharing the view.
-                Arrays.fill(dirty, Set.copyOf(initialSeed));
+                Arrays.fill(dirty, Collections.unmodifiableSet(new HashSet<>(initialSeed)));
             }
         }
 

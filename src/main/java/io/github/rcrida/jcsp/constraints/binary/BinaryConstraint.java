@@ -9,11 +9,13 @@ import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.constraints.Constraint;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.variables.Scope;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
 
 import java.util.Collection;
 import java.util.Map;
+import java.util.SequencedSet;
 import java.util.Set;
 import java.util.function.Predicate;
 
@@ -175,8 +177,8 @@ public abstract class BinaryConstraint<L, R> implements Constraint {
     }
 
     @Override
-    public Set<Variable<?>> getVariables() {
-        return Set.of(left, right);
+    public SequencedSet<Variable<?>> getVariables() {
+        return Scope.of(left, right);
     }
 
     @Override

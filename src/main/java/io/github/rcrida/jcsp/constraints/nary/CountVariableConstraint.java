@@ -7,6 +7,7 @@ import io.github.rcrida.jcsp.constraints.NumericBounds;
 import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.variables.Scope;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -62,7 +63,7 @@ public class CountVariableConstraint<T> extends NaryConstraint implements Increm
         allVars.add(target);
         return CountVariableConstraint.<T>builder()
                 .variables(allVars)
-                .countedVariables(Set.copyOf(countedVariables))
+                .countedVariables(countedVariables)
                 .value(value)
                 .operator(operator)
                 .target(target)
@@ -226,5 +227,14 @@ public class CountVariableConstraint<T> extends NaryConstraint implements Increm
     @Override
     public String getRelation() {
         return "count(" + value + ") " + operator.symbol + " " + target;
+    }
+
+    public abstract static class CountVariableConstraintBuilder<T, C extends CountVariableConstraint<T>, B extends CountVariableConstraintBuilder<T, C, B>>
+            extends NaryConstraint.NaryConstraintBuilder<C, B> {
+        /** Stored in ascending {@link Variable#getIndex()} order, as the scope is. */
+        public B countedVariables(Set<Variable<T>> countedVariables) {
+            this.countedVariables = Scope.byIndex(countedVariables);
+            return self();
+        }
     }
 }

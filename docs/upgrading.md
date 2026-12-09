@@ -4,7 +4,14 @@ What changes for a caller in each release that changed anything visible. Newest 
 
 ## Upgrading from 6.1.1
 
-Nothing is removed or changed incompatibly, and no solution set changes; on the benchmark instances checked, node counts are unchanged too. The additions:
+Nothing is removed or changed incompatibly, and no solution set changes. Search order does change once ([ADR-0086](adr/0086-a-constraint-iterates-its-scope-in-variable-index-order.md)):
+
+- **An n-ary constraint iterates its scope in variable-index order**, whatever order it was given in, and its coefficients, literals and operands follow. `Set.of` and `Map.of` iterate in an order the JVM salts on each launch, so the same model at the same seed could search differently from one run to the next; now it searches the same way every run. A constraint whose meaning depends on position (lex, circuit, element, …) keeps its own lists as given.
+- **A binary constraint's `getVariables()` is left then right.**
+- **`NaryConstraint`, `BinaryConstraint` and `UnaryConstraint` return `getVariables()` as a `SequencedSet`**, so `getFirst()` and `reversed()` are available; `Constraint.getVariables()` is still a `Set`. `NaryConstraint`'s builder keeps its `variable`, `variables` and `clearVariables` methods.
+- **`BooleanDomain` tries `false` before `true`.**
+
+Node counts, and which solution comes first, can therefore differ from 6.1.1. The additions:
 
 - **`IncrementalPropagatable`** is an opt-in `Propagatable` for a constraint that can keep what it derives from the domains and bring it up to date from the variables that changed (`initialState`, `update`, `propagateFrom`). The fixpoint keeps that state, a `PropagatorState`, with the domains it describes, in `PropagatorStates`, and the next fixpoint over them starts from it ([ADR-0085](adr/0085-incremental-propagator-state-is-handed-over-with-the-domains.md)). `CountConstraint` and `CountVariableConstraint` implement it, with `ValueCount.State`; every other caller still uses `propagate`. `ConstraintSatisfactionProblem.withDomains(Map, PropagatorStates)`, `getPropagatorStates` and `propagatorStatesOwner`, and `DomainOverlay`'s `isOver`, `runStates` and `collectedStates`, carry it.
 - **`BinaryConstraint.hasSupportAlongArc`** answers arc consistency's per-value support question; by default it tries the other side's values in turn, as `AC3` did. `BinaryElementConstraint` overrides it with an index of where each array value sits. A subclass that can find a support directly may override it, with the same answer.

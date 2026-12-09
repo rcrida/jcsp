@@ -6,6 +6,7 @@ import io.github.rcrida.jcsp.constraints.NumericBounds;
 import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.variables.Scope;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -50,7 +51,7 @@ public class AmongVariableConstraint<T> extends NaryConstraint implements Propag
         allVars.add(target);
         return AmongVariableConstraint.<T>builder()
                 .variables(allVars)
-                .countedVariables(Set.copyOf(countedVariables))
+                .countedVariables(countedVariables)
                 .values(Set.copyOf(values))
                 .operator(operator)
                 .target(target)
@@ -160,5 +161,14 @@ public class AmongVariableConstraint<T> extends NaryConstraint implements Propag
     @Override
     public String getRelation() {
         return "among(" + values.stream().map(Objects::toString).sorted().collect(Collectors.joining(", ")) + ") " + operator.symbol + " " + target;
+    }
+
+    public abstract static class AmongVariableConstraintBuilder<T, C extends AmongVariableConstraint<T>, B extends AmongVariableConstraintBuilder<T, C, B>>
+            extends NaryConstraint.NaryConstraintBuilder<C, B> {
+        /** Stored in ascending {@link Variable#getIndex()} order, as the scope is. */
+        public B countedVariables(Set<Variable<T>> countedVariables) {
+            this.countedVariables = Scope.byIndex(countedVariables);
+            return self();
+        }
     }
 }

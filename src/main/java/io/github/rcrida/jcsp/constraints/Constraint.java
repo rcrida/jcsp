@@ -21,5 +21,11 @@ public interface Constraint {
      */
     boolean isSatisfiedBy(@NonNull Valuation assignment);
     String getRelation();
+
+    /**
+     * The variables this constraint is over, iterated in a fixed order: ascending
+     * {@link Variable#getIndex()} for an n-ary constraint, left then right for a binary one. The base
+     * classes narrow it to a {@link java.util.SequencedSet}.
+     */
     Set<Variable<?>> getVariables();
 }

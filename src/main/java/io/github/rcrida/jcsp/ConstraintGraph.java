@@ -266,10 +266,10 @@ class ConstraintGraph {
     }
 
     /**
-     * Collected via {@code Collectors.toSet()} (a plain, unsalted {@link HashSet}) and wrapped in
-     * {@link Collections#unmodifiableSet} rather than {@code Collectors.toUnmodifiableSet()} for the
-     * same reason {@link #computeAllBinaryArcConstraints}'s own Javadoc documents: the latter builds
-     * one of the JDK's small immutable collections, salted per JVM process. This set's own iteration
+     * Collected in encounter order into a {@link LinkedHashSet}: {@code Collectors.toUnmodifiableSet()}
+     * would be salted per JVM process, and a {@link HashSet} would order by constraint hash codes,
+     * which include identity hashes (an {@link io.github.rcrida.jcsp.constraints.Operator}'s, for
+     * one) that shift from build to build. This set's own iteration
      * order feeds {@link #computeAllBinaryArcConstraints}'s encounter order, which in turn determines
      * the relative order of multiple {@link BinaryConstraint}s sharing the same {@link Arc} in that
      * method's own per-arc constraint lists.
@@ -284,8 +284,9 @@ class ConstraintGraph {
                 .map(c -> (BinaryDecomposable) c)
                 .flatMap(c -> c.getAsBinaryConstraints().stream())
                 .toList();
-        return Collections.unmodifiableSet(Stream.concat(binaryConstraints.stream(), inferredBinaryConstraints.stream())
-                .collect(Collectors.toSet()));
+        Set<BinaryConstraint<?, ?>> all = new LinkedHashSet<>(binaryConstraints);
+        all.addAll(inferredBinaryConstraints);
+        return Collections.unmodifiableSet(all);
     }
 
     /**

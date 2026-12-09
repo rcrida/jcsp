@@ -4,6 +4,7 @@ import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.variables.Scope;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.SuperBuilder;
@@ -48,7 +49,7 @@ public class ValueSetNogoodConstraint extends NaryConstraint implements NogoodCo
         assert !forbidden.isEmpty() : "ValueSetNogoodConstraint requires at least one forbidden set";
         return ValueSetNogoodConstraint.builder()
                 .variables(forbidden.keySet())
-                .forbidden(Map.copyOf(forbidden))
+                .forbidden(forbidden)
                 .build();
     }
 
@@ -189,5 +190,14 @@ public class ValueSetNogoodConstraint extends NaryConstraint implements NogoodCo
                 .map(e -> e.getKey() + " not in " + e.getValue())
                 .sorted()
                 .collect(Collectors.joining(" OR ", "nogood(", ")"));
+    }
+
+    public abstract static class ValueSetNogoodConstraintBuilder<C extends ValueSetNogoodConstraint, B extends ValueSetNogoodConstraintBuilder<C, B>>
+            extends NaryConstraint.NaryConstraintBuilder<C, B> {
+        /** Stored in ascending {@link Variable#getIndex()} order, as the scope is. */
+        public B forbidden(Map<Variable<?>, Set<Object>> forbidden) {
+            this.forbidden = Scope.byIndex(forbidden);
+            return self();
+        }
     }
 }
