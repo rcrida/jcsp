@@ -2,14 +2,20 @@ package io.github.rcrida.jcsp.constraints.nary;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.search.Assignment;
+import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.solver.Solver;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -175,6 +181,68 @@ public class RegularConstraintTest {
         assertThat(result).isPresent();
         assertThat(result.get().get(v0)).isEqualTo(IntRangeDomain.of(2, 2));
         assertThat(result.get().get(v1)).isEqualTo(IntRangeDomain.of(2, 2));
+    }
+
+    @Test
+    void propagate_randomAutomata_keepExactlyTheValuesSomeAcceptedWordUses() {
+        // Alphabet 0..3 on transitions, domains drawn from 0..4, so 4 is never read.
+        var random = new Random(7);
+        List<Variable<Integer>> sequence = List.of(v0, v1, v2, F.create("v3"));
+        for (int trial = 0; trial < 300; trial++) {
+            int states = 1 + random.nextInt(4);
+            Map<Integer, Map<Integer, Integer>> transitions = new HashMap<>();
+            for (int state = 0; state < states; state++) {
+                Map<Integer, Integer> row = new HashMap<>();
+                for (int value = 0; value < 4; value++) {
+                    if (random.nextInt(3) > 0) row.put(value, random.nextInt(states));
+                }
+                transitions.put(state, row);
+            }
+            Set<Integer> accepting = new HashSet<>();
+            for (int state = 0; state < states; state++) if (random.nextBoolean()) accepting.add(state);
+            var dfa = Automaton.of(states, 0, accepting, transitions);
+            Map<Variable<?>, Domain<?>> domains = new HashMap<>();
+            for (var v : sequence) {
+                var values = new ArrayList<Integer>();
+                for (int value = 0; value <= 4; value++) if (random.nextInt(3) > 0) values.add(value);
+                if (values.isEmpty()) values.add(random.nextInt(5));
+                domains.put(v, NumericDiscreteDomain.of(values.toArray(Integer[]::new)));
+            }
+
+            List<Set<Integer>> used = new ArrayList<>();
+            sequence.forEach(v -> used.add(new HashSet<>()));
+            enumerateAccepted(dfa, sequence, domains, new int[sequence.size()], 0, used);
+            var result = RegularConstraint.of(sequence, dfa).propagate(domains);
+
+            if (used.get(0).isEmpty()) {
+                assertThat(result).as("trial %d", trial).isEmpty();
+                continue;
+            }
+            assertThat(result).as("trial %d", trial).isPresent();
+            for (int i = 0; i < sequence.size(); i++) {
+                var narrowed = (DiscreteDomain<?>)
+                        result.get().getOrDefault(sequence.get(i), domains.get(sequence.get(i)));
+                assertThat(Set.copyOf(narrowed.toList())).as("trial %d position %d", trial, i).isEqualTo(used.get(i));
+            }
+        }
+    }
+
+    private static void enumerateAccepted(Automaton<Integer> dfa, List<Variable<Integer>> sequence,
+            Map<Variable<?>, Domain<?>> domains, int[] word, int position, List<Set<Integer>> used) {
+        if (position == sequence.size()) {
+            int state = dfa.initialState();
+            for (int value : word) {
+                state = dfa.transition(state, value);
+                if (state < 0) return;
+            }
+            if (!dfa.acceptingStates().contains(state)) return;
+            for (int i = 0; i < word.length; i++) used.get(i).add(word[i]);
+            return;
+        }
+        for (Object value : ((DiscreteDomain<?>) domains.get(sequence.get(position))).toList()) {
+            word[position] = (Integer) value;
+            enumerateAccepted(dfa, sequence, domains, word, position + 1, used);
+        }
     }
 
     // --- explainInfeasible ---

@@ -12,11 +12,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * An n-ary constraint requiring a sequence of variables to spell out a word accepted by a
@@ -33,6 +32,10 @@ import java.util.Set;
 public class RegularConstraint extends NaryConstraint implements Propagatable {
     @Singular("sequenceVar") private final List<Variable<?>> sequence;
     private final Automaton<?> automaton;
+
+    /** {@link #automaton}'s transitions as arrays, built on first propagation and shared by every call. */
+    @EqualsAndHashCode.Exclude
+    private final AtomicReference<AutomatonTable> table = new AtomicReference<>();
 
     public static <T> RegularConstraint of(@NonNull List<Variable<T>> sequence, @NonNull Automaton<T> automaton) {
         assert !sequence.isEmpty() : "RegularConstraint requires a non-empty sequence";
@@ -58,98 +61,108 @@ public class RegularConstraint extends NaryConstraint implements Propagatable {
     }
 
     /**
-     * Outcome of the forward pass, shared by {@link #propagate} and {@link #explainInfeasible} so
-     * the reachable-state computation lives in exactly one place. On success, {@link #reachable}
-     * holds the full per-position array ({@code reachable[i]} = states reachable after processing
-     * positions {@code 0..i-1}); on failure, {@link #reachable} is {@code null} and
-     * {@link #failedAt} is the position {@code i} whose domain left no live transition out of
-     * {@code reachable[i]} ({@code -1} when the failure is instead detected after the loop, i.e.
-     * no accepting state is reachable at the end).
+     * The forward pass's outcome, shared by {@link #propagate} and {@link #explainInfeasible}.
+     * {@code states[i]} holds, in its first {@code counts[i]} entries, the states reachable after
+     * positions {@code 0..i-1}; {@code values[i]} and {@code symbols[i]} are position {@code i}'s
+     * domain values and their {@link AutomatonTable#symbol}s. {@link #failedAt} is the position
+     * whose domain left no transition out of {@code states[i]}, or {@code -1} when every position
+     * left one.
      */
-    private record ForwardPassResult(Set<Integer>[] reachable, int failedAt) {
-        boolean failedMidSequence() { return reachable == null; }
+    private record ForwardPass(int[][] states, int[] counts, Object[][] values, int[][] symbols, int failedAt) {
+        boolean failedMidSequence() { return failedAt >= 0; }
+
+        /** Whether some state reachable after the last position is accepting. */
+        boolean reachesAccepting(AutomatonTable table) {
+            int n = values.length;
+            for (int j = 0; j < counts[n]; j++) {
+                if (table.accepting(states[n][j])) return true;
+            }
+            return false;
+        }
     }
 
-    @SuppressWarnings("unchecked")
-    private ForwardPassResult forwardPass(Map<Variable<?>, Domain<?>> domains, Automaton<Object> dfa) {
+    private ForwardPass forwardPass(Map<Variable<?>, Domain<?>> domains, AutomatonTable table) {
         int n = sequence.size();
-        Set<Integer>[] reachable = new Set[n + 1];
-        reachable[0] = Set.of(dfa.initialState());
+        int[][] states = new int[n + 1][];
+        int[] counts = new int[n + 1];
+        Object[][] values = new Object[n][];
+        int[][] symbols = new int[n][];
+        states[0] = new int[] {table.initialState()};
+        counts[0] = 1;
+        boolean[] seen = new boolean[table.numStates()];
         for (int i = 0; i < n; i++) {
-            reachable[i + 1] = new HashSet<>();
-            var dom = (DiscreteDomain<?>) domains.get(sequence.get(i));
-            for (int q : reachable[i]) {
-                for (Object v : dom.toList()) {
-                    int next = dfa.transition(q, v);
-                    if (next != -1) reachable[i + 1].add(next);
+            values[i] = ((DiscreteDomain<?>) domains.get(sequence.get(i))).asCollection().toArray();
+            symbols[i] = new int[values[i].length];
+            for (int k = 0; k < values[i].length; k++) symbols[i][k] = table.symbol(values[i][k]);
+            int[] reached = new int[table.numStates()];
+            int count = 0;
+            for (int j = 0; j < counts[i]; j++) {
+                for (int symbol : symbols[i]) {
+                    int next = table.next(states[i][j], symbol);
+                    if (next >= 0 && !seen[next]) {
+                        seen[next] = true;
+                        reached[count++] = next;
+                    }
                 }
             }
-            if (reachable[i + 1].isEmpty()) {
-                return new ForwardPassResult(null, i);
-            }
+            if (count == 0) return new ForwardPass(states, counts, values, symbols, i);
+            for (int j = 0; j < count; j++) seen[reached[j]] = false;
+            states[i + 1] = reached;
+            counts[i + 1] = count;
         }
-        return new ForwardPassResult(reachable, -1);
+        return new ForwardPass(states, counts, values, symbols, -1);
     }
 
     /**
-     * Generalised arc consistency via forward-backward DP. The forward pass computes the set of
-     * automaton states reachable after each position; the backward pass computes the states that
-     * can still reach an accepting state. A domain value at a position is supported only if it
-     * connects a reachable, productive state to a productive successor; unsupported values are pruned.
+     * Generalised arc consistency via forward-backward DP. The forward pass finds the automaton
+     * states reachable after each position; the backward pass keeps those that can still reach an
+     * accepting state, and a value at a position is supported exactly when it leads a reachable
+     * state to a productive one, so both are found in the same scan. Unsupported values are pruned.
      */
     @Override
     @SuppressWarnings("unchecked")
     public Optional<Map<Variable<?>, Domain<?>>> propagate(@NonNull Map<Variable<?>, Domain<?>> domains) {
         int n = sequence.size();
-        var dfa = (Automaton<Object>) automaton;
-
-        ForwardPassResult forward = forwardPass(domains, dfa);
-        if (forward.failedMidSequence()) {
-            log.debug("RegularConstraint: forward pass wipeout at position {}", forward.failedAt());
-            return Optional.empty();
-        }
-        Set<Integer>[] reachable = forward.reachable();
-
-        Set<Integer> finalReachable = new HashSet<>(reachable[n]);
-        finalReachable.retainAll(dfa.acceptingStates());
-        if (finalReachable.isEmpty()) {
-            log.debug("RegularConstraint: no accepting state reachable");
+        AutomatonTable table = table();
+        ForwardPass forward = forwardPass(domains, table);
+        if (forward.failedMidSequence() || !forward.reachesAccepting(table)) {
+            log.debug("RegularConstraint: no accepting word (forward wipeout at {})", forward.failedAt());
             return Optional.empty();
         }
 
-        // Backward pass: productive[i] = states at position i that can reach an accepting state
-        Set<Integer>[] productive = new Set[n + 1];
-        productive[n] = finalReachable;
+        boolean[] productiveAfter = new boolean[table.numStates()];
+        for (int j = 0; j < forward.counts()[n]; j++) {
+            int state = forward.states()[n][j];
+            productiveAfter[state] = table.accepting(state);
+        }
+        Map<Variable<?>, Domain<?>> updated = new HashMap<>();
         for (int i = n - 1; i >= 0; i--) {
-            productive[i] = new HashSet<>();
-            var dom = (DiscreteDomain<?>) domains.get(sequence.get(i));
-            for (int q : reachable[i]) {
-                for (Object v : dom.toList()) {
-                    int next = dfa.transition(q, v);
-                    if (next != -1 && productive[i + 1].contains(next)) {
-                        productive[i].add(q);
-                        break;
+            Object[] values = forward.values()[i];
+            int[] symbols = forward.symbols()[i];
+            boolean[] productive = new boolean[table.numStates()];
+            boolean[] supported = new boolean[values.length];
+            int supportedCount = 0;
+            for (int j = 0; j < forward.counts()[i]; j++) {
+                int state = forward.states()[i][j];
+                for (int k = 0; k < symbols.length; k++) {
+                    int next = table.next(state, symbols[k]);
+                    if (next >= 0 && productiveAfter[next]) {
+                        productive[state] = true;
+                        if (!supported[k]) {
+                            supported[k] = true;
+                            supportedCount++;
+                        }
                     }
                 }
             }
-        }
-
-        Map<Variable<?>, Domain<?>> updated = new HashMap<>();
-        for (int i = 0; i < n; i++) {
-            var dom = (DiscreteDomain<?>) domains.get(sequence.get(i));
-            Set<Object> supported = new HashSet<>();
-            for (int q : reachable[i]) {
-                if (!productive[i].contains(q)) continue;
-                for (Object v : dom.toList()) {
-                    int next = dfa.transition(q, v);
-                    if (next != -1 && productive[i + 1].contains(next)) supported.add(v);
+            if (supportedCount < values.length) {
+                var builder = ((DiscreteDomain<Object>) domains.get(sequence.get(i))).toBuilder();
+                for (int k = 0; k < values.length; k++) {
+                    if (!supported[k]) builder.delete(values[k]);
                 }
-            }
-            if (supported.size() < dom.size()) {
-                var builder = ((DiscreteDomain<Object>) dom).toBuilder();
-                dom.toList().stream().filter(v -> !supported.contains(v)).forEach(builder::delete);
                 updated.put(sequence.get(i), builder.build());
             }
+            productiveAfter = productive;
         }
         log.debug("RegularConstraint propagation: {} domain(s) pruned", updated.size());
         return Optional.of(updated);
@@ -173,23 +186,24 @@ public class RegularConstraint extends NaryConstraint implements Propagatable {
      * </ul>
      */
     @Override
-    @SuppressWarnings("unchecked")
     public Optional<NogoodConstraint> explainInfeasible(@NonNull Map<Variable<?>, Domain<?>> domains) {
-        var dfa = (Automaton<Object>) automaton;
-
-        ForwardPassResult forward = forwardPass(domains, dfa);
+        AutomatonTable table = table();
+        ForwardPass forward = forwardPass(domains, table);
         if (forward.failedMidSequence()) {
             return GroundNogoodConstraint.fromReason(
                     Propagatable.allSingletonReason(sequence.subList(0, forward.failedAt() + 1), domains));
         }
-
-        Set<Integer> finalReachable = new HashSet<>(forward.reachable()[sequence.size()]);
-        finalReachable.retainAll(dfa.acceptingStates());
-        if (finalReachable.isEmpty()) {
+        if (!forward.reachesAccepting(table)) {
             return GroundNogoodConstraint.fromReason(Propagatable.allSingletonReason(sequence, domains));
         }
-
         return Optional.empty();
+    }
+
+    private AutomatonTable table() {
+        AutomatonTable existing = table.get();
+        if (existing != null) return existing;
+        table.compareAndSet(null, new AutomatonTable(automaton));
+        return table.get();
     }
 
     @Override
