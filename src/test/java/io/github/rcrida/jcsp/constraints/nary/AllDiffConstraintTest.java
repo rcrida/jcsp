@@ -17,6 +17,7 @@ import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -279,6 +280,32 @@ public class AllDiffConstraintTest {
         assertThat(c.propagate(domains)).isEmpty();
         assertThat(c.explainInfeasible(domains)).contains(RangeNogoodConstraint.of(Map.of(
                 x1, IntervalDomain.of(1, 2), x2, IntervalDomain.of(1, 2), x3, IntervalDomain.of(1, 2))));
+    }
+
+    @Test
+    void explainInfeasible_doesNotDependOnEarlierMatchings() {
+        // Two Hall violations, {a,b,c} over {1,2} and {d,e,f} over {3,4}, interleaved so that which
+        // one is cited depends on which variable a matching leaves exposed first. A fresh matching
+        // leaves c exposed; one seeded from the primed singletons below matches a, b, e and f, and
+        // leaves d exposed first.
+        Variable<Integer> a = F.create("eh_a"), d = F.create("eh_d"), b = F.create("eh_b"),
+                e = F.create("eh_e"), c = F.create("eh_c"), f = F.create("eh_f");
+        Set<Variable<Integer>> order = new LinkedHashSet<>(List.of(a, d, b, e, c, f));
+        var fresh = AllDiffConstraint.<Integer>builder().variables(order).build();
+        var primed = AllDiffConstraint.<Integer>builder().variables(order).build();
+        assertThat(primed.propagate(Map.of(
+                a, IntRangeDomain.of(1, 1), d, IntRangeDomain.of(5, 5), b, IntRangeDomain.of(2, 2),
+                e, IntRangeDomain.of(3, 3), c, IntRangeDomain.of(6, 6), f, IntRangeDomain.of(4, 4)))).isPresent();
+        Map<Variable<?>, Domain<?>> infeasible = Map.of(
+                a, IntRangeDomain.of(1, 2), b, IntRangeDomain.of(1, 2), c, IntRangeDomain.of(1, 2),
+                d, IntRangeDomain.of(3, 4), e, IntRangeDomain.of(3, 4), f, IntRangeDomain.of(3, 4));
+        assertThat(fresh.propagate(infeasible)).isEmpty();
+        assertThat(primed.propagate(infeasible)).isEmpty();
+
+        var expected = RangeNogoodConstraint.of(Map.of(
+                a, IntervalDomain.of(1, 2), b, IntervalDomain.of(1, 2), c, IntervalDomain.of(1, 2)));
+        assertThat(fresh.explainInfeasible(infeasible)).contains(expected);
+        assertThat(primed.explainInfeasible(infeasible)).contains(expected);
     }
 
     @Test

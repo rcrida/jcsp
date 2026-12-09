@@ -33,10 +33,11 @@ import java.util.stream.IntStream;
 public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Propagatable, BinaryDecomposable {
     /**
      * The value each variable had in the last maximum matching {@link #computeMatching} found, by
-     * position in {@link #getVariables()}, or {@code null} where it had none: the next matching
-     * starts from it, since a search node narrows only a few domains. Only a hint -- {@link
-     * #propagate} keeps exactly the values in some maximum matching, whichever one is found -- so a
-     * stale or racing snapshot costs time, never correctness.
+     * position in {@link #getVariables()}, or {@code null} where it had none: the next {@link
+     * #propagate} starts from it, since a search node narrows only a few domains. Only a hint --
+     * {@link #propagate} keeps exactly the values in some maximum matching, whichever one is found --
+     * so a stale or racing snapshot costs time, never correctness. {@link #explainInfeasible} does
+     * not use it: the subset it cites depends on which matching is found.
      */
     private final AtomicReference<Object[]> lastMatching = new AtomicReference<>(new Object[0]);
 
@@ -161,8 +162,13 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
         }
     }
 
+    /**
+     * A maximum matching over {@code domains}. {@code seeded} starts it from, and records it as,
+     * {@link #lastMatching}; unseeded, it depends on {@code domains} alone and leaves that hint as
+     * it was.
+     */
     @SuppressWarnings("unchecked")
-    private MatchingResult computeMatching(Map<Variable<?>, Domain<?>> domains) {
+    private MatchingResult computeMatching(Map<Variable<?>, Domain<?>> domains, boolean seeded) {
         List<Variable<T>> vars = new ArrayList<>((Set<Variable<T>>) (Set<?>) getVariables());
         int n = vars.size();
 
@@ -187,7 +193,7 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
         // Start from the last matching where it still holds, then a free value greedily, and only
         // then search for augmenting paths: from a near-maximum matching few roots are left.
         int matchingSize = 0;
-        Object[] previous = lastMatching.get();
+        Object[] previous = seeded ? lastMatching.get() : new Object[0];
         for (int i = 0; i < n && i < previous.length; i++) {
             // The domain still holds the value, so the index has numbered it; and a snapshot is
             // injective, so no earlier variable has claimed it yet.
@@ -214,11 +220,13 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
             if (matchVar[i] == -1 && path.augment(i, varAdj, matchVar, matchVal)) matchingSize++;
         }
 
-        Object[] matched = new Object[n];
-        for (int i = 0; i < n; i++) {
-            if (matchVar[i] != -1) matched[i] = valueList.get(matchVar[i]);
+        if (seeded) {
+            Object[] matched = new Object[n];
+            for (int i = 0; i < n; i++) {
+                if (matchVar[i] != -1) matched[i] = valueList.get(matchVar[i]);
+            }
+            lastMatching.set(matched);
         }
-        lastMatching.set(matched);
         return new MatchingResult((List<Variable<?>>) (List<?>) vars, valueList, varAdj, matchVar, matchVal, matchingSize);
     }
 
@@ -231,7 +239,7 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
     @Override
     @SuppressWarnings("unchecked")
     public Optional<Map<Variable<?>, Domain<?>>> propagate(@NonNull Map<Variable<?>, Domain<?>> domains) {
-        MatchingResult matching = computeMatching(domains);
+        MatchingResult matching = computeMatching(domains, true);
         List<Variable<?>> vars = matching.vars();
         List<Object> valueList = matching.valueList();
         int[][] varAdj = matching.varAdj();
@@ -325,7 +333,9 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
      * lives in exactly one place.
      */
     private Optional<List<Variable<?>>> findHallViolatingSubset(Map<Variable<?>, Domain<?>> domains) {
-        MatchingResult matching = computeMatching(domains);
+        // Unseeded: the subset grows from whichever variable the matching leaves exposed, so a
+        // seeded matching would let the explanation depend on what this constraint saw before.
+        MatchingResult matching = computeMatching(domains, false);
         int n = matching.vars().size();
         if (matching.matchingSize() >= n) return Optional.empty();
 
