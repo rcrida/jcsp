@@ -1,6 +1,7 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
 import io.github.rcrida.jcsp.assignments.Valuation;
+import io.github.rcrida.jcsp.constraints.IncrementalPropagatable;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.solver.local.RaceLocalSolver;
@@ -35,7 +36,7 @@ import java.util.stream.Collectors;
  */
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true, cacheStrategy = EqualsAndHashCode.CacheStrategy.LAZY)
-public class NaryTuplesConstraint extends NaryConstraint implements Propagatable {
+public class NaryTuplesConstraint extends NaryConstraint implements IncrementalPropagatable<LiveTuples> {
     @Getter @Singular Set<Valuation> tuples;
 
     /**
@@ -51,7 +52,8 @@ public class NaryTuplesConstraint extends NaryConstraint implements Propagatable
      * determining constraint identity) and from the {@code @SuperBuilder}-generated builder, since a
      * field with a direct initializer and no {@code @Builder.Default} is a Lombok-builder-invisible
      * derived field, not a settable one -- exactly what's wanted here (every instance starts with its
-     * own fresh, empty cache).
+     * own fresh, empty cache). The live tuples a fixpoint keeps between calls are a {@link LiveTuples}
+     * state handed over with the domains instead.
      */
     @EqualsAndHashCode.Exclude
     private final AtomicReference<TupleSupportIndex> supportIndex = new AtomicReference<>();
@@ -119,6 +121,31 @@ public class NaryTuplesConstraint extends NaryConstraint implements Propagatable
     /** {@link #propagate} by the tuple-indexed {@link #supportIndex}, whatever the arity. */
     Optional<Map<Variable<?>, Domain<?>>> propagateByTuples(@NonNull Map<Variable<?>, Domain<?>> domains) {
         return supportIndex().propagate(domains);
+    }
+
+    /** Over at least {@link TupleSupportIndex#MIN_STATE_ARITY} variables. */
+    @Override
+    public boolean keepsState() {
+        return getVariables().size() >= TupleSupportIndex.MIN_STATE_ARITY;
+    }
+
+    /** The live tuples over {@code domains}; none for a table {@link BinaryTableSupport} propagates. */
+    @Override
+    public LiveTuples initialState(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        return binarySupport().isPresent() ? LiveTuples.none() : supportIndex().initialState(domains);
+    }
+
+    @Override
+    public void update(@NonNull LiveTuples state, @NonNull Variable<?> variable,
+                       @NonNull Map<Variable<?>, Domain<?>> domains) {
+        if (binarySupport().isEmpty()) supportIndex().update(state, variable, domains);
+    }
+
+    @Override
+    public Optional<Map<Variable<?>, Domain<?>>> propagateFrom(@NonNull Map<Variable<?>, Domain<?>> domains,
+                                                                @NonNull LiveTuples state) {
+        Optional<BinaryTableSupport> binary = binarySupport();
+        return binary.isPresent() ? binary.get().propagate(domains) : supportIndex().propagateFrom(domains, state);
     }
 
     /**

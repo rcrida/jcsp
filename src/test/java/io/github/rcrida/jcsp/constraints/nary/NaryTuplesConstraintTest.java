@@ -129,6 +129,68 @@ public class NaryTuplesConstraintTest {
         assertThat(result.get()).isEmpty();
     }
 
+    // --- incremental propagation ---
+
+    @Test
+    void propagateFrom_stateUpdatedByNarrowedVariables_prunesAsPropagate() {
+        var wide = Map.<Variable<?>, Domain<?>>of(
+                x, IntRangeDomain.of(1, 3), y, IntRangeDomain.of(1, 3), z, IntRangeDomain.of(1, 3));
+        LiveTuples state = constraint.initialState(wide);
+        var narrowed = Map.<Variable<?>, Domain<?>>of(
+                x, DiscreteDomain.of(1, 2), y, IntRangeDomain.of(1, 3), z, IntRangeDomain.of(3, 3));
+        constraint.update(state, x, narrowed);
+        constraint.update(state, z, narrowed);
+
+        assertThat(constraint.propagateFrom(narrowed, state)).isEqualTo(constraint.propagate(narrowed))
+                .contains(Map.of(x, IntRangeDomain.of(1, 1), y, IntRangeDomain.of(2, 2)));
+    }
+
+    @Test
+    void update_variableOutsideTheScopeOrUnchanged_leavesStateAsItWas() {
+        var domains = Map.<Variable<?>, Domain<?>>of(
+                x, IntRangeDomain.of(1, 3), y, IntRangeDomain.of(1, 3), z, IntRangeDomain.of(3, 3));
+        LiveTuples state = constraint.initialState(domains);
+        long[] before = state.live.clone();
+        Variable<Integer> other = F.create("other");
+
+        constraint.update(state, other, Map.of(other, IntRangeDomain.of(0, 0)));
+        constraint.update(state, z, domains);
+
+        assertThat(state.live).isEqualTo(before);
+    }
+
+    @Test
+    void propagateFrom_noLiveTuples_infeasible() {
+        var domains = Map.<Variable<?>, Domain<?>>of(
+                x, IntRangeDomain.of(1, 1), y, IntRangeDomain.of(1, 1), z, IntRangeDomain.of(1, 1));
+        assertThat(constraint.propagateFrom(domains, constraint.initialState(domains))).isEmpty();
+    }
+
+    @Test
+    void copy_isIndependentOfTheOriginal() {
+        var domains = Map.<Variable<?>, Domain<?>>of(
+                x, IntRangeDomain.of(1, 3), y, IntRangeDomain.of(1, 3), z, IntRangeDomain.of(1, 3));
+        LiveTuples state = constraint.initialState(domains);
+        LiveTuples copy = state.copy();
+        constraint.update(copy, x, Map.of(x, IntRangeDomain.of(1, 1)));
+
+        assertThat(copy.live).isNotEqualTo(state.live);
+        assertThat(copy.seen).isNotEqualTo(state.seen);
+    }
+
+    @Test
+    void binaryIntegerTable_propagatesWithoutLiveTuples() {
+        NaryTuplesConstraint binary = NaryTuplesConstraint.of(Set.of(
+                Assignment.of(Map.of(x, 1, y, 2)), Assignment.of(Map.of(x, 2, y, 3))));
+        var domains = Map.<Variable<?>, Domain<?>>of(x, IntRangeDomain.of(1, 1), y, IntRangeDomain.of(1, 3));
+        LiveTuples state = binary.initialState(domains);
+        binary.update(state, x, domains);
+
+        assertThat(state.live).isEmpty();
+        assertThat(binary.propagateFrom(domains, state)).isEqualTo(binary.propagate(domains))
+                .contains(Map.of(y, IntRangeDomain.of(2, 2)));
+    }
+
     // --- explainInfeasible() ---
 
     @Test

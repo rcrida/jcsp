@@ -62,3 +62,15 @@ Quick and perf tiers, 74 instances under `-XX:hashCode=2`: the same answer, node
 - Another constraint becomes incremental by implementing `IncrementalPropagatable`; nothing else changes.
 - `PropagatorStates` drops a propagator's states filed under an older key once a run files any under a newer one, so
   replacing branch-and-bound's objective cut does not accumulate stale states.
+
+## Later: tables
+
+`NaryTuplesConstraint` and `NaryStarredTuplesConstraint` keep the tuples still live (`LiveTuples`) and narrow them by
+each changed variable's current supports, as Compact-Table does. That is exact only because a state is never brought up
+to date with domains wider than those it describes. Keeping it for every table made `PegSolitaire-english-1-4-0-mini`
+(three-variable tables) 7% and `Spot5-mini-0054` (mostly binary) 6% slower: most of a small scope changes between
+calls, and the pending lists and states cost more than they saved. `IncrementalPropagatable.keepsState()` lets an
+instance decline, tables do below four variables, and a type none of whose instances keep a state gets no key, so it
+runs exactly as before. Alternating builds, two runs each: `WarOrPeace-or-09` 4.8s → 3.5s, `CrosswordDesign-04-4-rom`
+3.5s → 2.6s, `Spot5-mini-0054` +3%, the rest within 2%; node counts unchanged on 73 of the 74 quick and perf instances
+and the other, `DiamondFree-60_mc22`, stops at the time limit.

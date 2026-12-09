@@ -30,4 +30,12 @@ public interface IncrementalPropagatable<S extends PropagatorState> extends Prop
 
     /** {@link #propagate(Map)}, from a {@code state} that describes {@code domains}. */
     Optional<Map<Variable<?>, Domain<?>>> propagateFrom(Map<Variable<?>, Domain<?>> domains, S state);
+
+    /**
+     * Whether keeping a state pays for this constraint; when not, a fixpoint calls
+     * {@link #propagate(Map)} and keeps none.
+     */
+    default boolean keepsState() {
+        return true;
+    }
 }

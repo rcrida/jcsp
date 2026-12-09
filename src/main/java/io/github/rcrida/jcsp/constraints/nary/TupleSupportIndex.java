@@ -9,6 +9,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,7 +46,14 @@ final class TupleSupportIndex {
         }
     }
 
+    /**
+     * The fewest variables for which a table keeps its {@link LiveTuples}: over fewer, most of the
+     * scope has changed by each call, and keeping the state cost more than reading it afresh.
+     */
+    static final int MIN_STATE_ARITY = 4;
+
     private final Variable<?>[] variables;
+    private final Map<Variable<?>, Integer> positions = new IdentityHashMap<>();
     private final Column[] columns;
     private final int words;
 
@@ -53,6 +61,7 @@ final class TupleSupportIndex {
         this.variables = variables;
         this.columns = columns;
         this.words = words;
+        for (int position = 0; position < variables.length; position++) positions.put(variables[position], position);
     }
 
     /** The index of {@code tuples} over {@code scope}, reading each cell through {@code cells}. */
@@ -104,42 +113,96 @@ final class TupleSupportIndex {
      */
     Optional<Map<Variable<?>, Domain<?>>> propagate(@NonNull Map<Variable<?>, Domain<?>> domains) {
         // Each variable's domain and the support of each of its values in iteration order, so the
-        // second pass below reads them back instead of repeating every lookup.
+        // second pass reads them back instead of repeating every lookup.
         DiscreteDomain<?>[] domainOf = new DiscreteDomain<?>[variables.length];
         long[][][] supportOf = new long[variables.length][][];
         long[] live = new long[words];
         for (int position = 0; position < variables.length; position++) {
-            Column column = columns[position];
             DiscreteDomain<?> dom = (DiscreteDomain<?>) domains.get(variables[position]);
-            Collection<?> values = dom.asCollection();
-            long[][] supports = new long[values.size()][];
-            long[] union = position == 0 ? live : new long[words];
-            if (column.starred() != null) System.arraycopy(column.starred(), 0, union, 0, words);
-            int k = 0;
-            for (Object value : values) {
-                long[] support = column.support(value);
-                supports[k++] = support;
-                if (support != null) {
-                    for (int w = 0; w < words; w++) union[w] |= support[w];
-                }
-            }
             domainOf[position] = dom;
-            supportOf[position] = supports;
-            long any = 0;
-            for (int w = 0; w < words; w++) any |= position == 0 ? live[w] : (live[w] &= union[w]);
-            if (any == 0) return Optional.empty();
+            supportOf[position] = new long[dom.size()][];
+            if (!restrict(live, position == 0, position, dom, supportOf[position])) return Optional.empty();
         }
+        return Optional.of(prune(domains, live, domainOf, supportOf));
+    }
 
+    /** The tuples live over {@code domains}, read from every scope variable. */
+    LiveTuples initialState(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        long[] live = new long[words];
+        Domain<?>[] seen = new Domain<?>[variables.length];
+        for (int position = 0; position < variables.length; position++) {
+            DiscreteDomain<?> dom = (DiscreteDomain<?>) domains.get(variables[position]);
+            seen[position] = dom;
+            if (!restrict(live, position == 0, position, dom, null)) break;
+        }
+        return new LiveTuples(live, seen);
+    }
+
+    /**
+     * Drops from {@code state} the tuples {@code variable}'s domain in {@code domains} no longer
+     * supports; nothing if it is not in the scope or its domain is the one last seen. Exact only
+     * because a state is brought up to date with domains no wider than those it describes.
+     */
+    void update(@NonNull LiveTuples state, @NonNull Variable<?> variable, @NonNull Map<Variable<?>, Domain<?>> domains) {
+        Integer position = positions.get(variable);
+        if (position == null) return;
+        Domain<?> dom = domains.get(variable);
+        if (dom == state.seen[position]) return;
+        state.seen[position] = dom;
+        restrict(state.live, false, position, (DiscreteDomain<?>) dom, null);
+    }
+
+    /** {@link #propagate}, from {@code state}'s live tuples, which describe {@code domains}. */
+    Optional<Map<Variable<?>, Domain<?>>> propagateFrom(@NonNull Map<Variable<?>, Domain<?>> domains,
+                                                        @NonNull LiveTuples state) {
+        long any = 0;
+        for (long word : state.live) any |= word;
+        return any == 0 ? Optional.empty() : Optional.of(prune(domains, state.live, null, null));
+    }
+
+    /**
+     * Narrows {@code live}, or when {@code first} sets it, to the tuples starred at
+     * {@code position} or supporting a value of {@code dom}, recording each value's support in
+     * {@code supports} when given; whether any tuple is left.
+     */
+    private boolean restrict(long[] live, boolean first, int position, DiscreteDomain<?> dom,
+                             long @Nullable [][] supports) {
+        Column column = columns[position];
+        long[] union = first ? live : new long[words];
+        if (column.starred() != null) System.arraycopy(column.starred(), 0, union, 0, words);
+        int k = 0;
+        for (Object value : dom.asCollection()) {
+            long[] support = column.support(value);
+            if (supports != null) supports[k++] = support;
+            if (support != null) {
+                for (int w = 0; w < words; w++) union[w] |= support[w];
+            }
+        }
+        long any = 0;
+        for (int w = 0; w < words; w++) any |= first ? live[w] : (live[w] &= union[w]);
+        return any != 0;
+    }
+
+    /**
+     * Each scope variable's values that no tuple in {@code live} supports, unless a live tuple is
+     * starred at it; its domains and their values' supports are read from {@code domainOf} and
+     * {@code supportOf} when given, else looked up.
+     */
+    private Map<Variable<?>, Domain<?>> prune(Map<Variable<?>, Domain<?>> domains, long[] live,
+                                              DiscreteDomain<?> @Nullable [] domainOf,
+                                              long @Nullable [][][] supportOf) {
         Map<Variable<?>, Domain<?>> updated = new HashMap<>();
         for (int position = 0; position < variables.length; position++) {
-            long[] starred = columns[position].starred();
+            Column column = columns[position];
+            long[] starred = column.starred();
             if (starred != null && intersects(starred, live)) continue;
-            DiscreteDomain<?> dom = domainOf[position];
-            long[][] supports = supportOf[position];
+            DiscreteDomain<?> dom = domainOf != null ? domainOf[position]
+                    : (DiscreteDomain<?>) domains.get(variables[position]);
+            long[][] supports = supportOf != null ? supportOf[position] : null;
             List<Object> unsupported = null;
             int k = 0;
             for (Object value : dom.asCollection()) {
-                long[] support = supports[k++];
+                long[] support = supports != null ? supports[k++] : column.support(value);
                 if (support == null || !intersects(support, live)) {
                     if (unsupported == null) unsupported = new ArrayList<>();
                     unsupported.add(value);
@@ -151,7 +214,7 @@ final class TupleSupportIndex {
                 updated.put(variables[position], builder.build());
             }
         }
-        return Optional.of(updated);
+        return updated;
     }
 
     private static boolean intersects(long[] support, long[] live) {

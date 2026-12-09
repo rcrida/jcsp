@@ -116,6 +116,19 @@ public class NaryStarredTuplesConstraintTest {
         assertThat(constraint.propagate(domains)).isEmpty();
     }
 
+    @Test void propagateFrom_stateUpdatedByNarrowedVariables_prunesAsPropagate() {
+        var c = NaryStarredTuplesConstraint.of(Set.of(tuple(x, 1, y, 1, z, STAR), tuple(x, 2, y, STAR, z, 3)));
+        var wide = Map.<Variable<?>, Domain<?>>of(
+                x, IntRangeDomain.of(1, 2), y, IntRangeDomain.of(1, 3), z, IntRangeDomain.of(1, 3));
+        LiveTuples state = c.initialState(wide);
+        var narrowed = Map.<Variable<?>, Domain<?>>of(
+                x, IntRangeDomain.of(1, 2), y, IntRangeDomain.of(2, 3), z, IntRangeDomain.of(1, 3));
+        c.update(state, y, narrowed);
+
+        assertThat(c.propagateFrom(narrowed, state)).isEqualTo(c.propagate(narrowed))
+                .contains(Map.of(x, IntRangeDomain.of(2, 2), z, IntRangeDomain.of(3, 3)));
+    }
+
     @Test void propagate_starredTupleStillRequiresItsOwnConcretePositionsToBeLive() {
         // t3 = (2, 2, *): starred at z, but still requires x=2 AND y=2 to be live -- a wildcard
         // elsewhere in the tuple doesn't exempt its own concrete positions from the liveness check.

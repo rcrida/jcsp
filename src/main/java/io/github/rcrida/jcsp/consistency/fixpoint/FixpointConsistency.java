@@ -56,7 +56,8 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
      * {@link java.util.IdentityHashMap}-backed {@link Set}.
      */
     private record FilterCache<C>(Set<Constraint> source, List<C> filtered, IncidenceIndex indicesByVariable,
-                                  PropagatorStates.@Nullable Key<PropagatorState> stateKey) {}
+                                  PropagatorStates.@Nullable Key<PropagatorState> stateKey,
+                                  boolean @Nullable [] keepsState) {}
 
     public static <C extends Constraint & Propagatable> FixpointConsistency<C> of(Class<C> constraintType) {
         return new FixpointConsistency<>(constraintType);
@@ -117,12 +118,26 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
         List<C> filtered = ConstraintsByClass.of(csp).instancesOf(constraintType);
         IncidenceIndex indicesByVariable = IncidenceIndex.of(
                 filtered.stream().map(Constraint::getVariables).toList());
-        // Positions are this list's, so a new list is filed under a new key.
-        PropagatorStates.Key<PropagatorState> stateKey = IncrementalPropagatable.class.isAssignableFrom(constraintType)
-                ? new PropagatorStates.Key<>(csp.propagatorStatesOwner(), constraintType, filtered.size()) : null;
-        FilterCache<C> fresh = new FilterCache<>(source, filtered, indicesByVariable, stateKey);
+        // Positions are this list's, so a new list is filed under a new key; none if no constraint keeps a state.
+        boolean[] keepsState = keepsState(filtered);
+        PropagatorStates.Key<PropagatorState> stateKey = keepsState == null ? null
+                : new PropagatorStates.Key<>(csp.propagatorStatesOwner(), constraintType, filtered.size());
+        FilterCache<C> fresh = new FilterCache<>(source, filtered, indicesByVariable, stateKey, keepsState);
         holder.set(fresh);
         return fresh;
+    }
+
+    /**
+     * Per position, whether {@code filtered}'s constraint {@linkplain IncrementalPropagatable#keepsState
+     * keeps a state}; {@code null} if none does.
+     */
+    private static boolean @Nullable [] keepsState(List<?> filtered) {
+        boolean[] keeps = new boolean[filtered.size()];
+        boolean any = false;
+        for (int i = 0; i < keeps.length; i++) {
+            any |= keeps[i] = filtered.get(i) instanceof IncrementalPropagatable<?> incremental && incremental.keepsState();
+        }
+        return any ? keeps : null;
     }
 
     private List<C> filteredConstraints(ConstraintSatisfactionProblem csp) {
@@ -228,7 +243,7 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
         Set<Variable<?>> changed = new HashSet<>();
         for (int index = queue.pollIndex(); index >= 0; index = queue.pollIndex()) {
             C constraint = cache.filtered().get(index);
-            var result = run == null ? constraint.propagate(view)
+            var result = run == null || !cache.keepsState()[index] ? constraint.propagate(view)
                     : propagateFromState(constraint, key, index, run, inherited, queue.takePending(index), view);
             if (result.isEmpty()) {
                 log.debug("{}: infeasible detected", name);
@@ -420,7 +435,7 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
         void wake(Set<Variable<?>> narrowed) {
             for (Variable<?> variable : narrowed) {
                 for (int index : cache.indicesByVariable().positionsOf(variable)) {
-                    if (pending != null) {
+                    if (pending != null && cache.keepsState()[index]) {
                         if (pending[index] == null) pending[index] = new ArrayList<>(4);
                         pending[index].add(variable);
                     }

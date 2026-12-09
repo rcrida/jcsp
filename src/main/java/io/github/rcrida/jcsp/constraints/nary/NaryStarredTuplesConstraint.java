@@ -1,6 +1,7 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
 import io.github.rcrida.jcsp.assignments.Valuation;
+import io.github.rcrida.jcsp.constraints.IncrementalPropagatable;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.variables.Variable;
@@ -40,7 +41,7 @@ import java.util.stream.Collectors;
  */
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true, cacheStrategy = EqualsAndHashCode.CacheStrategy.LAZY)
-public class NaryStarredTuplesConstraint extends NaryConstraint implements Propagatable {
+public class NaryStarredTuplesConstraint extends NaryConstraint implements IncrementalPropagatable<LiveTuples> {
     /**
      * Sentinel marking a "don't care" position -- matches any value without constraining it.
      * Reference-compared everywhere (never {@code equals}), and never printed directly -- {@link
@@ -104,12 +105,37 @@ public class NaryStarredTuplesConstraint extends NaryConstraint implements Propa
      */
     @Override
     public Optional<Map<Variable<?>, Domain<?>>> propagate(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        return supportIndex().propagate(domains);
+    }
+
+    /** Over at least {@link TupleSupportIndex#MIN_STATE_ARITY} variables. */
+    @Override
+    public boolean keepsState() {
+        return getVariables().size() >= TupleSupportIndex.MIN_STATE_ARITY;
+    }
+
+    @Override
+    public LiveTuples initialState(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        return supportIndex().initialState(domains);
+    }
+
+    @Override
+    public void update(@NonNull LiveTuples state, @NonNull Variable<?> variable,
+                       @NonNull Map<Variable<?>, Domain<?>> domains) {
+        supportIndex().update(state, variable, domains);
+    }
+
+    @Override
+    public Optional<Map<Variable<?>, Domain<?>>> propagateFrom(@NonNull Map<Variable<?>, Domain<?>> domains,
+                                                                @NonNull LiveTuples state) {
+        return supportIndex().propagateFrom(domains, state);
+    }
+
+    private TupleSupportIndex supportIndex() {
         TupleSupportIndex existing = supportIndex.get();
-        if (existing == null) {
-            supportIndex.compareAndSet(null, TupleSupportIndex.of(getVariables(), tuples, Map::get));
-            existing = supportIndex.get();
-        }
-        return existing.propagate(domains);
+        if (existing != null) return existing;
+        supportIndex.compareAndSet(null, TupleSupportIndex.of(getVariables(), tuples, Map::get));
+        return supportIndex.get();
     }
 
     /** Mirrors {@link NaryTuplesConstraint#explainInfeasible}'s own reasoning exactly. */
