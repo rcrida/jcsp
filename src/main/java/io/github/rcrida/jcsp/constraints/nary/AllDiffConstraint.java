@@ -31,15 +31,18 @@ import java.util.stream.IntStream;
  */
 @SuperBuilder
 public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Propagatable, BinaryDecomposable {
+    /** An empty matching, to start from when there is no hint. */
+    private static final Object[] NO_MATCHING = new Object[0];
+
     /**
-     * The value each variable had in the last maximum matching {@link #computeMatching} found, by
+     * The value each variable had in the last maximum matching {@link #propagate} found, by
      * position in {@link #getVariables()}, or {@code null} where it had none: the next {@link
      * #propagate} starts from it, since a search node narrows only a few domains. Only a hint --
      * {@link #propagate} keeps exactly the values in some maximum matching, whichever one is found --
      * so a stale or racing snapshot costs time, never correctness. {@link #explainInfeasible} does
      * not use it: the subset it cites depends on which matching is found.
      */
-    private final AtomicReference<Object[]> lastMatching = new AtomicReference<>(new Object[0]);
+    private final AtomicReference<Object[]> lastMatching = new AtomicReference<>(NO_MATCHING);
 
     @Override
     protected boolean isSatisfiedByValues(@NonNull Collection<T> values) {
@@ -190,10 +193,10 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
         Arrays.fill(matchVar, -1);
         Arrays.fill(matchVal, -1);
 
-        // Start from the last matching where it still holds, then a free value greedily, and only
-        // then search for augmenting paths: from a near-maximum matching few roots are left.
+        // Seeded, start from the last matching where it still holds; then a free value greedily, and
+        // only then search for augmenting paths: from a near-maximum matching few roots are left.
         int matchingSize = 0;
-        Object[] previous = seeded ? lastMatching.get() : new Object[0];
+        Object[] previous = seeded ? lastMatching.get() : NO_MATCHING;
         for (int i = 0; i < n && i < previous.length; i++) {
             // The domain still holds the value, so the index has numbered it; and a snapshot is
             // injective, so no earlier variable has claimed it yet.
@@ -327,10 +330,9 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
 
     /**
      * Finds the Hall-violating variable subset via {@link #hallViolatingVars}, or
-     * {@link Optional#empty()} if the matching is already perfect (no violation). Shared by
-     * {@link #explainInfeasible} (which further requires every one to be singleton for a ground
-     * reason) and range-based citation of the same subset, so the matching/Hall-subset computation
-     * lives in exactly one place.
+     * {@link Optional#empty()} if the matching is already perfect (no violation): the subset
+     * {@link #explainInfeasible} cites, as a ground or a range reason. Its matching is unseeded, so
+     * the subset depends on {@code domains} alone.
      */
     private Optional<List<Variable<?>>> findHallViolatingSubset(Map<Variable<?>, Domain<?>> domains) {
         // Unseeded: the subset grows from whichever variable the matching leaves exposed, so a
