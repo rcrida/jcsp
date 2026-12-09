@@ -1,17 +1,24 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
+import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.domains.IntervalDomain;
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.solver.Solver;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -177,6 +184,51 @@ public class NaryConflictTuplesConstraintTest {
         assertThat(solutions).hasSize(6); // 9 combinations minus the 3-element diagonal
         for (var s : solutions) {
             assertThat(s.getValue(x)).isNotEqualTo(s.getValue(y));
+        }
+    }
+
+    @Test
+    void propagate_randomTablesOverSeveralWords_keepExactlyTheValuesWithAnAllowedCompletion() {
+        // 125 combinations over three variables in 0..4, of which 70-100 are forbidden: two words.
+        Random random = new Random(11);
+        Variable<Integer> x = F.create("rx"), y = F.create("ry"), z = F.create("rz");
+        List<Variable<Integer>> vars = List.of(x, y, z);
+        for (int trial = 0; trial < 300; trial++) {
+            Set<Valuation> conflicts = new HashSet<>();
+            int wanted = 70 + random.nextInt(31);
+            while (conflicts.size() < wanted) {
+                conflicts.add(Assignment.of(Map.of(x, random.nextInt(5), y, random.nextInt(5), z, random.nextInt(5))));
+            }
+            Map<Variable<?>, Domain<?>> domains = new HashMap<>();
+            for (var v : vars) {
+                List<Integer> values = new ArrayList<>();
+                for (int value = 0; value < 5; value++) if (random.nextInt(4) > 0) values.add(value);
+                if (values.isEmpty()) values.add(random.nextInt(5));
+                domains.put(v, NumericDiscreteDomain.of(values.toArray(Integer[]::new)));
+            }
+
+            List<Set<Integer>> supported = List.of(new HashSet<>(), new HashSet<>(), new HashSet<>());
+            for (Object a : ((DiscreteDomain<?>) domains.get(x)).toList()) {
+                for (Object b : ((DiscreteDomain<?>) domains.get(y)).toList()) {
+                    for (Object c : ((DiscreteDomain<?>) domains.get(z)).toList()) {
+                        if (conflicts.contains(Assignment.of(Map.of(x, (Integer) a, y, (Integer) b, z, (Integer) c)))) continue;
+                        supported.get(0).add((Integer) a);
+                        supported.get(1).add((Integer) b);
+                        supported.get(2).add((Integer) c);
+                    }
+                }
+            }
+            var result = NaryConflictTuplesConstraint.of(conflicts).propagate(domains);
+
+            if (supported.get(0).isEmpty()) {
+                assertThat(result).as("trial %d", trial).isEmpty();
+                continue;
+            }
+            assertThat(result).as("trial %d", trial).isPresent();
+            for (int i = 0; i < vars.size(); i++) {
+                var narrowed = (DiscreteDomain<?>) result.get().getOrDefault(vars.get(i), domains.get(vars.get(i)));
+                assertThat(Set.copyOf(narrowed.toList())).as("trial %d variable %d", trial, i).isEqualTo(supported.get(i));
+            }
         }
     }
 }

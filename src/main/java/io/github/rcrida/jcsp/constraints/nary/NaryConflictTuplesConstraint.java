@@ -11,11 +11,9 @@ import lombok.Singular;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NonNull;
 
-import java.util.BitSet;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -37,9 +35,9 @@ import java.util.stream.Collectors;
  * exact GAC, not a sound-but-incomplete approximation, with no dependence on domain size at all.
  * <p>
  * {@link #propagate} routes that reasoning through {@link #conflictIndex}, the direct counterpart of
- * {@link NaryTuplesConstraint}'s own {@link BitSet} support index (docs/adr/0021), for the same
+ * {@link NaryTuplesConstraint}'s own bitset support index (docs/adr/0021), for the same
  * reason and with the same payoff: deciding which conflicts are still live becomes word-parallel
- * {@link BitSet} intersection rather than a nested per-conflict, per-variable stream scan whose every
+ * intersection of {@code long[]} bitsets rather than a nested per-conflict, per-variable stream scan whose every
  * step cost a map lookup, an {@link Optional} allocation and a domain membership test. Not an
  * asymptotic change, but that per-conflict overhead is what dominated -- a single XCSP3 instance
  * ({@code driverlogw-09.xml.lzma}) builds 17,447 of these, and 60% of a JFR profile's samples on it
@@ -59,7 +57,7 @@ public class NaryConflictTuplesConstraint extends NaryConstraint implements Prop
 
     /**
      * Lazily-built, immutable inverted index from {@link #conflicts}: {@code
-     * byValue[k].get(val)} is a {@link BitSet} over conflict positions, with bit {@code j}
+     * byValue[k].get(val)} is a bitset of {@code long} words over conflict positions, with bit {@code j}
      * set iff the {@code j}-th conflict assigns {@code variables[k] = val}. The exact counterpart of {@link
      * NaryTuplesConstraint}'s own support index -- identical structure, identical build, identical
      * lifecycle (computed once per constraint instance from the immutable {@link #conflicts} field,
@@ -79,7 +77,7 @@ public class NaryConflictTuplesConstraint extends NaryConstraint implements Prop
      * variables and asking the conflicts for their size through those wrappers was a fifth of this
      * method's time.
      */
-    private record ConflictIndex(Variable<?>[] variables, Map<Object, BitSet>[] byValue, int conflictCount) {
+    private record ConflictIndex(Variable<?>[] variables, Map<Object, long[]>[] byValue, int words) {
     }
 
     private ConflictIndex conflictIndex() {
@@ -92,28 +90,25 @@ public class NaryConflictTuplesConstraint extends NaryConstraint implements Prop
     @SuppressWarnings("unchecked")
     private ConflictIndex buildConflictIndex() {
         Variable<?>[] variables = getVariables().toArray(new Variable<?>[0]);
-        Map<Object, BitSet>[] byValue = new Map[variables.length];
-        for (int k = 0; k < variables.length; k++) byValue[k] = new LinkedHashMap<>();
+        Map<Object, long[]>[] byValue = new Map[variables.length];
+        for (int k = 0; k < variables.length; k++) byValue[k] = new HashMap<>();
+        int words = (conflicts.size() + 63) >>> 6;
         int position = 0;
         for (Valuation conflict : conflicts) {
             for (int k = 0; k < variables.length; k++) {
                 Object value = conflict.getValue(variables[k]).orElseThrow();
-                byValue[k].computeIfAbsent(value, key -> new BitSet(conflicts.size())).set(position);
+                byValue[k].computeIfAbsent(value, key -> new long[words])[position >>> 6] |= 1L << position;
             }
             position++;
         }
-        return new ConflictIndex(variables, byValue, conflicts.size());
+        return new ConflictIndex(variables, byValue, words);
     }
 
-    /**
-     * How many of {@code live}'s conflicts assign the value {@code support} was indexed under.
-     * Word-parallel, unlike re-counting the conflict list per value; the clone is why this is only
-     * ever called for a variable that already passed {@link #propagate}'s own product gate.
-     */
-    private static long liveOccurrences(BitSet support, BitSet live) {
-        BitSet intersection = (BitSet) support.clone();
-        intersection.and(live);
-        return intersection.cardinality();
+    /** How many of {@code live}'s conflicts assign the value {@code support} was indexed under. */
+    private static long liveOccurrences(long[] support, long[] live) {
+        long count = 0;
+        for (int w = 0; w < live.length; w++) count += Long.bitCount(support[w] & live[w]);
+        return count;
     }
 
     public static NaryConflictTuplesConstraint of(@NonNull Set<? extends Valuation> conflicts) {
@@ -141,25 +136,36 @@ public class NaryConflictTuplesConstraint extends NaryConstraint implements Prop
      * entirely without finishing the (potentially overflow-prone, for wide constraints) product.
      */
     @Override
+    @SuppressWarnings("unchecked")
     public Optional<Map<Variable<?>, Domain<?>>> propagate(@NonNull Map<Variable<?>, Domain<?>> domains) {
         ConflictIndex index = conflictIndex();
         Variable<?>[] vars = index.variables();
-        BitSet live = null;
+        long[] live = null;
+        long[] union = new long[index.words()];
         for (int k = 0; k < vars.length; k++) {
-            Map<Object, BitSet> conflictsByValue = index.byValue()[k];
-            BitSet union = new BitSet(index.conflictCount());
+            Map<Object, long[]> conflictsByValue = index.byValue()[k];
+            long[] target = live == null ? new long[index.words()] : union;
+            if (live != null) Arrays.fill(union, 0L);
             for (Object value : ((DiscreteDomain<?>) domains.get(vars[k])).asCollection()) {
-                BitSet occurrences = conflictsByValue.get(value);
-                if (occurrences != null) union.or(occurrences);
+                long[] occurrences = conflictsByValue.get(value);
+                if (occurrences == null) continue;
+                for (int w = 0; w < target.length; w++) target[w] |= occurrences[w];
             }
-            if (live == null) live = union; else live.and(union);
+            long any = 0;
+            if (live == null) {
+                live = target;
+                for (long word : live) any |= word;
+            } else {
+                for (int w = 0; w < live.length; w++) any |= live[w] &= union[w];
+            }
             // No conflict survives, so nothing is forbidden any more and every combination is
             // allowed -- the opposite of NaryTuplesConstraint, where an empty live set means no
             // permitted tuple remains and the constraint is infeasible.
-            if (live.isEmpty()) return Optional.of(Map.of());
+            if (any == 0) return Optional.of(Map.of());
         }
 
-        long maxPossibleCount = live.cardinality();
+        long maxPossibleCount = 0;
+        for (long word : live) maxPossibleCount += Long.bitCount(word);
         Map<Variable<?>, Domain<?>> updated = new HashMap<>();
         for (int k = 0; k < vars.length; k++) {
             long otherDomainProduct = 1;
@@ -171,21 +177,22 @@ public class NaryConflictTuplesConstraint extends NaryConstraint implements Prop
             }
             if (tooLargeToMatter) continue;
 
-            Map<Object, BitSet> conflictsByValue = index.byValue()[k];
-            DiscreteDomain<?> dom = (DiscreteDomain<?>) domains.get(vars[k]);
-            Set<Object> unsupported = new HashSet<>();
+            Map<Object, long[]> conflictsByValue = index.byValue()[k];
+            DiscreteDomain<Object> dom = (DiscreteDomain<Object>) domains.get(vars[k]);
+            DiscreteDomain.Builder<Object> builder = null;
             for (Object value : dom.asCollection()) {
-                BitSet occurrences = conflictsByValue.get(value);
+                long[] occurrences = conflictsByValue.get(value);
                 // A value appearing in no conflict at all is trivially supported: otherDomainProduct
                 // is at least 1 here, since a non-empty `live` means every variable's domain still
                 // holds at least that surviving conflict's own value.
                 if (occurrences == null) continue;
-                if (liveOccurrences(occurrences, live) == otherDomainProduct) unsupported.add(value);
+                if (liveOccurrences(occurrences, live) == otherDomainProduct) {
+                    if (builder == null) builder = dom.toBuilder();
+                    builder.delete(value);
+                }
             }
-            if (unsupported.isEmpty()) continue;
+            if (builder == null) continue;
 
-            var builder = dom.toBuilder();
-            for (var value : unsupported) builder.delete(value);
             var narrowed = builder.build();
             if (narrowed.isEmpty()) return Optional.empty();
             updated.put(vars[k], narrowed);
