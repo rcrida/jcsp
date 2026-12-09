@@ -5,6 +5,7 @@ import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.domains.NumericSetDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
@@ -58,9 +59,9 @@ class ExtremumPropagationTest {
         // threshold is 3 and its 1 survives under b's 3.
         var result = ExtremumPropagation.narrowMaxEqCoverage(
                 List.of(new double[]{1, 3, 5}, new double[]{0, 3}), new double[]{-1, 2, 3, 5}).orElseThrow();
-        assertThat(result.targetKept()).containsExactlyInAnyOrder(3.0, 5.0);
-        assertThat(result.varsKept().get(0)).containsExactlyInAnyOrder(1.0, 3.0, 5.0);
-        assertThat(result.varsKept().get(1)).containsExactlyInAnyOrder(0.0, 3.0);
+        assertThat(result.targetKept()).containsExactly(false, false, true, true);
+        assertThat(result.varsKept().get(0)).containsExactly(true, true, true);
+        assertThat(result.varsKept().get(1)).containsExactly(true, true);
     }
 
     /**
@@ -93,6 +94,42 @@ class ExtremumPropagationTest {
                 }
             }
         }
+    }
+
+    /** The value-level coverage pass, which only gapped domains reach, is exact too. */
+    @Test void coverageOnGappedDomains_isGeneralizedArcConsistent() {
+        Random random = new Random(54321);
+        for (int round = 0; round < 2000; round++) {
+            List<Variable<Integer>> operands = round % 2 == 0 ? List.of(A, B) : List.of(A, B, C);
+            Map<Variable<?>, Domain<?>> domains = new HashMap<>();
+            for (Variable<Integer> v : operands) domains.put(v, randomGapped(random));
+            domains.put(T, randomGapped(random));
+            boolean max = random.nextBoolean();
+            Set<Variable<Integer>> operandSet = new LinkedHashSet<>(operands);
+            Propagatable constraint = max
+                    ? MaxVariableConstraint.of(operandSet, Operator.EQ, T)
+                    : MinVariableConstraint.of(operandSet, Operator.EQ, T);
+
+            Map<Variable<?>, Set<Integer>> expected = supportedValues(operands, domains, max);
+            Optional<Map<Variable<?>, Domain<?>>> actual = fixpoint(constraint, domains);
+
+            String description = (max ? "max" : "min") + " over " + domains;
+            if (expected.values().stream().anyMatch(Set::isEmpty)) {
+                assertThat(actual).as(description).isEmpty();
+            } else {
+                assertThat(actual).as(description).isPresent();
+                for (Variable<?> v : expected.keySet()) {
+                    assertThat(valuesOf(actual.get().get(v))).as(description + " at " + v).isEqualTo(expected.get(v));
+                }
+            }
+        }
+    }
+
+    private static DiscreteDomain<Integer> randomGapped(Random random) {
+        List<Integer> values = new ArrayList<>();
+        for (int value = -3; value <= 4; value++) if (random.nextInt(3) == 0) values.add(value);
+        if (values.isEmpty()) values.add(random.nextInt(8) - 3);
+        return NumericDiscreteDomain.of(values.toArray(Integer[]::new));
     }
 
     private static NumericSetDomain<Integer> randomRange(Random random) {

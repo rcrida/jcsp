@@ -13,9 +13,9 @@ import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NonNull;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -187,26 +187,28 @@ public class ProductVariableConstraint<N extends Number> extends NaryConstraint 
     private Optional<Map<Variable<?>, Domain<?>>> eqCoverage(List<Variable<N>> vars,
                                                               DiscreteDomain<N> targetDomain,
                                                               Map<Variable<?>, Domain<?>> domains) {
-        // + 0.0 on both sides, as ProductPropagation.enumerate does, so -0.0 finds a target of 0.
-        Set<Double> targetValues = new HashSet<>();
-        for (N value : targetDomain.toList()) targetValues.add(value.doubleValue() + 0.0);
-        ProductPropagation.Coverage<N> coverage = ProductPropagation.eqCoverage(vars, domains,
-                candidate -> targetValues.contains(candidate + 0.0));
+        // + 0.0, as ProductPropagation.eqCoverage expects, so a -0.0 product finds a target of 0.
+        Object[] targetValues = targetDomain.asCollection().toArray();
+        double[] targetDoubles = new double[targetValues.length];
+        for (int k = 0; k < targetValues.length; k++) targetDoubles[k] = ((Number) targetValues[k]).doubleValue() + 0.0;
+        double[] ascending = targetDoubles.clone();
+        Arrays.sort(ascending);
+        ProductPropagation.Coverage coverage = ProductPropagation.eqCoverage(vars, domains, ascending);
         if (coverage == null) return Optional.empty();
 
         Map<Variable<?>, Domain<?>> updated = ProductPropagation.updates();
         for (int i = 0; i < vars.size(); i++) {
             DiscreteDomain<N> dom = (DiscreteDomain<N>) domains.get(vars.get(i));
-            ProductPropagation.putIfNarrowed(updated, vars.get(i),
-                    ProductPropagation.retain(dom, coverage.supportedFactorValues().get(i)));
+            ProductPropagation.putIfNarrowed(updated, vars.get(i), ProductPropagation.retain(
+                    dom, coverage.factorValues()[i], coverage.supported()[i]));
         }
         // Never empty: the sweep only reports products this target's own value set accepted, so a
         // non-null coverage guarantees at least one target value keeps support.
-        Set<N> keepTargets = new LinkedHashSet<>();
-        for (N value : targetDomain.toList()) {
-            if (coverage.reachableProducts().contains(value.doubleValue())) keepTargets.add(value);
+        boolean[] keepTargets = new boolean[targetValues.length];
+        for (int k = 0; k < targetValues.length; k++) {
+            keepTargets[k] = coverage.reachedTargets()[Arrays.binarySearch(ascending, targetDoubles[k])];
         }
-        ProductPropagation.putIfNarrowed(updated, target, ProductPropagation.retain(targetDomain, keepTargets));
+        ProductPropagation.putIfNarrowed(updated, target, ProductPropagation.retain(targetDomain, targetValues, keepTargets));
         return Optional.of(updated);
     }
 

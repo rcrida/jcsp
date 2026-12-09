@@ -10,7 +10,6 @@ import org.junit.jupiter.api.Test;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -124,10 +123,11 @@ class ProductPropagationTest {
         Variable<Integer> y = F.create("sy");
         var coverage = ProductPropagation.eqCoverage(List.of(x, y),
                 domains(x, IntRangeDomain.of(-1, 1), y, IntRangeDomain.of(-1, 1)),
-                product -> product == 1.0);
+                new double[] {1.0});
         assertThat(coverage).isNotNull();
-        assertThat(coverage.reachableProducts()).containsExactly(1.0);
-        assertThat(coverage.supportedFactorValues().get(0)).containsExactlyInAnyOrder(-1, 1);
+        assertThat(coverage.reachedTargets()).containsExactly(true);
+        assertThat(coverage.factorValues()[0]).containsExactly(-1, 0, 1);
+        assertThat(coverage.supported()[0]).containsExactly(true, false, true);
     }
 
     @Test void eqCoverage_targetForcesOneCombination_prunesTheOthers() {
@@ -136,10 +136,10 @@ class ProductPropagationTest {
         Variable<Integer> y = F.create("py");
         var coverage = ProductPropagation.eqCoverage(List.of(x, y),
                 domains(x, IntRangeDomain.of(1, 3), y, IntRangeDomain.of(1, 3)),
-                product -> product == 6.0);
+                new double[] {6.0});
         assertThat(coverage).isNotNull();
-        assertThat(coverage.supportedFactorValues().get(0)).containsExactlyInAnyOrder(2, 3);
-        assertThat(coverage.supportedFactorValues().get(1)).containsExactlyInAnyOrder(2, 3);
+        assertThat(coverage.supported()[0]).containsExactly(false, true, true);
+        assertThat(coverage.supported()[1]).containsExactly(false, true, true);
     }
 
     @Test void eqCoverage_noCombinationReachesTheTarget_isNull() {
@@ -147,19 +147,19 @@ class ProductPropagationTest {
         Variable<Integer> y = F.create("ny");
         assertThat(ProductPropagation.eqCoverage(List.of(x, y),
                 domains(x, IntRangeDomain.of(1, 2), y, IntRangeDomain.of(1, 2)),
-                product -> product == 7.0)).isNull();
+                new double[] {7.0})).isNull();
     }
 
     // --- retain ------------------------------------------------------------------------------
 
     @Test void retain_nothingRemoved_isNullSoTheCallerPublishesNothing() {
         DiscreteDomain<Integer> domain = IntRangeDomain.of(1, 3);
-        assertThat(ProductPropagation.retain(domain, Set.of(1, 2, 3))).isNull();
+        assertThat(ProductPropagation.retain(domain, new Object[] {1, 2, 3}, new boolean[] {true, true, true})).isNull();
     }
 
     @Test void retain_someRemoved_returnsTheNarrowedDomain() {
         DiscreteDomain<Integer> domain = IntRangeDomain.of(1, 3);
-        Domain<Integer> narrowed = ProductPropagation.retain(domain, Set.of(2));
+        Domain<Integer> narrowed = ProductPropagation.retain(domain, new Object[] {1, 2, 3}, new boolean[] {false, true, false});
         assertThat(narrowed).isNotNull();
         assertThat(narrowed.contains(2)).isTrue();
         assertThat(narrowed.contains(1)).isFalse();

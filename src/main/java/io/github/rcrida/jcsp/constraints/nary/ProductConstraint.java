@@ -153,14 +153,14 @@ public class ProductConstraint<N extends Number> extends UniformNaryConstraint<N
     @SuppressWarnings("unchecked")
     private Optional<Map<Variable<?>, Domain<?>>> eqCoverage(List<Variable<N>> vars, double bound,
                                                               Map<Variable<?>, Domain<?>> domains) {
-        ProductPropagation.Coverage<N> coverage =
-                ProductPropagation.eqCoverage(vars, domains, candidate -> candidate == bound);
+        ProductPropagation.Coverage coverage =
+                ProductPropagation.eqCoverage(vars, domains, new double[] {bound + 0.0});
         if (coverage == null) return Optional.empty();
         Map<Variable<?>, Domain<?>> updated = ProductPropagation.updates();
         for (int i = 0; i < vars.size(); i++) {
             DiscreteDomain<N> dom = (DiscreteDomain<N>) domains.get(vars.get(i));
-            ProductPropagation.putIfNarrowed(updated, vars.get(i),
-                    ProductPropagation.retain(dom, coverage.supportedFactorValues().get(i)));
+            ProductPropagation.putIfNarrowed(updated, vars.get(i), ProductPropagation.retain(
+                    dom, coverage.factorValues()[i], coverage.supported()[i]));
         }
         return Optional.of(updated);
     }

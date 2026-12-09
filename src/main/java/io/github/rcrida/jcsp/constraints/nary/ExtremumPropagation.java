@@ -5,16 +5,16 @@ import io.github.rcrida.jcsp.constraints.NumericBounds;
 import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.domains.NumericDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * Shared bounds propagation for {@code max(vars) op bound} ({@link MaxConstraint}) and
@@ -211,24 +211,30 @@ final class ExtremumPropagation {
     static <N extends Number> boolean eqCoverageEligible(
             Operator operator, Collection<Variable<N>> vars, Variable<N> target,
             Map<Variable<?>, Domain<?>> domains) {
-        return operator == Operator.EQ && domains.get(target) instanceof DiscreteDomain<?>
-                && vars.stream().allMatch(v -> domains.get(v) instanceof DiscreteDomain<?>)
-                && !(isContiguousIntegers(domains.get(target))
-                        && vars.stream().allMatch(v -> isContiguousIntegers(domains.get(v))));
+        Domain<?> targetDomain = domains.get(target);
+        if (operator != Operator.EQ || !(targetDomain instanceof DiscreteDomain<?>)) return false;
+        boolean contiguous = isContiguousIntegers(targetDomain);
+        for (Variable<N> v : vars) {
+            Domain<?> domain = domains.get(v);
+            if (!(domain instanceof DiscreteDomain<?>)) return false;
+            if (contiguous) contiguous = isContiguousIntegers(domain);
+        }
+        return !contiguous;
     }
 
     /** Whether {@code domain} holds integer values only, with none missing between its bounds. */
     private static boolean isContiguousIntegers(Domain<?> domain) {
         DiscreteDomain<?> discrete = (DiscreteDomain<?>) domain;
-        if (!(discrete.stream().findFirst().orElse(null) instanceof Integer)) return false;
+        Object first = domain instanceof NumericDomain<?> numeric ? numeric.getMin() : discrete.stream().findFirst().orElse(null);
+        if (!(first instanceof Integer)) return false;
         @SuppressWarnings("unchecked") Domain<? extends Number> numeric = (Domain<? extends Number>) domain;
         return discrete.size() == NumericBounds.max(numeric) - NumericBounds.min(numeric) + 1;
     }
 
-    /** Value-level result of {@link #narrowMaxEqCoverage}: the exact retained value set for
-     * {@code target} and for each maxed variable (parallel to the input {@code varValues} list),
-     * as opposed to {@link TargetNarrowResult}'s bounds-only {@code [min,max]} pair. */
-    record CoverageResult(Set<Double> targetKept, List<Set<Double>> varsKept) {}
+    /** Value-level result of {@link #narrowMaxEqCoverage}: whether each of target's values and
+     * each maxed variable's values is kept (parallel to the input arrays), as opposed to
+     * {@link TargetNarrowResult}'s bounds-only {@code [min,max]} pair. */
+    record CoverageResult(boolean[] targetKept, List<boolean[]> varsKept) {}
 
     /**
      * Full generalized-arc-consistency narrowing for {@code max(vars) == target} over discrete
@@ -266,84 +272,85 @@ final class ExtremumPropagation {
      * @param varValues    each maxed variable's own currently-present values (real domain
      *                     elements), in the order the caller wants {@code varsKept} back in
      * @param targetValues target's own currently-present values
-     * @return empty if infeasible ({@code TSet} is empty), otherwise the exact retained value set
-     *         for target and for every maxed variable, in {@code varValues}' order
+     * <p>
+     * Every value is found in a sorted copy of {@code targetValues}, so which variables cover each
+     * target value is counted in one pass over the variables' values.
+     *
+     * @return empty if infeasible ({@code TSet} is empty), otherwise whether each value of target
+     *         and of every maxed variable is kept, parallel to the arguments
      */
     static Optional<CoverageResult> narrowMaxEqCoverage(List<double[]> varValues, double[] targetValues) {
         int n = varValues.size();
+        double[] sorted = targetValues.clone();
+        Arrays.sort(sorted);
+        int[] coverers = new int[sorted.length];
+        int[] lastCoverer = new int[sorted.length];
         double mLo = Double.NEGATIVE_INFINITY;
-        Set<Double> union = new HashSet<>();
-        for (double[] vals : varValues) {
+        for (int i = 0; i < n; i++) {
             double localMin = Double.POSITIVE_INFINITY;
-            for (double v : vals) {
-                union.add(v);
+            for (double v : varValues.get(i)) {
+                int s = Arrays.binarySearch(sorted, v);
+                if (s >= 0) {
+                    coverers[s]++;
+                    lastCoverer[s] = i;
+                }
                 if (v < localMin) localMin = v;
             }
             if (localMin > mLo) mLo = localMin;
         }
 
-        Set<Double> tSet = new HashSet<>();
-        double t1 = Double.NEGATIVE_INFINITY;
-        for (double t : targetValues) {
-            if (t >= mLo && union.contains(t)) {
-                tSet.add(t);
-                t1 = Math.max(t1, t);
+        boolean[] inTSet = new boolean[sorted.length];
+        int t1 = -1;
+        for (int s = 0; s < sorted.length; s++) {
+            if (sorted[s] >= mLo && coverers[s] > 0) {
+                inTSet[s] = true;
+                t1 = s;
             }
         }
-        if (tSet.isEmpty()) return Optional.empty();
+        if (t1 < 0) return Optional.empty();
 
-        int soleIndex = -1;
-        for (int i = 0; i < n; i++) {
-            boolean covers = false;
-            for (double v : varValues.get(i)) {
-                if (v == t1) { covers = true; break; }
-            }
-            if (covers) {
-                if (soleIndex == -1) {
-                    soleIndex = i;
-                } else {
-                    soleIndex = -1;
-                    break; // a second coverer disqualifies "sole" -- no need to look further
-                }
-            }
-        }
-
+        int soleIndex = coverers[t1] == 1 ? lastCoverer[t1] : -1;
         double soleThreshold = Double.NEGATIVE_INFINITY;
         if (soleIndex != -1) {
-            Set<Double> unionExcludingSole = new HashSet<>();
-            for (int i = 0; i < n; i++) {
-                if (i == soleIndex) continue;
-                for (double v : varValues.get(i)) unionExcludingSole.add(v);
+            boolean[] soleCovers = new boolean[sorted.length];
+            for (double v : varValues.get(soleIndex)) {
+                int s = Arrays.binarySearch(sorted, v);
+                if (s >= 0) soleCovers[s] = true;
             }
-            for (double t : tSet) {
-                if (unionExcludingSole.contains(t)) soleThreshold = Math.max(soleThreshold, t);
+            for (int s = 0; s < sorted.length; s++) {
+                if (inTSet[s] && coverers[s] > (soleCovers[s] ? 1 : 0)) soleThreshold = sorted[s];
             }
         }
 
-        List<Set<Double>> varsKept = new ArrayList<>(n);
+        List<boolean[]> varsKept = new ArrayList<>(n);
         for (int i = 0; i < n; i++) {
-            double threshold = (i == soleIndex) ? soleThreshold : t1;
-            Set<Double> kept = new HashSet<>();
-            for (double v : varValues.get(i)) {
-                if (v <= threshold || tSet.contains(v)) kept.add(v);
+            double threshold = (i == soleIndex) ? soleThreshold : sorted[t1];
+            double[] values = varValues.get(i);
+            boolean[] kept = new boolean[values.length];
+            for (int k = 0; k < values.length; k++) {
+                int s;
+                kept[k] = values[k] <= threshold || ((s = Arrays.binarySearch(sorted, values[k])) >= 0 && inTSet[s]);
             }
             varsKept.add(kept);
         }
-
-        return Optional.of(new CoverageResult(tSet, varsKept));
+        boolean[] targetKept = new boolean[targetValues.length];
+        for (int k = 0; k < targetValues.length; k++) {
+            targetKept[k] = inTSet[Arrays.binarySearch(sorted, targetValues[k])];
+        }
+        return Optional.of(new CoverageResult(targetKept, varsKept));
     }
 
     /**
      * End-to-end {@link #narrowMaxEqCoverage} narrowing directly against real {@link Domain}
-     * objects: extracts each variable's current value set, runs the coverage computation, and
-     * narrows every changed domain via {@link #narrowToValues}. {@code negate=true} runs it for
+     * objects: extracts each variable's current values, runs the coverage computation, and
+     * narrows every changed domain via {@link #narrowToKept}. {@code negate=true} runs it for
      * {@code min(vars) == target} instead ({@link MinVariableConstraint}), via the same
      * {@code min(x) = -max(-x)} transform {@link #narrowMax} documents — except here the whole
      * real value <em>sets</em> are negated up front (not just bounds), since the coverage check
-     * needs literal value membership, with the retained sets un-negated before ever touching an
-     * actual {@link Domain}.
+     * needs literal value membership; the result marks values by position, so the domains are
+     * narrowed by their own values and nothing is un-negated.
      * <p>
-     * Unlike {@link #narrowMax}/{@link #narrowMaxAgainstTarget}, neither {@link #narrowToValues}
+     * Unlike {@link #narrowMax}/{@link #narrowMaxAgainstTarget}, neither {@link #narrowToKept}
      * call here can ever produce an empty domain: {@link CoverageResult#targetKept} is by
      * construction a subset of target's own already-current values (never empty once {@link
      * #narrowMaxEqCoverage} itself returns non-empty), and every maxed variable's kept set always
@@ -356,59 +363,54 @@ final class ExtremumPropagation {
      * @return empty if infeasible, otherwise the map of variables (from {@code vars} and/or
      *         {@code target}) whose domains were narrowed
      */
-    @SuppressWarnings("unchecked")
     static <N extends Number> Optional<Map<Variable<?>, Domain<?>>> propagateEqCoverage(
             List<Variable<N>> vars, Variable<N> target, Map<Variable<?>, Domain<?>> domains, boolean negate) {
         double sign = negate ? -1.0 : 1.0;
 
+        List<Object[]> varObjects = new ArrayList<>(vars.size());
         List<double[]> varValues = new ArrayList<>(vars.size());
         for (Variable<N> v : vars) {
-            DiscreteDomain<N> dom = (DiscreteDomain<N>) domains.get(v);
-            varValues.add(dom.stream().mapToDouble(x -> sign * x.doubleValue()).toArray());
+            Object[] values = ((DiscreteDomain<?>) domains.get(v)).asCollection().toArray();
+            varObjects.add(values);
+            varValues.add(signed(values, sign));
         }
-        Domain<N> targetDomain = (Domain<N>) domains.get(target);
-        double[] targetValues = ((DiscreteDomain<N>) targetDomain).stream()
-                .mapToDouble(x -> sign * x.doubleValue()).toArray();
+        Object[] targetObjects = ((DiscreteDomain<?>) domains.get(target)).asCollection().toArray();
 
-        Optional<CoverageResult> narrowed = narrowMaxEqCoverage(varValues, targetValues);
+        Optional<CoverageResult> narrowed = narrowMaxEqCoverage(varValues, signed(targetObjects, sign));
         if (narrowed.isEmpty()) return Optional.empty();
         CoverageResult result = narrowed.get();
 
         Map<Variable<?>, Domain<?>> updated = new HashMap<>();
-        narrowToValues(targetDomain, unsign(result.targetKept(), sign)).ifPresent(d -> updated.put(target, d));
+        narrowToKept(domains.get(target), targetObjects, result.targetKept()).ifPresent(d -> updated.put(target, d));
         for (int i = 0; i < vars.size(); i++) {
             Variable<N> var = vars.get(i);
-            Domain<N> dom = (Domain<N>) domains.get(var);
-            narrowToValues(dom, unsign(result.varsKept().get(i), sign)).ifPresent(d -> updated.put(var, d));
+            narrowToKept(domains.get(var), varObjects.get(i), result.varsKept().get(i)).ifPresent(d -> updated.put(var, d));
         }
         return Optional.of(updated);
     }
 
-    private static Set<Double> unsign(Set<Double> values, double sign) {
-        if (sign == 1.0) return values;
-        Set<Double> out = new HashSet<>(values.size());
-        for (double v : values) out.add(sign * v);
+    /** Each value's {@link Number#doubleValue()} times {@code sign}, with {@code -0.0} made {@code 0.0}. */
+    private static double[] signed(Object[] values, double sign) {
+        double[] out = new double[values.length];
+        for (int k = 0; k < values.length; k++) out[k] = sign * ((Number) values[k]).doubleValue() + 0.0;
         return out;
     }
 
     /**
-     * Narrows {@code domain} to exactly {@code keep} (by {@link Number#doubleValue()}
-     * membership), mirroring {@link io.github.rcrida.jcsp.constraints.NumericBounds#narrow}'s
-     * discrete branch but against an explicit retained value set rather than an interval —
-     * {@link #narrowMaxEqCoverage}'s pruning isn't expressible as a single {@code [min,max]} range.
+     * {@code domain} without each of {@code values} whose {@code kept} entry is false, mirroring
+     * {@link io.github.rcrida.jcsp.constraints.NumericBounds#narrow}'s discrete branch but against
+     * an explicit retained value set rather than an interval -- {@link #narrowMaxEqCoverage}'s
+     * pruning isn't expressible as a single {@code [min,max]} range.
      *
      * @return {@link Optional#empty()} if the domain is unchanged, otherwise the narrowed domain
-     *         (which may itself be {@link Domain#isEmpty() empty}, signalling infeasibility)
      */
     @SuppressWarnings("unchecked")
-    private static <N extends Number> Optional<Domain<N>> narrowToValues(Domain<N> domain, Set<Double> keep) {
-        DiscreteDomain<N> discrete = (DiscreteDomain<N>) domain;
-        DiscreteDomain.Builder<N> builder = null;
-        for (N val : discrete.toList()) {
-            if (!keep.contains(val.doubleValue())) {
-                if (builder == null) builder = discrete.toBuilder();
-                builder.delete(val);
-            }
+    private static Optional<Domain<?>> narrowToKept(Domain<?> domain, Object[] values, boolean[] kept) {
+        DiscreteDomain.Builder<Object> builder = null;
+        for (int k = 0; k < values.length; k++) {
+            if (kept[k]) continue;
+            if (builder == null) builder = ((DiscreteDomain<Object>) domain).toBuilder();
+            builder.delete(values[k]);
         }
         return builder == null ? Optional.empty() : Optional.of(builder.build());
     }

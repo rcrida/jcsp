@@ -6,13 +6,10 @@ import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.function.DoublePredicate;
 
 /**
  * Product-constraint propagation shared by {@link ProductConstraint} (constant bound) and
@@ -108,65 +105,68 @@ final class ProductPropagation {
     /**
      * Exact GAC for {@code product == target}: enumerates every combination of the factors' actual
      * values, keeps each factor value that participates in at least one combination whose product
-     * {@code targetAccepts}, and reports which products are reachable so a variable target can be
-     * narrowed to them too.
+     * is one of {@code targets}, and marks which targets some combination reaches, so a variable
+     * target can be narrowed to them too. {@code targets} is ascending, each value already
+     * {@code + 0.0} so that a {@code -0.0} product (a negative factor times zero) finds {@code 0}.
      * <p>
      * {@code null} when no combination is acceptable at all, i.e. the constraint is infeasible.
      */
-    static <N extends Number> @Nullable Coverage<N> eqCoverage(@NonNull List<Variable<N>> factors,
-                                                               @NonNull Map<Variable<?>, Domain<?>> domains,
-                                                               @NonNull DoublePredicate targetAccepts) {
-        List<List<N>> values = new ArrayList<>(factors.size());
-        for (Variable<N> factor : factors) {
-            values.add(((DiscreteDomain<N>) domains.get(factor)).toList());
+    static <N extends Number> @Nullable Coverage eqCoverage(@NonNull List<Variable<N>> factors,
+                                                            @NonNull Map<Variable<?>, Domain<?>> domains,
+                                                            double @NonNull [] targets) {
+        int n = factors.size();
+        Object[][] values = new Object[n][];
+        double[][] doubles = new double[n][];
+        boolean[][] supported = new boolean[n][];
+        for (int i = 0; i < n; i++) {
+            values[i] = ((DiscreteDomain<?>) domains.get(factors.get(i))).asCollection().toArray();
+            doubles[i] = new double[values[i].length];
+            for (int k = 0; k < values[i].length; k++) doubles[i][k] = ((Number) values[i][k]).doubleValue();
+            supported[i] = new boolean[values[i].length];
         }
-        List<Set<N>> supported = new ArrayList<>(factors.size());
-        for (int i = 0; i < factors.size(); i++) {
-            supported.add(new LinkedHashSet<>());
-        }
-        Set<Double> reachable = new LinkedHashSet<>();
-        enumerate(values, 0, 1.0, new Object[factors.size()], targetAccepts, supported, reachable);
-        return reachable.isEmpty() ? null : new Coverage<>(supported, reachable);
+        boolean[] reached = new boolean[targets.length];
+        boolean any = enumerate(doubles, 0, 1.0, new int[n], targets, supported, reached);
+        return any ? new Coverage(values, supported, reached) : null;
     }
 
+    private static boolean enumerate(double[][] doubles, int index, double product, int[] chosen,
+                                     double[] targets, boolean[][] supported, boolean[] reached) {
+        if (index == doubles.length) {
+            int target = Arrays.binarySearch(targets, product + 0.0);
+            if (target < 0) return false;
+            reached[target] = true;
+            for (int i = 0; i < chosen.length; i++) supported[i][chosen[i]] = true;
+            return true;
+        }
+        boolean any = false;
+        for (int k = 0; k < doubles[index].length; k++) {
+            chosen[index] = k;
+            any |= enumerate(doubles, index + 1, product * doubles[index][k], chosen, targets, supported, reached);
+        }
+        return any;
+    }
+
+    /**
+     * {@link #eqCoverage}'s result: each factor's values, whether each kept support, and which of
+     * the targets some combination reaches -- everything its callers need to build their own
+     * narrowing map.
+     */
+    record Coverage(Object @NonNull [] @NonNull [] factorValues, boolean @NonNull [] @NonNull [] supported,
+                    boolean @NonNull [] reachedTargets) {
+    }
+
+    /**
+     * {@code domain} without each of {@code values} whose {@code keep} entry is false, or
+     * {@code null} when every one is kept -- so a caller can skip publishing an unchanged domain.
+     */
     @SuppressWarnings("unchecked")
-    private static <N extends Number> void enumerate(List<List<N>> values, int index, double product,
-                                                     Object[] chosen, DoublePredicate targetAccepts,
-                                                     List<Set<N>> supported, Set<Double> reachable) {
-        if (index == values.size()) {
-            if (!targetAccepts.test(product)) return;
-            // + 0.0 turns -0.0 (a negative factor times zero) into 0.0, which Double#equals tells apart.
-            reachable.add(product + 0.0);
-            for (int i = 0; i < chosen.length; i++) {
-                supported.get(i).add((N) chosen[i]);
-            }
-            return;
-        }
-        for (N value : values.get(index)) {
-            chosen[index] = value;
-            enumerate(values, index + 1, product * value.doubleValue(), chosen, targetAccepts, supported, reachable);
-        }
-    }
-
-    /**
-     * The factor values that kept support and the products those combinations reach -- everything
-     * {@link #eqCoverage}'s callers need to build their own narrowing map.
-     */
-    record Coverage<N extends Number>(@NonNull List<Set<N>> supportedFactorValues,
-                                      @NonNull Set<Double> reachableProducts) {
-    }
-
-    /**
-     * {@code domain} with every value {@code keep} does not contain removed, or {@code null} when
-     * nothing was removed -- so a caller can skip publishing an unchanged domain.
-     */
     static <N extends Number> @Nullable Domain<N> retain(@NonNull DiscreteDomain<N> domain,
-                                                         @NonNull Set<N> keep) {
+                                                         Object @NonNull [] values, boolean @NonNull [] keep) {
         DiscreteDomain.Builder<N> builder = null;
-        for (N value : domain.toList()) {
-            if (keep.contains(value)) continue;
+        for (int k = 0; k < values.length; k++) {
+            if (keep[k]) continue;
             if (builder == null) builder = domain.toBuilder();
-            builder.delete(value);
+            builder.delete((N) values[k]);
         }
         return builder == null ? null : builder.build();
     }
