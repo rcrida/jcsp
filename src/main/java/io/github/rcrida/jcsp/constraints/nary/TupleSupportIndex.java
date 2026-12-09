@@ -32,13 +32,40 @@ final class TupleSupportIndex {
     }
 
     /**
+     * The tuples supporting one value, or starred at one variable, and the residue: the word where a
+     * live one was last found, tried first because it usually still holds one. Only a hint, so
+     * threads sharing the index may overwrite it freely.
+     */
+    static final class Support {
+        final long[] bits;
+        private int residue;
+
+        Support(int words) {
+            bits = new long[words];
+        }
+
+        /** Whether any of these tuples is in {@code live}. */
+        boolean meets(long[] live) {
+            int r = residue;
+            if ((bits[r] & live[r]) != 0) return true;
+            for (int w = 0; w < live.length; w++) {
+                if ((bits[w] & live[w]) != 0) {
+                    residue = w;
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    /**
      * One variable's values' supports, found by offset from {@code min} when every value is an
      * {@link Integer} spanning at most {@link BinaryTableSupport#MAX_SPAN}, else by hash; and the
      * tuples starred at it, {@code null} when there are none.
      */
-    private record Column(int min, long @Nullable [][] byOffset, @Nullable Map<Object, long[]> byValue,
-                          long @Nullable [] starred) {
-        long @Nullable [] support(Object value) {
+    private record Column(int min, Support @Nullable [] byOffset, @Nullable Map<Object, Support> byValue,
+                          @Nullable Support starred) {
+        @Nullable Support support(Object value) {
             if (byOffset == null) return byValue.get(value);
             if (!(value instanceof Integer integer)) return null;
             long offset = (long) integer - min;
@@ -69,17 +96,17 @@ final class TupleSupportIndex {
                                     @NonNull Collection<? extends T> tuples, @NonNull Cells<T> cells) {
         Variable<?>[] variables = scope.toArray(new Variable<?>[0]);
         int words = (tuples.size() + 63) >>> 6;
-        List<Map<Object, long[]>> byValue = new ArrayList<>(variables.length);
-        long[][] starred = new long[variables.length][];
+        List<Map<Object, Support>> byValue = new ArrayList<>(variables.length);
+        Support[] starred = new Support[variables.length];
         for (int k = 0; k < variables.length; k++) byValue.add(new LinkedHashMap<>());
         int position = 0;
         for (T tuple : tuples) {
             for (int k = 0; k < variables.length; k++) {
                 Object value = cells.cell(tuple, variables[k]);
-                long[] bits = value == null
-                        ? (starred[k] == null ? starred[k] = new long[words] : starred[k])
-                        : byValue.get(k).computeIfAbsent(value, key -> new long[words]);
-                bits[position >>> 6] |= 1L << position;
+                Support support = value == null
+                        ? (starred[k] == null ? starred[k] = new Support(words) : starred[k])
+                        : byValue.get(k).computeIfAbsent(value, key -> new Support(words));
+                support.bits[position >>> 6] |= 1L << position;
             }
             position++;
         }
@@ -88,8 +115,8 @@ final class TupleSupportIndex {
         return new TupleSupportIndex(variables, columns, words);
     }
 
-    private static Column column(Map<Object, long[]> byValue, long @Nullable [] starred) {
-        if (byValue.isEmpty()) return new Column(0, new long[0][], null, starred);   // starred in every tuple
+    private static Column column(Map<Object, Support> byValue, @Nullable Support starred) {
+        if (byValue.isEmpty()) return new Column(0, new Support[0], null, starred);   // starred in every tuple
         long min = Long.MAX_VALUE, max = Long.MIN_VALUE;
         for (Object value : byValue.keySet()) {
             if (!(value instanceof Integer integer)) return new Column(0, null, byValue, starred);
@@ -97,8 +124,8 @@ final class TupleSupportIndex {
             max = Math.max(max, integer);
         }
         if (max - min >= BinaryTableSupport.MAX_SPAN) return new Column(0, null, byValue, starred);
-        long[][] byOffset = new long[(int) (max - min + 1)][];
-        for (Map.Entry<Object, long[]> entry : byValue.entrySet()) {
+        Support[] byOffset = new Support[(int) (max - min + 1)];
+        for (Map.Entry<Object, Support> entry : byValue.entrySet()) {
             byOffset[(int) ((Integer) entry.getKey() - min)] = entry.getValue();
         }
         return new Column((int) min, byOffset, null, starred);
@@ -115,12 +142,12 @@ final class TupleSupportIndex {
         // Each variable's domain and the support of each of its values in iteration order, so the
         // second pass reads them back instead of repeating every lookup.
         DiscreteDomain<?>[] domainOf = new DiscreteDomain<?>[variables.length];
-        long[][][] supportOf = new long[variables.length][][];
+        Support[][] supportOf = new Support[variables.length][];
         long[] live = new long[words];
         for (int position = 0; position < variables.length; position++) {
             DiscreteDomain<?> dom = (DiscreteDomain<?>) domains.get(variables[position]);
             domainOf[position] = dom;
-            supportOf[position] = new long[dom.size()][];
+            supportOf[position] = new Support[dom.size()];
             if (!restrict(live, position == 0, position, dom, supportOf[position])) return Optional.empty();
         }
         return Optional.of(prune(domains, live, domainOf, supportOf));
@@ -166,16 +193,17 @@ final class TupleSupportIndex {
      * {@code supports} when given; whether any tuple is left.
      */
     private boolean restrict(long[] live, boolean first, int position, DiscreteDomain<?> dom,
-                             long @Nullable [][] supports) {
+                             Support @Nullable [] supports) {
         Column column = columns[position];
         long[] union = first ? live : new long[words];
-        if (column.starred() != null) System.arraycopy(column.starred(), 0, union, 0, words);
+        if (column.starred() != null) System.arraycopy(column.starred().bits, 0, union, 0, words);
         int k = 0;
         for (Object value : dom.asCollection()) {
-            long[] support = column.support(value);
+            Support support = column.support(value);
             if (supports != null) supports[k++] = support;
             if (support != null) {
-                for (int w = 0; w < words; w++) union[w] |= support[w];
+                long[] bits = support.bits;
+                for (int w = 0; w < words; w++) union[w] |= bits[w];
             }
         }
         long any = 0;
@@ -190,20 +218,20 @@ final class TupleSupportIndex {
      */
     private Map<Variable<?>, Domain<?>> prune(Map<Variable<?>, Domain<?>> domains, long[] live,
                                               DiscreteDomain<?> @Nullable [] domainOf,
-                                              long @Nullable [][][] supportOf) {
+                                              Support @Nullable [][] supportOf) {
         Map<Variable<?>, Domain<?>> updated = new HashMap<>();
         for (int position = 0; position < variables.length; position++) {
             Column column = columns[position];
-            long[] starred = column.starred();
-            if (starred != null && intersects(starred, live)) continue;
+            Support starred = column.starred();
+            if (starred != null && starred.meets(live)) continue;
             DiscreteDomain<?> dom = domainOf != null ? domainOf[position]
                     : (DiscreteDomain<?>) domains.get(variables[position]);
-            long[][] supports = supportOf != null ? supportOf[position] : null;
+            Support[] supports = supportOf != null ? supportOf[position] : null;
             List<Object> unsupported = null;
             int k = 0;
             for (Object value : dom.asCollection()) {
-                long[] support = supports != null ? supports[k++] : column.support(value);
-                if (support == null || !intersects(support, live)) {
+                Support support = supports != null ? supports[k++] : column.support(value);
+                if (support == null || !support.meets(live)) {
                     if (unsupported == null) unsupported = new ArrayList<>();
                     unsupported.add(value);
                 }
@@ -215,12 +243,5 @@ final class TupleSupportIndex {
             }
         }
         return updated;
-    }
-
-    private static boolean intersects(long[] support, long[] live) {
-        for (int w = 0; w < live.length; w++) {
-            if ((support[w] & live[w]) != 0) return true;
-        }
-        return false;
     }
 }
