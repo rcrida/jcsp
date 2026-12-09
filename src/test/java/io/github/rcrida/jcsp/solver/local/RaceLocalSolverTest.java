@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -153,5 +154,30 @@ public class RaceLocalSolverTest {
         assertThat(solver.getLocalSolution(CSP)).isPresent();
         assertThat(capturedCancellation.get()).isNotNull();
         assertThat(capturedCancellation.get().isCancelled()).isTrue();
+    }
+
+    /**
+     * A solution found while the last delegate finishes empty-handed is still the race's result.
+     * The loser returns the moment the winner does, so their completions overlap.
+     */
+    @Test
+    void solutionWinsOverAnEmptyResultFinishingAtTheSameTime() {
+        for (int attempt = 0; attempt < 2_000; attempt++) {
+            var winnerReturning = new CountDownLatch(1);
+            LocalSolver winner = csp -> {
+                winnerReturning.countDown();
+                return Optional.of(Assignment.builder().value(X, 1).value(Y, 2).build());
+            };
+            LocalSolver loser = csp -> {
+                try {
+                    winnerReturning.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                return Optional.empty();
+            };
+            val solver = RaceLocalSolver.builder().delegate(winner).delegate(loser).build();
+            assertThat(solver.getLocalSolution(CSP)).as("attempt %d", attempt).isPresent();
+        }
     }
 }

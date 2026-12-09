@@ -67,14 +67,14 @@ public class RaceLocalSolver implements LocalSolver {
                         : delegate;
                 CompletableFuture.supplyAsync(() -> solve.apply(effective), executor)
                         .whenComplete((result, error) -> {
-                            boolean isLast = pending.decrementAndGet() == 0;
+                            // Publish before counting down: the delegate that counts down last
+                            // then sees every other delegate's outcome already in the promise.
                             if (error != null) {
                                 promise.completeExceptionally(error);
-                            } else if (result.isPresent()) {
-                                if (promise.complete(result)) {
-                                    log.info("{} won the race with a solution", delegate.getClass().getSimpleName());
-                                }
-                            } else if (isLast) {
+                            } else if (result.isPresent() && promise.complete(result)) {
+                                log.info("{} won the race with a solution", delegate.getClass().getSimpleName());
+                            }
+                            if (pending.decrementAndGet() == 0) {
                                 promise.complete(Optional.empty());
                             }
                         });
