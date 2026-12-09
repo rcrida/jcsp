@@ -129,6 +129,17 @@ public class NaryStarredTuplesConstraintTest {
                 .contains(Map.of(x, IntRangeDomain.of(2, 2), z, IntRangeDomain.of(3, 3)));
     }
 
+    @Test void isNecessarilyViolated_agreesWithPropagateBeingEmpty() {
+        var c = NaryStarredTuplesConstraint.of(Set.of(tuple(x, 2, y, 2, z, STAR)));
+        var dead = Map.<Variable<?>, Domain<?>>of(
+                x, IntRangeDomain.of(1, 1), y, IntRangeDomain.of(2, 2), z, IntRangeDomain.of(1, 3));
+        var live = Map.<Variable<?>, Domain<?>>of(
+                x, IntRangeDomain.of(1, 2), y, IntRangeDomain.of(2, 2), z, IntRangeDomain.of(1, 3));
+
+        assertThat(c.isNecessarilyViolated(dead)).isTrue();
+        assertThat(c.isNecessarilyViolated(live)).isFalse();
+    }
+
     @Test void propagate_starredTupleStillRequiresItsOwnConcretePositionsToBeLive() {
         // t3 = (2, 2, *): starred at z, but still requires x=2 AND y=2 to be live -- a wildcard
         // elsewhere in the tuple doesn't exempt its own concrete positions from the liveness check.

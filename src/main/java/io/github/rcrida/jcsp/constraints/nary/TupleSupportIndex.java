@@ -153,6 +153,20 @@ final class TupleSupportIndex {
         return Optional.of(prune(domains, live, domainOf, supportOf));
     }
 
+    /**
+     * Whether no tuple is live over {@code domains}: exactly when {@link #propagate} is empty, found
+     * without its pruning pass, and stopping at the first variable that leaves none.
+     */
+    boolean noneLive(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        long[] live = new long[words];
+        for (int position = 0; position < variables.length; position++) {
+            if (!restrict(live, position == 0, position, (DiscreteDomain<?>) domains.get(variables[position]), null)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** The tuples live over {@code domains}, read from every scope variable. */
     LiveTuples initialState(@NonNull Map<Variable<?>, Domain<?>> domains) {
         long[] live = new long[words];

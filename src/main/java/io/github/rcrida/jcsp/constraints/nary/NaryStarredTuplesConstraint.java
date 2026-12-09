@@ -108,6 +108,12 @@ public class NaryStarredTuplesConstraint extends NaryConstraint implements Incre
         return supportIndex().propagate(domains);
     }
 
+    /** Whether no tuple is live, without building the pruned domains {@link #propagate} would. */
+    @Override
+    public boolean isNecessarilyViolated(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        return supportIndex().noneLive(domains);
+    }
+
     /** Over at least {@link TupleSupportIndex#MIN_STATE_ARITY} variables. */
     @Override
     public boolean keepsState() {

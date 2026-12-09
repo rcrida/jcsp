@@ -118,6 +118,13 @@ public class NaryTuplesConstraint extends NaryConstraint implements IncrementalP
         return binary.isPresent() ? binary.get().propagate(domains) : propagateByTuples(domains);
     }
 
+    /** Whether no tuple is live, without building the pruned domains {@link #propagate} would. */
+    @Override
+    public boolean isNecessarilyViolated(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        Optional<BinaryTableSupport> binary = binarySupport();
+        return binary.isPresent() ? binary.get().propagate(domains).isEmpty() : supportIndex().noneLive(domains);
+    }
+
     /** {@link #propagate} by the tuple-indexed {@link #supportIndex}, whatever the arity. */
     Optional<Map<Variable<?>, Domain<?>>> propagateByTuples(@NonNull Map<Variable<?>, Domain<?>> domains) {
         return supportIndex().propagate(domains);

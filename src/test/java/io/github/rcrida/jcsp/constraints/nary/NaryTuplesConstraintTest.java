@@ -129,6 +129,28 @@ public class NaryTuplesConstraintTest {
         assertThat(result.get()).isEmpty();
     }
 
+    // --- isNecessarilyViolated() ---
+
+    @Test
+    void isNecessarilyViolated_agreesWithPropagateBeingEmpty() {
+        var infeasible = Map.<Variable<?>, Domain<?>>of(
+                x, IntRangeDomain.of(1, 1), y, IntRangeDomain.of(1, 1), z, IntRangeDomain.of(1, 1));
+        var feasible = Map.<Variable<?>, Domain<?>>of(
+                x, IntRangeDomain.of(1, 3), y, IntRangeDomain.of(1, 3), z, IntRangeDomain.of(3, 3));
+
+        assertThat(constraint.isNecessarilyViolated(infeasible)).isTrue();
+        assertThat(constraint.isNecessarilyViolated(feasible)).isFalse();
+    }
+
+    @Test
+    void isNecessarilyViolated_binaryIntegerTable_agreesWithPropagateBeingEmpty() {
+        NaryTuplesConstraint binary = NaryTuplesConstraint.of(Set.of(
+                Assignment.of(Map.of(x, 1, y, 2)), Assignment.of(Map.of(x, 2, y, 3))));
+
+        assertThat(binary.isNecessarilyViolated(Map.of(x, IntRangeDomain.of(1, 1), y, IntRangeDomain.of(3, 3)))).isTrue();
+        assertThat(binary.isNecessarilyViolated(Map.of(x, IntRangeDomain.of(1, 2), y, IntRangeDomain.of(3, 3)))).isFalse();
+    }
+
     // --- incremental propagation ---
 
     @Test
