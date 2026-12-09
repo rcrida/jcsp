@@ -4,6 +4,7 @@ import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.solver.Solver;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.BeforeEach;
@@ -84,6 +85,29 @@ public class NaryElementConstraintTest {
         assertThat(result.get()).containsKey(INDEX);
         var newIndex = (DiscreteDomain<Integer>) result.get().get(INDEX);
         assertThat(newIndex.toList()).containsExactlyInAnyOrder(2, 3);
+    }
+
+    @Test
+    void propagate_numericIndexPruning_byBoundsThenByValues() {
+        // result in 5..7: w's bounds lie below, x's above, y's overlap without a shared value
+        // ({4, 8}), z shares 6. Only z's index survives.
+        Variable<Integer> idx = F.create("nidx"), res = F.create("nres");
+        Variable<Integer> w = F.create("nw"), x = F.create("nx"), y = F.create("ny"), z = F.create("nz");
+        var element = NaryElementConstraint.of(idx, res, List.of(w, x, y, z));
+        var result = element.propagate(Map.of(
+                idx, IntRangeDomain.of(1, 4), res, IntRangeDomain.of(5, 7),
+                w, IntRangeDomain.of(1, 2), x, IntRangeDomain.of(9, 10),
+                y, NumericDiscreteDomain.of(4, 8), z, IntRangeDomain.of(6, 6)));
+        assertThat(result).isPresent();
+        assertThat(result.get().get(idx)).isEqualTo(IntRangeDomain.of(4, 4));
+
+        // A non-numeric result beside numeric variables is scanned, never bounds-checked.
+        var mixed = element.propagate(Map.of(
+                idx, IntRangeDomain.of(1, 4), res, DiscreteDomain.of(6, 9),
+                w, IntRangeDomain.of(1, 2), x, IntRangeDomain.of(9, 10),
+                y, NumericDiscreteDomain.of(4, 8), z, IntRangeDomain.of(6, 6)));
+        assertThat(mixed).isPresent();
+        assertThat(mixed.get().get(idx)).isEqualTo(NumericDiscreteDomain.of(2, 4));
     }
 
     @Test

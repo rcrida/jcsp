@@ -4,6 +4,7 @@ import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.domains.NumericDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.SuperBuilder;
@@ -180,14 +181,19 @@ public class NaryElementConstraint<T> extends NaryConstraint implements Propagat
     }
 
     /**
-     * Whether {@code candidates} holds any value {@code other} also holds. A plain loop rather
-     * than {@code candidates.stream().anyMatch(other::contains)}: this runs once per live index
-     * value on every propagation, where the pipeline's setup dominates the handful of {@code
-     * contains} calls it usually makes before short-circuiting.
+     * Whether the two domains share a value. Numeric domains whose bounds don't overlap share none,
+     * found without a scan; otherwise the smaller is walked and the larger asked about each value.
+     * A plain loop rather than a stream: this runs once per live index value on every propagation.
      */
-    private static boolean intersects(@NonNull DiscreteDomain<?> candidates, @NonNull Domain<?> other) {
-        for (Object candidate : candidates.asCollection()) {
-            if (other.contains(candidate)) return true;
+    private static boolean intersects(@NonNull DiscreteDomain<?> left, @NonNull DiscreteDomain<?> right) {
+        if (left instanceof NumericDomain<?> l && right instanceof NumericDomain<?> r
+                && (l.getMax().doubleValue() < r.getMin().doubleValue() || r.getMax().doubleValue() < l.getMin().doubleValue())) {
+            return false;
+        }
+        DiscreteDomain<?> smaller = left.size() <= right.size() ? left : right;
+        DiscreteDomain<?> larger = smaller == left ? right : left;
+        for (Object candidate : smaller.asCollection()) {
+            if (larger.contains(candidate)) return true;
         }
         return false;
     }
