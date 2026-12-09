@@ -33,6 +33,32 @@ so a rerun of the same build on the same machine explores the same search, but t
 few percent between runs, and a sub-second time by much more. Compare releases on the same
 machine; "Answered" counts a solution, an optimum or a proof of unsatisfiability.
 
+## 6.3.0
+
+Apple M5 (10 cores, 32 GB), JDK 25.0.2.
+
+| Folder | Instances | Answered | Solve time (s) |
+|---|---:|---:|---:|
+| heldout/gap | 16 | 13 | 686.0 |
+| heldout/perf | 19 | 19 | 191.5 |
+| heldout/quick | 26 | 26 | 32.1 |
+| measured/gap | 7 | 5 | 234.4 |
+| measured/perf | 13 | 13 | 134.3 |
+| measured/quick | 16 | 16 | 18.6 |
+| **Total** | 97 | 92 | 1297.0 |
+
+24 of the 37 optimization instances were proven optimal. Measured back to back with 6.2.0, which
+took 1343.7s in the same session, total solve time fell 3.5%, with every answer unchanged. Search
+order changed on some instances (ADR-0086), so of the instances that run to the 60s limit, three
+ended on a better objective (CyclicBandwidth-caterpillar19 35 → 21, KMedian-aux-pmed04 3750 → 3518,
+TankAllocation1-1200 300 → 298) and one on a worse (LinearArrangement-MinLA06 2152 → 2377). The
+largest gains: Rostering-25-22-25 25.0s → 2.4s, RoomMate-sr0700 27.7s → 16.9s, FRB-40-19-2-mgd
+26.1s → 16.2s, Fischer-05-06-fair 40.6s → 35.9s, RoomMate-sr0400 7.4s → 5.3s and SREFLP-mini-Cl07
+4.3s → 2.6s. The largest losses: PegSolitaireTable-english-1-4-0-mini 17.9s → 20.2s, Spot5-mini-0054
+41.0s → 42.7s, Hamming-30-15-07-12 1.2s → 2.6s and ItemsetMining-k1-anneal 7.0s → 8.2s. The
+`SolutionChecker` mismatch on `measured/gap/RotatingRostering-044-2-3` is the checker bug described
+under 5.1.0.
+
 ## 6.2.0
 
 Apple M5 (10 cores, 32 GB), JDK 25.0.2.

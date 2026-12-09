@@ -2,7 +2,7 @@
 
 What changes for a caller in each release that changed anything visible. Newest first.
 
-## Upgrading from 6.1.1
+## Upgrading from 6.2.0
 
 Nothing is removed or changed incompatibly, and no solution set changes. Search order does change once ([ADR-0086](adr/0086-a-constraint-iterates-its-scope-in-variable-index-order.md)):
 
@@ -10,8 +10,17 @@ Nothing is removed or changed incompatibly, and no solution set changes. Search 
 - **A binary constraint's `getVariables()` is left then right.**
 - **`NaryConstraint`, `BinaryConstraint` and `UnaryConstraint` return `getVariables()` as a `SequencedSet`**, so `getFirst()` and `reversed()` are available; `Constraint.getVariables()` is still a `Set`. `NaryConstraint`'s builder keeps its `variable`, `variables` and `clearVariables` methods.
 - **`BooleanDomain` tries `false` before `true`.**
+- **`Scope`** (`variables`) builds ordered, unmodifiable scopes: `Scope.of(...)` in the order given, `Scope.byIndex(...)` for a collection or a variable-keyed map in index order.
 
-Node counts, and which solution comes first, can therefore differ from 6.1.1. The additions:
+Node counts, and which solution comes first, can therefore differ from 6.2.0. The other additions:
+
+- **`IncrementalPropagatable.keepsState()`** lets an instance decline to keep state, for when updating it would cost more than recomputing; by default it keeps it.
+- **`NaryTuplesConstraint` and `NaryStarredTuplesConstraint` implement `IncrementalPropagatable<LiveTuples>`**: tables of four or more variables keep their live tuples between calls, in **`LiveTuples`**, and narrow them by the variables that changed. Smaller tables decline.
+- **An all-different's explanation of infeasibility no longer depends on what it propagated before**: it can cite a different, equally valid, Hall set than 6.2.0 did for the same domains.
+
+## Upgrading from 6.1.1
+
+Nothing is removed or changed incompatibly, and no solution set changes; on the benchmark instances checked, node counts are unchanged too. The additions:
 
 - **`IncrementalPropagatable`** is an opt-in `Propagatable` for a constraint that can keep what it derives from the domains and bring it up to date from the variables that changed (`initialState`, `update`, `propagateFrom`). The fixpoint keeps that state, a `PropagatorState`, with the domains it describes, in `PropagatorStates`, and the next fixpoint over them starts from it ([ADR-0085](adr/0085-incremental-propagator-state-is-handed-over-with-the-domains.md)). `CountConstraint` and `CountVariableConstraint` implement it, with `ValueCount.State`; every other caller still uses `propagate`. `ConstraintSatisfactionProblem.withDomains(Map, PropagatorStates)`, `getPropagatorStates` and `propagatorStatesOwner`, and `DomainOverlay`'s `isOver`, `runStates` and `collectedStates`, carry it.
 - **`BinaryConstraint.hasSupportAlongArc`** answers arc consistency's per-value support question; by default it tries the other side's values in turn, as `AC3` did. `BinaryElementConstraint` overrides it with an index of where each array value sits. A subclass that can find a support directly may override it, with the same answer.
