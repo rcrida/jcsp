@@ -134,7 +134,22 @@ do with how the bound reaches the problem.
 - `FixpointConsistency.filterCache`'s `source` reference still changes mid-solve, now because
   branch-and-bound rebuilds the constraint set rather than because a layer moved. Its Javadoc says so,
   and the reason the rebuilt index stays affordable is unchanged: the rate is bounded by learned
-  nogoods and improving solutions, never by nodes.
+  nogoods and improving solutions, never by nodes. *(As first built, it was bounded by nodes; see
+  the next point.)*
+- **Through 6.3.0 the rebuild was once per node, not once per improvement.** A node re-applies the cut
+  whenever the bound it inherited is stale, which after an improvement is every open sibling at every
+  level of the path, each rebuilding the problem independently. Counted on 6.3.0 at 30s: 3,881
+  rebuilds for 3 distinct cuts on GeneralizedMKP-0-OR05x250-25-1_mini, 4,322 for 148 on
+  CoinsGrid-16-08, 65,865 for 50 on Rcpsp-j120-01-08, costing 70%, 56% and 23–28% of their profiles.
+  The ~1% above was measured on instances where few nodes inherited a stale cut. `Bound` now
+  carries a `Structure`, which builds the root plus the cut once per cut and hands its graph to each
+  node through `ConstraintSatisfactionProblem#withStructureOf`, keeping the node's own domains and
+  nogoods. The template is built from the root's domains, so the graph's declared domains stay a
+  superset of every node's, which a rebuild at a deep node did not preserve. Node counts were identical
+  on all 72 quick and perf instances that report them, and every limit-bound instance's objective
+  sequence extends main's. Two interleaved rounds over 62 instances: 441.8s → 434.5s, CoinsGrid-16-08
+  8.9s → 4.6s, CoinsGrid-12-06 −21%, ItemsetMining-k1-anneal −14%; GeneralizedMKP searches 31% more
+  nodes in its limit.
 - What this obligates: the declaration policy (step 4) remains load-bearing and counter-intuitive, so
   any change to *when* the scope is declared owes the four-arm run above. `GolombRuler-09-a4`,
   `Fastfood-ff10` and `TravellingSalesman-20-30-00` are the three instances to look at first.

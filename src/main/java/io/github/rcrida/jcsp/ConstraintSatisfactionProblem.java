@@ -391,6 +391,18 @@ public class ConstraintSatisfactionProblem {
         return new ConstraintSatisfactionProblem(variableDomains.with(variable, domain), constraintGraph.getConstraints(), constraintGraph, nogoods, nogoodMergeCache, nogoodsByVariable, variableFactory);
     }
 
+    /**
+     * This problem's domains and nogoods over {@code template}'s structural constraints, sharing
+     * {@code template}'s {@link ConstraintGraph} and every memo cached against it rather than
+     * building a new one. {@code template} must hold the same variables, with domains no narrower
+     * than this problem's, so its graph's {@link #getDeclaredDomains()} stay a superset of them.
+     */
+    public ConstraintSatisfactionProblem withStructureOf(@NonNull ConstraintSatisfactionProblem template) {
+        assert template.variableDomains.keySet().equals(variableDomains.keySet()) : "a template over other variables";
+        return new ConstraintSatisfactionProblem(variableDomains, template.constraintGraph.getConstraints(),
+                template.constraintGraph, nogoods, null, nogoodsByVariable, variableFactory);
+    }
+
     /** As {@link #withDomain}, applying every entry of {@code updates} in one pass; returns {@code this} unchanged if {@code updates} is empty. */
     public ConstraintSatisfactionProblem withDomains(@NonNull Map<Variable<?>, Domain<?>> updates) {
         return withDomains(updates, null);

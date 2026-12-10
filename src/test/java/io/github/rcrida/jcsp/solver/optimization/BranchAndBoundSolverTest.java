@@ -1362,4 +1362,30 @@ public class BranchAndBoundSolverTest {
 
         assertThat(sum(improving.getLast())).isEqualTo(6);
     }
+
+    @Test
+    void bound_nodesTakingOneCut_shareOneGraph_andANewCutBuildsAnother() {
+        Variable<Integer> x = F.create("cutX");
+        Variable<Integer> y = F.create("cutY");
+        val root = ConstraintSatisfactionProblem.builder()
+                .variableDomain(x, IntRangeDomain.of(0, 5))
+                .variableDomain(y, IntRangeDomain.of(0, 5))
+                .build();
+        var cut = io.github.rcrida.jcsp.constraints.nary.LinearBoundConstraint.of(Map.of(x, 1, y, 1), Operator.LT, 6);
+        var tighter = io.github.rcrida.jcsp.constraints.nary.LinearBoundConstraint.of(Map.of(x, 1, y, 1), Operator.LT, 4);
+        var unbounded = BranchAndBoundSolver.Bound.of(root);
+        var bound = new BranchAndBoundSolver.Bound(unbounded.structure(), cut);
+
+        val left = bound.applyTo(root.withDomain(x, IntRangeDomain.of(0, 2)));
+        val right = new BranchAndBoundSolver.Bound(unbounded.structure(), cut).applyTo(root.withDomain(x, IntRangeDomain.of(3, 5)));
+        val next = new BranchAndBoundSolver.Bound(unbounded.structure(), tighter).applyTo(root.withDomain(y, IntRangeDomain.of(1, 1)));
+
+        assertThat(left.getConstraints()).containsExactly(cut);
+        assertThat(left.getDomain(x)).isEqualTo(IntRangeDomain.of(0, 2));
+        assertThat(right.propagatorStatesOwner()).isSameAs(left.propagatorStatesOwner());
+        assertThat(next.getConstraints()).containsExactly(tighter);
+        assertThat(next.getDomain(y)).isEqualTo(IntRangeDomain.of(1, 1));
+        assertThat(next.propagatorStatesOwner()).isNotSameAs(left.propagatorStatesOwner());
+        assertThat(left.getDeclaredDomains().get(x)).isEqualTo(IntRangeDomain.of(0, 5));
+    }
 }

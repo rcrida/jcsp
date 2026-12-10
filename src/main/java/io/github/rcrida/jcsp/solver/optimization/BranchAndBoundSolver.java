@@ -48,6 +48,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.Spliterator;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.function.ToDoubleFunction;
 import java.util.stream.Stream;
@@ -349,7 +350,7 @@ public class BranchAndBoundSolver implements Solver {
         // csp already holds is the caller's own constraint and stays in this baseline -- there is no
         // mechanism by which a cut of ours could arrive on an incoming problem, so the stale-bound
         // hazard ADR-0048 guards against for nogoods cannot arise here at all.
-        Bound rootBound = new Bound(csp.getConstraints(), null);
+        Bound rootBound = Bound.of(csp);
         // Fallback for a directly-constructed solver; in the full chain PropagationFixpointSolver
         // has already recorded the post-preprocessing figure and first-write-wins keeps it.
         statistics.updateRootSearchSpace(csp.getSearchSpace());
@@ -473,12 +474,17 @@ public class BranchAndBoundSolver implements Solver {
      * The pair lives in the search rather than on the problem, which is the point of carrying the cut
      * structurally: {@link #cut} is the O(1) answer to "is the problem already carrying the current
      * bound", which a layered slot used to provide and which scanning the constraint set per node
-     * would not. {@link #structural} is invariant for the solve -- nothing between this class and the
-     * fixpoint adds a constraint -- so a new cut is applied on top of it rather than by removing the
-     * old one from whatever the node happens to hold.
+     * would not. The {@link Structure} is invariant for the solve -- nothing between this class and
+     * the fixpoint adds a constraint -- so a new cut is applied on top of it rather than by removing
+     * the old one from whatever the node happens to hold.
      */
-    record Bound(@NonNull Set<Constraint> structural,
+    record Bound(@NonNull Structure structure,
                          @Nullable LinearBoundConstraint<Integer> cut) {
+
+        /** The cut-free bound of a search rooted at {@code root}. */
+        static Bound of(ConstraintSatisfactionProblem root) {
+            return new Bound(new Structure(root), null);
+        }
 
         /**
          * This bound tightened to {@code incumbent}, or {@code this} when there is nothing to change
@@ -492,12 +498,41 @@ public class BranchAndBoundSolver implements Solver {
                 return this;
             }
             LinearBoundConstraint<Integer> next = objectiveCut.constraintFor(linearObjective, incumbent, csp);
-            return next == null || next == cut ? this : new Bound(structural, next);
+            return next == null || next == cut ? this : new Bound(structure, next);
         }
 
         /** {@code csp} with this cut in its constraint set, replacing any earlier one. */
         ConstraintSatisfactionProblem applyTo(ConstraintSatisfactionProblem csp) {
-            return csp.toBuilder().clearConstraints().constraints(structural).constraint(cut).build();
+            return csp.withStructureOf(structure.templateFor(cut));
+        }
+    }
+
+    /**
+     * A search's root problem and cut-free constraint set, with the root bounded by the latest cut
+     * applied: every node taking that cut shares the template's constraint graph, so the graph is
+     * built once per cut rather than once per node that inherits a stale one. One slot suffices, as
+     * the bound only tightens.
+     */
+    static final class Structure {
+        private final ConstraintSatisfactionProblem root;
+        private final Set<Constraint> structural;
+        private final AtomicReference<Template> latest = new AtomicReference<>();
+
+        private record Template(LinearBoundConstraint<Integer> cut, ConstraintSatisfactionProblem problem) {}
+
+        Structure(ConstraintSatisfactionProblem root) {
+            this.root = root;
+            this.structural = root.getConstraints();
+        }
+
+        /** The root with {@code cut} added to the cut-free constraint set. */
+        ConstraintSatisfactionProblem templateFor(LinearBoundConstraint<Integer> cut) {
+            Template template = latest.get();
+            if (template == null || template.cut() != cut) {
+                template = new Template(cut, root.toBuilder().clearConstraints().constraints(structural).constraint(cut).build());
+                latest.set(template);
+            }
+            return template.problem();
         }
     }
 
@@ -572,9 +607,9 @@ public class BranchAndBoundSolver implements Solver {
             return resolveComplete(csp, assignment, incumbent);
         }
         Bound bound = inherited.tightenedTo(objective, objectiveCut, csp, incumbent.cost);
-        // Rebuilding the constraint set rebuilds the ConstraintGraph, and with it every structural
-        // memo cached against that graph -- so this happens only when the cut actually changed, which
-        // is once per improving solution per path, not per node.
+        // Only when the cut changed. That is once per node inheriting a stale cut -- every open sibling
+        // at every level after an improvement -- so the node takes the cut's shared template graph
+        // (see Structure) rather than building one: tens of thousands of nodes share a few dozen cuts.
         ConstraintSatisfactionProblem bounded = bound == inherited ? csp : bound.applyTo(csp);
         // Declared exactly when this node took a new cut on. Both levels of the fixpoint are woken by
         // changed *variables*, so a constraint new to the problem is in no diff the inference can

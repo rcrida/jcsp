@@ -98,11 +98,10 @@ public final class ObjectiveCut {
      * and a caller must hand the result to a {@link FixpointPropagation} built for <em>it</em> rather
      * than for {@code csp} -- {@link FixpointPropagation.Factory#forProblem} filters on the constraint
      * types present, so a {@link LinearBoundConstraint} the original problem didn't have would
-     * otherwise never be propagated at all. {@link BranchAndBoundSolver} replaces its own cut the
-     * same way and pays the same rebuild, which at once per improving solution is affordable (see
-     * <a href="../../../../../../../docs/adr/0050-the-objective-cut-is-an-ordinary-constraint.md">ADR-0050</a>);
-     * it does not use this method only because it must <em>replace</em> an earlier cut rather than add
-     * to the set, which a probe -- whose bound is fixed for its whole search -- never needs.
+     * otherwise never be propagated at all. A probe pays this rebuild once for its whole search.
+     * {@link BranchAndBoundSolver} instead re-applies its cut at every node that inherits a stale one,
+     * so it builds the cut's graph once and shares it between those nodes (see
+     * <a href="../../../../../../../docs/adr/0050-the-objective-cut-is-an-ordinary-constraint.md">ADR-0050</a>).
      */
     public @NonNull ConstraintSatisfactionProblem enforce(@NonNull ConstraintSatisfactionProblem csp,
                                                           @NonNull LinearObjective objective,

@@ -836,6 +836,36 @@ public class ConstraintSatisfactionProblemTest {
     }
 
     @Test
+    void withStructureOf_keepsItsDomainsAndNogoodsOverTheTemplatesGraph() {
+        Variable<Integer> a = VARIABLE_FACTORY.create("A");
+        Variable<Integer> b = VARIABLE_FACTORY.create("B");
+        val root = ConstraintSatisfactionProblem.builder()
+                .variableDomain(a, IntRangeDomain.of(1, 3))
+                .variableDomain(b, IntRangeDomain.of(1, 3))
+                .build();
+        val template = root.toBuilder().constraint(BinaryNotEqualsConstraint.of(a, b)).build();
+        val nogood = GroundNogoodConstraint.of(Map.of(a, 3));
+        val node = root.withDomain(a, IntRangeDomain.of(1, 2)).withNogoods(Set.of(nogood));
+
+        val structured = node.withStructureOf(template);
+
+        assertThat(structured.getDomain(a)).isEqualTo(IntRangeDomain.of(1, 2));
+        assertThat(structured.getConstraints()).containsExactlyInAnyOrder(BinaryNotEqualsConstraint.of(a, b), nogood);
+        assertThat(structured.getNeighbours(a)).containsExactly(b);
+        assertThat(structured.propagatorStatesOwner()).isSameAs(template.propagatorStatesOwner());
+        assertThat(structured.getDeclaredDomains()).isSameAs(template.getDeclaredDomains());
+    }
+
+    @Test
+    void withStructureOf_aTemplateOverOtherVariables_asserts() {
+        Variable<Integer> a = VARIABLE_FACTORY.create("A");
+        Variable<Integer> b = VARIABLE_FACTORY.create("B");
+        val one = ConstraintSatisfactionProblem.builder().variableDomain(a, IntRangeDomain.of(1, 3)).build();
+        val two = one.toBuilder().variableDomain(b, IntRangeDomain.of(1, 3)).build();
+        assertThatThrownBy(() -> one.withStructureOf(two)).isInstanceOf(AssertionError.class);
+    }
+
+    @Test
     void withNogoods_referencingUnknownVariable_asserts() {
         Variable<Integer> a = VARIABLE_FACTORY.create("A");
         Variable<Integer> stray = VARIABLE_FACTORY.create("stray");
