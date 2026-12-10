@@ -181,9 +181,10 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
         ValueIndex valueIndex = ValueIndex.over(doms);
         int[][] varAdj = new int[n][];
         for (int i = 0; i < n; i++) {
-            List<T> values = doms[i].toList();
+            Collection<T> values = doms[i].asCollection();
             int[] adjacent = new int[values.size()];
-            for (int k = 0; k < adjacent.length; k++) adjacent[k] = valueIndex.add(values.get(k));
+            int k = 0;
+            for (T value : values) adjacent[k++] = valueIndex.add(value);
             varAdj[i] = adjacent;
         }
         List<Object> valueList = valueIndex.values;
