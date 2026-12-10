@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
@@ -239,7 +240,7 @@ public class RangeNogoodConstraintTest {
         // producing a RangeNogoodConstraint over a superset of the real domain.
         Variable<Integer> x = F.create("gx");
         var domains = Map.<Variable<?>, Domain<?>>of(
-                x, DiscreteDomain.of(1, 5));
+                x, NumericDiscreteDomain.of(1, 5));
         assertThat(RangeNogoodConstraint.fromCurrentBounds(Set.of(x), domains)).isEmpty();
     }
 

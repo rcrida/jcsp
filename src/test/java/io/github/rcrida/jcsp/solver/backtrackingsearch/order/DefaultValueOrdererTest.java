@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.solver.backtrackingsearch.order;
 
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
@@ -14,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 public class DefaultValueOrdererTest {
     static Variable.Factory FACTORY = new Variable.Factory();
-    static Domain DOMAIN = DiscreteDomain.of(1, 2, 3);
+    static Domain DOMAIN = NumericDiscreteDomain.of(1, 2, 3);
     static Variable A = FACTORY.create("A");
     static Variable B = FACTORY.create("B");
     static ConstraintSatisfactionProblem CSP = ConstraintSatisfactionProblem.builder()

@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.domains.NumericSingletonDomain;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
@@ -132,17 +133,17 @@ class SubCircuitConstraintTest {
     void propagate_duplicateSuccessor_isPruned() {
         // s0 fixed to 3, so no other node may take 3.
         var result = constraint.propagate(domains(
-                DiscreteDomain.of(3), DiscreteDomain.of(2, 3), DiscreteDomain.of(1, 3), DiscreteDomain.of(3, 4)));
+                NumericDiscreteDomain.of(3), NumericDiscreteDomain.of(2, 3), NumericDiscreteDomain.of(1, 3), NumericDiscreteDomain.of(3, 4)));
         assertThat(result).isPresent();
-        assertThat(result.get().get(s1)).isEqualTo(DiscreteDomain.of(2));
-        assertThat(result.get().get(s3)).isEqualTo(DiscreteDomain.of(4));
+        assertThat(result.get().get(s1)).isEqualTo(NumericDiscreteDomain.of(2));
+        assertThat(result.get().get(s3)).isEqualTo(NumericDiscreteDomain.of(4));
     }
 
     @Test
     void propagate_duplicateSuccessorEmptiesDomain_isInfeasible() {
         // s0 and s1 are both fixed to 3.
         var domains = domains(
-                DiscreteDomain.of(3), DiscreteDomain.of(3), DiscreteDomain.of(1, 2), DiscreteDomain.of(1, 2));
+                NumericDiscreteDomain.of(3), NumericDiscreteDomain.of(3), NumericDiscreteDomain.of(1, 2), NumericDiscreteDomain.of(1, 2));
         assertThat(constraint.propagate(domains)).isEmpty();
     }
 
@@ -150,7 +151,7 @@ class SubCircuitConstraintTest {
     void propagate_closedCircuit_forcesEveryOutsideNodeToSelfLoop() {
         // 1→3→1 is already closed, so nodes 2 and 4 must sit out.
         var result = constraint.propagate(domains(
-                DiscreteDomain.of(3), DiscreteDomain.of(2, 4), DiscreteDomain.of(1), DiscreteDomain.of(2, 4)));
+                NumericDiscreteDomain.of(3), NumericDiscreteDomain.of(2, 4), NumericDiscreteDomain.of(1), NumericDiscreteDomain.of(2, 4)));
         assertThat(result).isPresent();
         assertThat(result.get().get(s1)).isInstanceOf(NumericSingletonDomain.class).isEqualTo(NumericSingletonDomain.of(2));
         assertThat(result.get().get(s3)).isInstanceOf(NumericSingletonDomain.class).isEqualTo(NumericSingletonDomain.of(4));
@@ -160,14 +161,14 @@ class SubCircuitConstraintTest {
     void propagate_closedCircuitWithOutsideNodeUnableToSelfLoop_isInfeasible() {
         // 1→3→1 closed, but node 2 cannot take its own value 2, so it can neither join nor sit out.
         var domains = domains(
-                DiscreteDomain.of(3), DiscreteDomain.of(4), DiscreteDomain.of(1), DiscreteDomain.of(2, 4));
+                NumericDiscreteDomain.of(3), NumericDiscreteDomain.of(4), NumericDiscreteDomain.of(1), NumericDiscreteDomain.of(2, 4));
         assertThat(constraint.propagate(domains)).isEmpty();
     }
 
     @Test
     void propagate_closedCircuitCoveringEveryNode_forcesNothing() {
         var result = constraint.propagate(domains(
-                DiscreteDomain.of(2), DiscreteDomain.of(3), DiscreteDomain.of(4), DiscreteDomain.of(1)));
+                NumericDiscreteDomain.of(2), NumericDiscreteDomain.of(3), NumericDiscreteDomain.of(4), NumericDiscreteDomain.of(1)));
         assertThat(result).isPresent();
         assertThat(result.get()).isEmpty();
     }
@@ -176,17 +177,17 @@ class SubCircuitConstraintTest {
     void propagate_outsideNodeAlreadySelfLoop_isNotRewritten() {
         // Node 2 is already pinned to its self-loop, so the closure pass has nothing to add for it.
         var result = constraint.propagate(domains(
-                DiscreteDomain.of(3), DiscreteDomain.of(2), DiscreteDomain.of(1), DiscreteDomain.of(2, 4)));
+                NumericDiscreteDomain.of(3), NumericDiscreteDomain.of(2), NumericDiscreteDomain.of(1), NumericDiscreteDomain.of(2, 4)));
         assertThat(result).isPresent();
         assertThat(result.get()).doesNotContainKey(s1);
-        assertThat(result.get().get(s3)).isEqualTo(DiscreteDomain.of(4));
+        assertThat(result.get().get(s3)).isEqualTo(NumericDiscreteDomain.of(4));
     }
 
     @Test
     void propagate_openChain_forcesNothingOutside() {
         // 1→3 but node 3 is still open, so the chain may yet grow; nothing may be forced to sit out.
         var result = constraint.propagate(domains(
-                DiscreteDomain.of(3), DiscreteDomain.of(2, 4), DiscreteDomain.of(1, 2), DiscreteDomain.of(2, 4)));
+                NumericDiscreteDomain.of(3), NumericDiscreteDomain.of(2, 4), NumericDiscreteDomain.of(1, 2), NumericDiscreteDomain.of(2, 4)));
         assertThat(result).isPresent();
         assertThat(result.get()).doesNotContainKey(s3);
     }
@@ -197,7 +198,7 @@ class SubCircuitConstraintTest {
         // tours rather than one. Reachable only once every node is fixed, since a still-open node
         // could otherwise merge them.
         var domains = domains(
-                DiscreteDomain.of(2), DiscreteDomain.of(1), DiscreteDomain.of(4), DiscreteDomain.of(3));
+                NumericDiscreteDomain.of(2), NumericDiscreteDomain.of(1), NumericDiscreteDomain.of(4), NumericDiscreteDomain.of(3));
         assertThat(constraint.propagate(domains)).isEmpty();
     }
 
@@ -205,7 +206,7 @@ class SubCircuitConstraintTest {
     void propagate_travellingNodePointingAtAnUndecidedNode_forcesNothing() {
         // 1→3 but node 3 is open, so the travelling set is not closed and no circuit has settled.
         var result = constraint.propagate(domains(
-                DiscreteDomain.of(3), DiscreteDomain.of(2, 4), DiscreteDomain.of(1, 2), DiscreteDomain.of(2, 4)));
+                NumericDiscreteDomain.of(3), NumericDiscreteDomain.of(2, 4), NumericDiscreteDomain.of(1, 2), NumericDiscreteDomain.of(2, 4)));
         assertThat(result).isPresent();
         assertThat(result.get()).doesNotContainKey(s3);
     }
@@ -213,13 +214,13 @@ class SubCircuitConstraintTest {
     @Test
     void propagate_everyNodeFixedToSelfLoop_isInfeasible() {
         var domains = domains(
-                DiscreteDomain.of(1), DiscreteDomain.of(2), DiscreteDomain.of(3), DiscreteDomain.of(4));
+                NumericDiscreteDomain.of(1), NumericDiscreteDomain.of(2), NumericDiscreteDomain.of(3), NumericDiscreteDomain.of(4));
         assertThat(constraint.propagate(domains)).isEmpty();
     }
 
     @Test
     void propagate_openDomains_areLeftAlone() {
-        var all = DiscreteDomain.of(1, 2, 3, 4);
+        var all = NumericDiscreteDomain.of(1, 2, 3, 4);
         var result = constraint.propagate(domains(all, all, all, all));
         assertThat(result).isPresent();
         assertThat(result.get()).isEmpty();
@@ -245,11 +246,11 @@ class SubCircuitConstraintTest {
         var wider = SubCircuitConstraint.of(List.of(t0, t1, t2, t3, t4));
 
         Map<Variable<?>, Domain<?>> domains = new HashMap<>();
-        domains.put(t0, DiscreteDomain.of(2, 5));
-        domains.put(t1, DiscreteDomain.of(3));
-        domains.put(t2, DiscreteDomain.of(4));
-        domains.put(t3, DiscreteDomain.of(2, 5));
-        domains.put(t4, DiscreteDomain.of(5));
+        domains.put(t0, NumericDiscreteDomain.of(2, 5));
+        domains.put(t1, NumericDiscreteDomain.of(3));
+        domains.put(t2, NumericDiscreteDomain.of(4));
+        domains.put(t3, NumericDiscreteDomain.of(2, 5));
+        domains.put(t4, NumericDiscreteDomain.of(5));
 
         assertTimeoutPreemptively(Duration.ofSeconds(5), () ->
                 assertThat(wider.propagate(domains)).isEmpty());
@@ -260,7 +261,7 @@ class SubCircuitConstraintTest {
     @Test
     void explainInfeasible_duplicateSuccessor_citesBothNodes() {
         var domains = domains(
-                DiscreteDomain.of(3), DiscreteDomain.of(3), DiscreteDomain.of(1, 2), DiscreteDomain.of(1, 2));
+                NumericDiscreteDomain.of(3), NumericDiscreteDomain.of(3), NumericDiscreteDomain.of(1, 2), NumericDiscreteDomain.of(1, 2));
         assertThat(constraint.explainInfeasible(domains))
                 .contains(GroundNogoodConstraint.of(Map.of(s0, 3, s1, 3)));
     }
@@ -279,11 +280,11 @@ class SubCircuitConstraintTest {
         var wider = SubCircuitConstraint.of(List.of(t0, t1, t2, t3, t4));
 
         Map<Variable<?>, Domain<?>> domains = new HashMap<>();
-        domains.put(t0, DiscreteDomain.of(3));
-        domains.put(t1, DiscreteDomain.of(4, 5));
-        domains.put(t2, DiscreteDomain.of(1));
-        domains.put(t3, DiscreteDomain.of(2, 4, 5));
-        domains.put(t4, DiscreteDomain.of(2, 4, 5));
+        domains.put(t0, NumericDiscreteDomain.of(3));
+        domains.put(t1, NumericDiscreteDomain.of(4, 5));
+        domains.put(t2, NumericDiscreteDomain.of(1));
+        domains.put(t3, NumericDiscreteDomain.of(2, 4, 5));
+        domains.put(t4, NumericDiscreteDomain.of(2, 4, 5));
 
         assertThat(wider.propagate(domains)).isEmpty();
         var explanation = wider.explainInfeasible(domains);
@@ -296,7 +297,7 @@ class SubCircuitConstraintTest {
     @Test
     void explainInfeasible_twoDisjointFixedCircuits_citesEveryTravellingNode() {
         var domains = domains(
-                DiscreteDomain.of(2), DiscreteDomain.of(1), DiscreteDomain.of(4), DiscreteDomain.of(3));
+                NumericDiscreteDomain.of(2), NumericDiscreteDomain.of(1), NumericDiscreteDomain.of(4), NumericDiscreteDomain.of(3));
         var explanation = constraint.explainInfeasible(domains);
         assertThat(explanation).isPresent();
         assertThat(explanation.get().getVariables()).containsExactlyInAnyOrder(s0, s1, s2, s3);
@@ -305,7 +306,7 @@ class SubCircuitConstraintTest {
     @Test
     void explainInfeasible_everyNodeSelfLooped_citesEveryNode() {
         var domains = domains(
-                DiscreteDomain.of(1), DiscreteDomain.of(2), DiscreteDomain.of(3), DiscreteDomain.of(4));
+                NumericDiscreteDomain.of(1), NumericDiscreteDomain.of(2), NumericDiscreteDomain.of(3), NumericDiscreteDomain.of(4));
         var explanation = constraint.explainInfeasible(domains);
         assertThat(explanation).isPresent();
         assertThat(explanation.get().getVariables()).containsExactlyInAnyOrder(s0, s1, s2, s3);
@@ -313,7 +314,7 @@ class SubCircuitConstraintTest {
 
     @Test
     void explainInfeasible_feasibleDomains_returnsEmpty() {
-        var all = DiscreteDomain.of(1, 2, 3, 4);
+        var all = NumericDiscreteDomain.of(1, 2, 3, 4);
         assertThat(constraint.explainInfeasible(domains(all, all, all, all))).isEmpty();
     }
 
@@ -345,7 +346,7 @@ class SubCircuitConstraintTest {
     void cspBuilder_subCircuitConstraint_method() {
         // Three nodes, self-loops permitted. Solutions: the two Hamiltonian circuits
         // 1->2->3->1 and 1->3->2->1, plus each 2-circuit with the third node sitting out.
-        var all = DiscreteDomain.of(1, 2, 3);
+        var all = NumericDiscreteDomain.of(1, 2, 3);
         var csp = io.github.rcrida.jcsp.ConstraintSatisfactionProblem.builder()
                 .variableDomain(s0, all)
                 .variableDomain(s1, all)

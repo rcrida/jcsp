@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.consistency.arc;
 
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.constraints.binary.Arc;
 import lombok.val;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
@@ -58,8 +59,8 @@ public class AC3BitRmTest {
         builder.constraint(BinaryTuplesConstraint.of(left, right, Set.copyOf(tuples)));
         val problem = builder.build();
         val arcConstrainedProblem = AC3BitRm.INSTANCE.apply(problem).get();
-        assertThat(arcConstrainedProblem.getVariableDomains().get(left)).isEqualTo(DiscreteDomain.of(0, 1, 2, 3));
-        assertThat(arcConstrainedProblem.getVariableDomains().get(right)).isEqualTo(DiscreteDomain.of(0, 1, 4, 9));
+        assertThat(arcConstrainedProblem.getVariableDomains().get(left)).isEqualTo(NumericDiscreteDomain.of(0, 1, 2, 3));
+        assertThat(arcConstrainedProblem.getVariableDomains().get(right)).isEqualTo(NumericDiscreteDomain.of(0, 1, 4, 9));
     }
 
     @Test
@@ -158,7 +159,7 @@ public class AC3BitRmTest {
         // entry for either arc direction, so both fall back to AC3's own naive scan.
         Variable<Double> d = variableFactory.create("d_bitrm_b");
         Variable<Double> c = variableFactory.create("c_bitrm_b");
-        var discreteDoubleDomain = DiscreteDomain.of(2.0, 5.0);
+        var discreteDoubleDomain = NumericDiscreteDomain.of(2.0, 5.0);
         var csp = ConstraintSatisfactionProblem.builder()
                 .variableDomain(d, discreteDoubleDomain)
                 .variableDomain(c, IntervalDomain.of(0.0, 10.0))
@@ -407,7 +408,7 @@ public class AC3BitRmTest {
                 .variableDomain(y, IntRangeDomain.of(1, 3))
                 .notEqualsConstraint(x, y)
                 .build();
-        val narrowed = csp.withDomain(y, DiscreteDomain.of(1, 3));
+        val narrowed = csp.withDomain(y, NumericDiscreteDomain.of(1, 3));
         val ac3Result = AC3.INSTANCE.revise(narrowed, Arc.of(x, y)).get();
         val bitRmResult = AC3BitRm.INSTANCE.revise(narrowed, Arc.of(x, y)).get();
         assertThat(bitRmResult.getVariableDomains()).isEqualTo(ac3Result.getVariableDomains());
@@ -431,7 +432,7 @@ public class AC3BitRmTest {
                 .build();
         AC3BitRm.INSTANCE.revise(csp, Arc.of(x, y));
 
-        val narrowed = csp.withDomain(y, DiscreteDomain.of(2, 3));
+        val narrowed = csp.withDomain(y, NumericDiscreteDomain.of(2, 3));
         val ac3Result = AC3.INSTANCE.revise(narrowed, Arc.of(x, y)).get();
         val bitRmResult = AC3BitRm.INSTANCE.revise(narrowed, Arc.of(x, y)).get();
         assertThat(bitRmResult.getVariableDomains()).isEqualTo(ac3Result.getVariableDomains());

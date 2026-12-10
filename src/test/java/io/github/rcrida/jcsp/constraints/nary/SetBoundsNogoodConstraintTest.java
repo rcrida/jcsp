@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
@@ -83,7 +84,7 @@ public class SetBoundsNogoodConstraintTest {
     @Test
     void fromCurrentBounds_nonSetBoundedVariable_returnsEmpty() {
         Variable<Integer> x = F.create("ex");
-        var domains = Map.<Variable<?>, Domain<?>>of(x, DiscreteDomain.of(1));
+        var domains = Map.<Variable<?>, Domain<?>>of(x, NumericDiscreteDomain.of(1));
         assertThat(SetBoundsNogoodConstraint.fromCurrentBounds(Set.of(x), domains)).isEmpty();
     }
 

@@ -1,4 +1,5 @@
 package io.github.rcrida.jcsp.solver.examples;
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.solver.Solver;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
@@ -57,10 +58,10 @@ public class TaskAssignmentInverseTest {
     static ConstraintSatisfactionProblem buildProblem() {
         return ConstraintSatisfactionProblem.builder()
                 // Skill domains: each engineer can only do certain tasks
-                .variableDomain(task1, DiscreteDomain.of(1, 2))
-                .variableDomain(task2, DiscreteDomain.of(2, 3))
-                .variableDomain(task3, DiscreteDomain.of(3, 4))
-                .variableDomain(task4, DiscreteDomain.of(1, 4))
+                .variableDomain(task1, NumericDiscreteDomain.of(1, 2))
+                .variableDomain(task2, NumericDiscreteDomain.of(2, 3))
+                .variableDomain(task3, NumericDiscreteDomain.of(3, 4))
+                .variableDomain(task4, NumericDiscreteDomain.of(1, 4))
                 // Inverse mapping: knowing which engineer leads each task
                 .variableDomain(lead1, IntRangeDomain.of(1, N))
                 .variableDomain(lead2, IntRangeDomain.of(1, N))

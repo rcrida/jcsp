@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
@@ -159,7 +160,7 @@ public class NaryTuplesConstraintTest {
                 x, IntRangeDomain.of(1, 3), y, IntRangeDomain.of(1, 3), z, IntRangeDomain.of(1, 3));
         LiveTuples state = constraint.initialState(wide);
         var narrowed = Map.<Variable<?>, Domain<?>>of(
-                x, DiscreteDomain.of(1, 2), y, IntRangeDomain.of(1, 3), z, IntRangeDomain.of(3, 3));
+                x, NumericDiscreteDomain.of(1, 2), y, IntRangeDomain.of(1, 3), z, IntRangeDomain.of(3, 3));
         constraint.update(state, x, narrowed);
         constraint.update(state, z, narrowed);
 
@@ -244,7 +245,7 @@ public class NaryTuplesConstraintTest {
         // allSingletonReason's ground fallback can't cite it either: the overall result is the
         // full-assignment fallback (empty), same as this class's pre-range-citation behaviour.
         var domains = Map.<Variable<?>, Domain<?>>of(
-                x, DiscreteDomain.of(4, 6), y, IntRangeDomain.of(1, 1), z, IntRangeDomain.of(1, 1));
+                x, NumericDiscreteDomain.of(4, 6), y, IntRangeDomain.of(1, 1), z, IntRangeDomain.of(1, 1));
         assertThat(constraint.explainInfeasible(domains)).isEmpty();
     }
 
@@ -258,9 +259,9 @@ public class NaryTuplesConstraintTest {
 
         var updated = table.propagate(domains).orElseThrow();
 
-        assertThat(updated.get(w)).isEqualTo(DiscreteDomain.of((Object) 1));
-        assertThat(updated.get(y)).isEqualTo(DiscreteDomain.of(2));
-        assertThat(updated.get(z)).isEqualTo(DiscreteDomain.of(3));
+        assertThat(updated.get(w)).isEqualTo(NumericDiscreteDomain.of(1));
+        assertThat(updated.get(y)).isEqualTo(NumericDiscreteDomain.of(2));
+        assertThat(updated.get(z)).isEqualTo(NumericDiscreteDomain.of(3));
     }
 
     @Test
@@ -269,12 +270,12 @@ public class NaryTuplesConstraintTest {
         var table = NaryTuplesConstraint.of(Set.of(
                 Assignment.of(Map.of(x, 0, y, 2, z, 3)), Assignment.of(Map.of(x, far, y, 3, z, 1))));
         Map<Variable<?>, Domain<?>> domains = Map.of(
-                x, DiscreteDomain.of(0, 1, far), y, IntRangeDomain.of(1, 3), z, DiscreteDomain.of(1));
+                x, NumericDiscreteDomain.of(0, 1, far), y, IntRangeDomain.of(1, 3), z, NumericDiscreteDomain.of(1));
 
         var updated = table.propagate(domains).orElseThrow();
 
-        assertThat(updated.get(x)).isEqualTo(DiscreteDomain.of(far));
-        assertThat(updated.get(y)).isEqualTo(DiscreteDomain.of(3));
+        assertThat(updated.get(x)).isEqualTo(NumericDiscreteDomain.of(far));
+        assertThat(updated.get(y)).isEqualTo(NumericDiscreteDomain.of(3));
         assertThat(updated).doesNotContainKey(z);
     }
 

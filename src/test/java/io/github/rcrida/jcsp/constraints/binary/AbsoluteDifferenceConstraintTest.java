@@ -300,7 +300,7 @@ public class AbsoluteDifferenceConstraintTest {
 
     @Test void propagate_leftBounded_rightDiscrete_clipsLeft() {
         // L=Interval[0,10], R={8.0}, |L-R|<=3: L∈[8-3, 8+3]=[5,11]∩[0,10]=[5,10]
-        var discrete = DiscreteDomain.of(8.0);
+        var discrete = NumericDiscreteDomain.of(8.0);
         var result = AbsoluteDifferenceConstraint.of(L, R, Operator.LEQ, 3.0)
                 .propagate(Map.of(L, IntervalDomain.of(0.0, 10.0), R, discrete)).orElseThrow();
         assertThat(((IntervalDomain) result.get(L)).getMin()).isEqualTo(5.0);
@@ -310,7 +310,7 @@ public class AbsoluteDifferenceConstraintTest {
 
     @Test void propagate_leftDiscrete_rightBounded_clipsRight() {
         // L={2.0,5.0}, R=Interval[0,10], |L-R|<=3: R∈[2-3,5+3]=[-1,8]∩[0,10]=[0,8]
-        var discrete = DiscreteDomain.of(2.0, 5.0);
+        var discrete = NumericDiscreteDomain.of(2.0, 5.0);
         var result = AbsoluteDifferenceConstraint.of(L, R, Operator.LEQ, 3.0)
                 .propagate(Map.of(L, discrete, R, IntervalDomain.of(0.0, 10.0))).orElseThrow();
         assertThat(((IntervalDomain) result.get(R)).getMax()).isEqualTo(8.0);
@@ -349,7 +349,7 @@ public class AbsoluteDifferenceConstraintTest {
         Variable<Integer> right = F.create("r_abs_gap_reason");
         var domains = Map.<Variable<?>, Domain<?>>of(
                 left, IntRangeDomain.of(8, 8),
-                right, DiscreteDomain.of(0, 1));
+                right, NumericDiscreteDomain.of(0, 1));
         var result = AbsoluteDifferenceConstraint.of(left, right, Operator.LEQ, 3).propagateWithReasons(domains);
         assertThat(result.isInfeasible()).isTrue();
         assertThat(result.reason()).isNotNull();

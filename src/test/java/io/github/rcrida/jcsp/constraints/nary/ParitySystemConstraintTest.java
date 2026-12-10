@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.constraints.nary.ParitySystemConstraint.Row;
 import io.github.rcrida.jcsp.domains.BooleanDomain;
@@ -180,7 +181,7 @@ class ParitySystemConstraintTest {
     void aForcedValueTheDomainLacksIsInfeasible() {
         var constraint = ParitySystemConstraint.of(List.of(new Row(vars(x, y), 1)));
 
-        assertThat(constraint.propagate(Map.of(x, DiscreteDomain.of(1, 2), y, fixed(1)))).isEmpty();
+        assertThat(constraint.propagate(Map.of(x, NumericDiscreteDomain.of(1, 2), y, fixed(1)))).isEmpty();
     }
 
     // --- more than 64 columns ---

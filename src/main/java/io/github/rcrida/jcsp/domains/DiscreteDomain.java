@@ -49,7 +49,8 @@ public interface DiscreteDomain<T> extends Domain<T> {
 
     /**
      * A fresh, empty builder — the entry point for building a domain from scratch value by value,
-     * as opposed to {@link #toBuilder()}, which narrows an already-built domain.
+     * as opposed to {@link #toBuilder()}, which narrows an already-built domain. Numbers alone
+     * belong in {@link NumericDiscreteDomain#builder()}, which this asserts.
      */
     static <T> DiscreteDomainBuilder<T> builder() {
         return new DiscreteDomainBuilder<>(Set.of());
@@ -73,10 +74,22 @@ public interface DiscreteDomain<T> extends Domain<T> {
         private final Set<T> mutableValues;
         /** Set by {@link #build} once {@link #mutableValues} belongs to a domain; see {@link #mutable}. */
         private boolean built;
+        /**
+         * Whether this narrows an existing domain, which may end up holding numbers alone: a mixed one
+         * can. Otherwise {@link #build} asserts it was not given numbers alone.
+         */
+        private boolean narrowing;
 
-        DiscreteDomainBuilder(Set<T> initial) {
+        private DiscreteDomainBuilder(Set<T> initial) {
             mutableValues = LinkedHashSet.newLinkedHashSet(initial.size());
             mutableValues.addAll(initial);
+        }
+
+        /** A builder for narrowing the domain holding {@code values}. */
+        static <T> DiscreteDomainBuilder<T> narrowing(Set<T> values) {
+            DiscreteDomainBuilder<T> builder = new DiscreteDomainBuilder<>(values);
+            builder.narrowing = true;
+            return builder;
         }
 
         /**
@@ -107,6 +120,8 @@ public interface DiscreteDomain<T> extends Domain<T> {
 
         @Override
         public DiscreteDomain<T> build() {
+            assert narrowing || mutableValues.isEmpty() || !mutableValues.stream().allMatch(Number.class::isInstance)
+                    : "numbers belong in a NumericDiscreteDomain: " + mutableValues;
             if (mutableValues.isEmpty()) {
                 return ObjectEmptyDomain.instance();
             }

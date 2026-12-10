@@ -1,5 +1,7 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.domains.ObjectDomains;
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.constraints.Operator;
@@ -399,8 +401,8 @@ public class LinearBoundConstraintTest {
         Variable<Integer> ny = F.create("ny");
         var c = LinearBoundConstraint.of(Map.of(nx, 2, ny, 3), Operator.EQ, 7);
         var domains = Map.<Variable<?>, Domain<?>>of(
-                nx, DiscreteDomain.of(0, 4),
-                ny, DiscreteDomain.of(1));
+                nx, NumericDiscreteDomain.of(0, 4),
+                ny, NumericDiscreteDomain.of(1));
         assertThat(c.propagate(domains)).isEmpty();
     }
 
@@ -431,8 +433,8 @@ public class LinearBoundConstraintTest {
                 y, IntRangeDomain.of(0, 4));
         var result = eq12.propagate(domains);
         assertThat(result).isPresent();
-        assertThat(result.get().get(x)).isEqualTo(DiscreteDomain.of(0, 3, 6));
-        assertThat(result.get().get(y)).isEqualTo(DiscreteDomain.of(0, 2, 4));
+        assertThat(result.get().get(x)).isEqualTo(NumericDiscreteDomain.of(0, 3, 6));
+        assertThat(result.get().get(y)).isEqualTo(NumericDiscreteDomain.of(0, 2, 4));
     }
 
     @Test
@@ -447,8 +449,8 @@ public class LinearBoundConstraintTest {
         Variable<Integer> x2 = F.create("x2_ssc");
         var c = LinearBoundConstraint.of(Map.of(x1, 1, x2, 1), Operator.EQ, 4);
         var domains = Map.<Variable<?>, Domain<?>>of(
-                x1, DiscreteDomain.of(0, 3),
-                x2, DiscreteDomain.of(0, 5));
+                x1, NumericDiscreteDomain.of(0, 3),
+                x2, NumericDiscreteDomain.of(0, 5));
         assertThat(c.propagate(domains)).isEmpty();
     }
 
@@ -462,8 +464,8 @@ public class LinearBoundConstraintTest {
         Variable<Integer> x2 = F.create("x2_par");
         var c = LinearBoundConstraint.of(Map.of(x1, 2, x2, 2), Operator.EQ, 7);
         var domains = Map.<Variable<?>, Domain<?>>of(
-                x1, DiscreteDomain.of(0, 1, 3),
-                x2, DiscreteDomain.of(0, 1, 3));
+                x1, NumericDiscreteDomain.of(0, 1, 3),
+                x2, NumericDiscreteDomain.of(0, 1, 3));
         assertThat(c.propagate(domains)).isEmpty();
     }
 
@@ -475,12 +477,12 @@ public class LinearBoundConstraintTest {
         Variable<Integer> x2 = F.create("x2_neg");
         var c = LinearBoundConstraint.of(Map.of(x1, 1, x2, -1), Operator.EQ, 1);
         var domains = Map.<Variable<?>, Domain<?>>of(
-                x1, DiscreteDomain.of(-3, 0, 2),
-                x2, DiscreteDomain.of(-4, 1, 3));
+                x1, NumericDiscreteDomain.of(-3, 0, 2),
+                x2, NumericDiscreteDomain.of(-4, 1, 3));
         var result = c.propagate(domains);
         assertThat(result).isPresent();
-        assertThat(result.get().get(x1)).isEqualTo(DiscreteDomain.of(-3, 2));
-        assertThat(result.get().get(x2)).isEqualTo(DiscreteDomain.of(-4, 1));
+        assertThat(result.get().get(x1)).isEqualTo(NumericDiscreteDomain.of(-3, 2));
+        assertThat(result.get().get(x2)).isEqualTo(NumericDiscreteDomain.of(-4, 1));
     }
 
     @Test
@@ -505,9 +507,9 @@ public class LinearBoundConstraintTest {
         coefficients.put(x3, 1);
         var c = LinearBoundConstraint.of(coefficients, Operator.EQ, 10);
         var domains = Map.<Variable<?>, Domain<?>>of(
-                x1, DiscreteDomain.of(2, 4, 8),
-                x2, DiscreteDomain.of(0, 7),
-                x3, DiscreteDomain.of(0, 4));
+                x1, NumericDiscreteDomain.of(2, 4, 8),
+                x2, NumericDiscreteDomain.of(0, 7),
+                x3, NumericDiscreteDomain.of(0, 4));
         assertThat(c.propagate(domains)).isEmpty();
     }
 
@@ -704,7 +706,7 @@ public class LinearBoundConstraintTest {
         var c = LinearBoundConstraint.of(Map.of(dx, 1.0, dy, 1.0), Operator.EQ, 10.0);
         var domains = Map.<Variable<?>, Domain<?>>of(
                 dx, IntervalDomain.of(0.0, 10.0),
-                dy, DiscreteDomain.of(2.0, 8.0));
+                dy, NumericDiscreteDomain.of(2.0, 8.0));
         var result = c.propagate(domains);
         assertThat(result).isPresent();
         assertThat(result.get().get(dx)).isEqualTo(IntervalDomain.of(2.0, 8.0));
@@ -717,11 +719,11 @@ public class LinearBoundConstraintTest {
         Variable<Float> fx = F.create("fx");
         Variable<Float> fy = F.create("fy");
         var c = LinearBoundConstraint.of(Map.of(fx, 2.0f, fy, 3.0f), Operator.EQ, 12.0f);
-        var fxDomain = DiscreteDomain.<Float>builder();
+        var fxDomain = NumericDiscreteDomain.<Float>builder();
         for (float v = 0f; v <= 9f; v++) fxDomain.value(v);
         var domains = Map.<Variable<?>, Domain<?>>of(
                 fx, fxDomain.build(),
-                fy, DiscreteDomain.of(2.0f));
+                fy, NumericDiscreteDomain.of(2.0f));
         var result = c.propagate(domains);
         assertThat(result).isPresent();
         @SuppressWarnings("unchecked")
@@ -738,7 +740,7 @@ public class LinearBoundConstraintTest {
         Variable<Double> dy = F.create("dy");
         var c = LinearBoundConstraint.of(Map.of(dx, 1.0, dy, 1.0), Operator.EQ, 10.0);
         var domains = Map.<Variable<?>, Domain<?>>of(
-                dx, DiscreteDomain.of(0.0, 1.0),
+                dx, NumericDiscreteDomain.of(0.0, 1.0),
                 dy, IntervalDomain.of(9.2, 9.8));
         assertThat(c.propagate(domains)).isEmpty();
     }
@@ -792,8 +794,8 @@ public class LinearBoundConstraintTest {
         Variable<Integer> ny = F.create("ny");
         var c = LinearBoundConstraint.of(Map.of(nx, 2, ny, 3), Operator.EQ, 7);
         var domains = Map.<Variable<?>, Domain<?>>of(
-                nx, DiscreteDomain.of(0, 4),
-                ny, DiscreteDomain.of(1));
+                nx, NumericDiscreteDomain.of(0, 4),
+                ny, NumericDiscreteDomain.of(1));
         var result = c.propagateWithReasons(domains);
         assertThat(result.isInfeasible()).isTrue();
         assertThat(result.reason()).isEqualTo(ValueSetNogoodConstraint.of(Map.of(
@@ -812,11 +814,19 @@ public class LinearBoundConstraintTest {
         Variable<Integer> x2 = F.create("x2_wc");
         var c = LinearBoundConstraint.of(Map.of(x1, 2, x2, 2), Operator.EQ, 7);
         var domains = Map.<Variable<?>, Domain<?>>of(
-                x1, DiscreteDomain.of(0, 1, 3),
-                x2, DiscreteDomain.of(0, 1, 3));
+                x1, NumericDiscreteDomain.of(0, 1, 3),
+                x2, NumericDiscreteDomain.of(0, 1, 3));
         var result = c.propagateWithReasons(domains);
         assertThat(result.isInfeasible()).isTrue();
         assertThat(result.reason()).isEqualTo(ValueSetNogoodConstraint.of(Map.of(
                 x1, Set.of(0, 1, 3), x2, Set.of(0, 1, 3))));
+    }
+
+    @Test
+    void propagate_aDiscreteDomainThatIsNotNumeric_isNarrowedValueByValue() {
+        var c = LinearBoundConstraint.of(Map.of(x, 1, y, 1), Operator.EQ, 3);
+        var result = c.propagate(Map.of(x, ObjectDomains.holding(0, 1, 2, 3, 4), y, NumericDiscreteDomain.of(1, 2)));
+
+        assertThat(result).hasValueSatisfying(updates -> assertThat(updates.get(x)).isEqualTo(NumericDiscreteDomain.of(1, 2)));
     }
 }

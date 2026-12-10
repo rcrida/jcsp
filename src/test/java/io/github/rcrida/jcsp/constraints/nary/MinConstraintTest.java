@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
@@ -284,7 +285,7 @@ public class MinConstraintTest {
         // Lower pass: raise a's min to 3 → a becomes {4}; b unchanged
         // Upper pass: only a has min(tracked)=3 ≤ 3; clip a's max (4) down to 3 → narrow({4},3,3)=∅ → infeasible
         Variable<Integer> a = F.create("a_mn3"), b = F.create("b_mn3");
-        var domA = DiscreteDomain.of(2, 4);
+        var domA = NumericDiscreteDomain.of(2, 4);
         var domB = IntRangeDomain.of(4, 5);
         var domains = Map.<Variable<?>, Domain<?>>of(a, domA, b, domB);
         assertThat(MinConstraint.of(Set.of(a, b), Operator.EQ, 3).propagate(domains)).isEmpty();

@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.domains.ObjectDomains;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
@@ -103,7 +104,7 @@ public class NaryElementConstraintTest {
 
         // A non-numeric result beside numeric variables is scanned, never bounds-checked.
         var mixed = element.propagate(Map.of(
-                idx, IntRangeDomain.of(1, 4), res, DiscreteDomain.of(6, 9),
+                idx, IntRangeDomain.of(1, 4), res, ObjectDomains.holding(6, 9),
                 w, IntRangeDomain.of(1, 2), x, IntRangeDomain.of(9, 10),
                 y, NumericDiscreteDomain.of(4, 8), z, IntRangeDomain.of(6, 6)));
         assertThat(mixed).isPresent();
@@ -149,7 +150,7 @@ public class NaryElementConstraintTest {
     void propagate_prunesSelectedVarWhenIndexSingleton() {
         // index={2} singleton; B has extra values not in result; result={beta}
         var domains = Map.<Variable<?>, io.github.rcrida.jcsp.domains.Domain<?>>of(
-                INDEX, DiscreteDomain.of(2),
+                INDEX, NumericDiscreteDomain.of(2),
                 RESULT, DiscreteDomain.of("beta"),
                 A, DiscreteDomain.of("alpha"),
                 B, DiscreteDomain.of("beta", "extra"),
@@ -180,7 +181,7 @@ public class NaryElementConstraintTest {
     void propagate_infeasibleWhenSelectedVarBecomesEmpty() {
         // index={1} singleton; A={alpha}; result={beta} — A ∩ result = ∅
         var domains = Map.<Variable<?>, io.github.rcrida.jcsp.domains.Domain<?>>of(
-                INDEX, DiscreteDomain.of(1),
+                INDEX, NumericDiscreteDomain.of(1),
                 RESULT, DiscreteDomain.of("beta"),
                 A, DiscreteDomain.of("alpha"),
                 B, DiscreteDomain.of("beta"),
@@ -216,7 +217,7 @@ public class NaryElementConstraintTest {
         Variable<Integer> res = F.create("res");
         var csp = ConstraintSatisfactionProblem.builder()
                 .variableDomain(idx, IntRangeDomain.of(1, 2))
-                .variableDomain(res, DiscreteDomain.of(1, 3))
+                .variableDomain(res, NumericDiscreteDomain.of(1, 3))
                 .variableDomain(varA, IntRangeDomain.of(1, 2))
                 .variableDomain(varB, IntRangeDomain.of(3, 4))
                 .elementVariableConstraint(idx, res, List.of(varA, varB))
@@ -264,7 +265,7 @@ public class NaryElementConstraintTest {
     void propagate_prunesOutOfBoundsIndices() {
         // index ∈ {0,1,2,3,4,5} but only 3 vars — 0 (i<1) and 4,5 (i>size) are out of bounds
         var domains = Map.<Variable<?>, io.github.rcrida.jcsp.domains.Domain<?>>of(
-                INDEX, DiscreteDomain.of(0, 1, 2, 3, 4, 5),
+                INDEX, NumericDiscreteDomain.of(0, 1, 2, 3, 4, 5),
                 RESULT, DiscreteDomain.of("alpha", "beta", "gamma"),
                 A, DiscreteDomain.of("alpha"),
                 B, DiscreteDomain.of("beta"),
@@ -321,7 +322,7 @@ public class NaryElementConstraintTest {
         // Every candidate is out of bounds — nothing to cite, no variable is ever consulted (index
         // and result are never added to the citation set at all in this case).
         var domains = Map.<Variable<?>, io.github.rcrida.jcsp.domains.Domain<?>>of(
-                INDEX, DiscreteDomain.of(0, 4),
+                INDEX, NumericDiscreteDomain.of(0, 4),
                 RESULT, DiscreteDomain.of("alpha"),
                 A, DiscreteDomain.of("alpha"),
                 B, DiscreteDomain.of("beta"),
@@ -337,7 +338,7 @@ public class NaryElementConstraintTest {
         // A and B); index 3 (C) never appears in the domain at all, so C must not be cited. index
         // and result are now cited too.
         var domains = Map.<Variable<?>, io.github.rcrida.jcsp.domains.Domain<?>>of(
-                INDEX, DiscreteDomain.of(0, 1, 2, 4),
+                INDEX, NumericDiscreteDomain.of(0, 1, 2, 4),
                 RESULT, DiscreteDomain.of("x"),
                 A, DiscreteDomain.of("alpha"),
                 B, DiscreteDomain.of("beta"),

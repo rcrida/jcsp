@@ -1,4 +1,5 @@
 package io.github.rcrida.jcsp.solver.examples;
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.solver.Solver;
 
 import lombok.val;
@@ -33,7 +34,7 @@ public class TwoSumTest {
     static final Variable<Integer> VJ = F.create("vj");
 
     static ConstraintSatisfactionProblem problem() {
-        val valueDomain = DiscreteDomain.<Integer>builder().values(ARRAY).build();
+        val valueDomain = NumericDiscreteDomain.<Integer>builder().values(ARRAY).build();
         return ConstraintSatisfactionProblem.builder()
                 .variableDomain(I,  IntRangeDomain.of(1, 4))
                 .variableDomain(J,  IntRangeDomain.of(1, 4))

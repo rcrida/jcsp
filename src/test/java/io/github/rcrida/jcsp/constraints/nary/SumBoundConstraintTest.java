@@ -416,7 +416,7 @@ public class SumBoundConstraintTest {
         var c = SumBoundConstraint.of(Set.of(d1, d2), Operator.EQ, 10.0);
         var domains = Map.<Variable<?>, io.github.rcrida.jcsp.domains.Domain<?>>of(
                 d1, IntervalDomain.of(0.0, 10.0),
-                d2, io.github.rcrida.jcsp.domains.DiscreteDomain.of(2.0, 8.0));
+                d2, io.github.rcrida.jcsp.domains.NumericDiscreteDomain.of(2.0, 8.0));
         var result = c.propagate(domains);
         assertThat(result).isPresent();
         // newMin(d1) = 10 - max(d2) = 10 - 8 = 2; newMax(d1) = 10 - min(d2) = 10 - 2 = 8
@@ -433,7 +433,7 @@ public class SumBoundConstraintTest {
         Variable<Double> d2 = F.create("d2");
         var c = SumBoundConstraint.of(Set.of(d1, d2), Operator.EQ, 10.0);
         var domains = Map.<Variable<?>, io.github.rcrida.jcsp.domains.Domain<?>>of(
-                d1, io.github.rcrida.jcsp.domains.DiscreteDomain.of(0.0, 1.0),
+                d1, io.github.rcrida.jcsp.domains.NumericDiscreteDomain.of(0.0, 1.0),
                 d2, IntervalDomain.of(9.2, 9.8));
         assertThat(c.propagate(domains)).isEmpty();
     }
@@ -444,11 +444,11 @@ public class SumBoundConstraintTest {
         Variable<Float> f1 = F.create("f1");
         Variable<Float> f2 = F.create("f2");
         var c = SumBoundConstraint.of(Set.of(f1, f2), Operator.EQ, 8.0f);
-        var f1Domain = io.github.rcrida.jcsp.domains.DiscreteDomain.<Float>builder();
+        var f1Domain = io.github.rcrida.jcsp.domains.NumericDiscreteDomain.<Float>builder();
         for (float v = 0f; v <= 9f; v++) f1Domain.value(v);
         var domains = Map.<Variable<?>, io.github.rcrida.jcsp.domains.Domain<?>>of(
                 f1, f1Domain.build(),
-                f2, io.github.rcrida.jcsp.domains.DiscreteDomain.of(5.0f));
+                f2, io.github.rcrida.jcsp.domains.NumericDiscreteDomain.of(5.0f));
         var result = c.propagate(domains);
         assertThat(result).isPresent();
         @SuppressWarnings("unchecked")
@@ -506,7 +506,7 @@ public class SumBoundConstraintTest {
         // either) falls back to citing every variable's exact current value set.
         var c = SumBoundConstraint.of(Set.of(v1, v2), Operator.EQ, 10);
         var domains = Map.<Variable<?>, Domain<?>>of(
-                v1, io.github.rcrida.jcsp.domains.DiscreteDomain.of(0, 4),
+                v1, io.github.rcrida.jcsp.domains.NumericDiscreteDomain.of(0, 4),
                 v2, IntRangeDomain.of(9, 9));
         var result = c.propagateWithReasons(domains);
         assertThat(result.isInfeasible()).isTrue();
@@ -522,8 +522,8 @@ public class SumBoundConstraintTest {
         // LinearBoundPropagation.propagateInt code path SumBoundConstraint also uses.
         var c = SumBoundConstraint.of(Set.of(v1, v2), Operator.EQ, 4);
         var domains = Map.<Variable<?>, Domain<?>>of(
-                v1, io.github.rcrida.jcsp.domains.DiscreteDomain.of(0, 3),
-                v2, io.github.rcrida.jcsp.domains.DiscreteDomain.of(0, 5));
+                v1, io.github.rcrida.jcsp.domains.NumericDiscreteDomain.of(0, 3),
+                v2, io.github.rcrida.jcsp.domains.NumericDiscreteDomain.of(0, 5));
         assertThat(c.propagate(domains)).isEmpty();
     }
 

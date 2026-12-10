@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.binary;
 
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.constraints.Operator;
@@ -273,8 +274,8 @@ public class DivisionConstraintTest {
     @Test void propagate_eq_discreteDomain_infeasible_noExactRatio() {
         // X={5}, Y={3}, k=2 (EQ): xMin/yMax=5/3≈1.67<2 passes LEQ; xMax/yMin=5/3<2 fails GEQ → infeasible
         Variable<Integer> a = F.create("a_dv2"), b = F.create("b_dv2");
-        var domA = DiscreteDomain.of(5);
-        var domB = DiscreteDomain.of(3);
+        var domA = NumericDiscreteDomain.of(5);
+        var domB = NumericDiscreteDomain.of(3);
         assertThat(DivisionConstraint.of(a, b, Operator.EQ, 2).propagate(Map.of(a, domA, b, domB))).isEmpty();
     }
 
@@ -283,8 +284,8 @@ public class DivisionConstraintTest {
         // LEQ: newXMax=3*3=9 < 10 → X clips to {2}, xMax=2
         // GEQ: newXMin=3*1=3 > 2=xMin → narrow X to [3,2] → empty → infeasible
         Variable<Integer> a = F.create("a_dv3"), b = F.create("b_dv3");
-        var domA = DiscreteDomain.of(2, 10);
-        var domB = DiscreteDomain.of(1, 3);
+        var domA = NumericDiscreteDomain.of(2, 10);
+        var domB = NumericDiscreteDomain.of(1, 3);
         assertThat(DivisionConstraint.of(a, b, Operator.EQ, 3).propagate(Map.of(a, domA, b, domB))).isEmpty();
     }
 
@@ -320,7 +321,7 @@ public class DivisionConstraintTest {
         Variable<Integer> right = F.create("y_div_gap_reason");
         var domains = Map.<Variable<?>, Domain<?>>of(
                 left, IntRangeDomain.of(6, 6),
-                right, DiscreteDomain.of(1, 2));
+                right, NumericDiscreteDomain.of(1, 2));
         var result = DivisionConstraint.of(left, right, Operator.LEQ, 2).propagateWithReasons(domains);
         assertThat(result.isInfeasible()).isTrue();
         assertThat(result.reason()).isNotNull();

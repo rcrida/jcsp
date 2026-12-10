@@ -243,8 +243,8 @@ public class ProductConstraintTest {
         // A={2,5}, B={1}, bound=4 (EQ): productMin=2, productMax=5, k=4 in [2,5]
         // LEQ clips A from {2,5} to {2}; GEQ then raises A to need ≥4 → {2}∩[4,5]=∅ → infeasible
         Variable<Integer> a = F.create("a_pr2"), b = F.create("b_pr2");
-        var domA = DiscreteDomain.of(2, 5);
-        var domB = DiscreteDomain.of(1);
+        var domA = NumericDiscreteDomain.of(2, 5);
+        var domB = NumericDiscreteDomain.of(1);
         var domains = Map.<Variable<?>, Domain<?>>of(a, domA, b, domB);
         assertThat(ProductConstraint.of(Set.of(a, b), Operator.EQ, 4).propagate(domains)).isEmpty();
     }
@@ -282,7 +282,7 @@ public class ProductConstraintTest {
         // allSingletonReason's ground fallback can't cite it either: the overall result is the
         // full-assignment fallback (empty), same as this class's pre-range-citation behaviour.
         Variable<Integer> a = F.create("a_pr_gap"), b = F.create("b_pr_gap");
-        var domains = Map.<Variable<?>, Domain<?>>of(a, DiscreteDomain.of(2, 5), b, DiscreteDomain.of(1));
+        var domains = Map.<Variable<?>, Domain<?>>of(a, NumericDiscreteDomain.of(2, 5), b, NumericDiscreteDomain.of(1));
         var result = ProductConstraint.of(Set.of(a, b), Operator.GEQ, 100).propagateWithReasons(domains);
         assertThat(result.isInfeasible()).isTrue();
         assertThat(result.reason()).isNull();

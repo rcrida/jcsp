@@ -51,7 +51,7 @@ public interface DiscreteSetDomain<T> extends DiscreteDomain<T> {
 
     @Override
     default Builder<T> toBuilder() {
-        return new DiscreteDomain.DiscreteDomainBuilder<>(values());
+        return DiscreteDomain.DiscreteDomainBuilder.narrowing(values());
     }
 
     /**

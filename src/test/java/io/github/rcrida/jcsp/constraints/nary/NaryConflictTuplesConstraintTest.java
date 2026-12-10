@@ -168,7 +168,7 @@ public class NaryConflictTuplesConstraintTest {
     @Test void explainInfeasible_gappedNonSingletonDomain_fallsThroughToEmpty() {
         var c = NaryConflictTuplesConstraint.of(Set.of(c1));
         var domains = Map.<Variable<?>, Domain<?>>of(
-                x, DiscreteDomain.of(0, 5), y, IntRangeDomain.of(0, 0));
+                x, NumericDiscreteDomain.of(0, 5), y, IntRangeDomain.of(0, 0));
         assertThat(c.explainInfeasible(domains)).isEmpty();
     }
 

@@ -320,7 +320,7 @@ public class BinaryComparatorConstraintTest {
     @Test void propagate_leftBounded_rightDiscrete_clipsLeft() {
         // Left is IntervalDomain, right is discrete {3.0}: L.max clips to 3.
         Variable<Double> il = F.create("il_bd"), ir = F.create("ir_bd");
-        var discreteDouble = io.github.rcrida.jcsp.domains.DiscreteDomain.of(3.0);
+        var discreteDouble = io.github.rcrida.jcsp.domains.NumericDiscreteDomain.of(3.0);
         var result = BinaryComparatorConstraint.of(il, Operator.LEQ, ir)
                 .propagate(Map.of(il, IntervalDomain.of(0.0, 10.0), ir, discreteDouble)).orElseThrow();
         assertThat(((IntervalDomain) result.get(il)).getMax()).isEqualTo(3.0);
@@ -329,7 +329,7 @@ public class BinaryComparatorConstraintTest {
 
     @Test void propagate_leftDiscrete_rightBounded_clipsRight() {
         // Left is discrete {2.0, 7.0}, right is IntervalDomain[0,8]: R.min clips to lMin=2.
-        var discreteLeft = io.github.rcrida.jcsp.domains.DiscreteDomain.of(2.0, 7.0);
+        var discreteLeft = io.github.rcrida.jcsp.domains.NumericDiscreteDomain.of(2.0, 7.0);
         var result = BinaryComparatorConstraint.of(L, Operator.LEQ, R)
                 .propagate(Map.of(L, discreteLeft, R, IntervalDomain.of(0.0, 8.0))).orElseThrow();
         assertThat(right(result).getMin()).isEqualTo(2.0);
@@ -338,7 +338,7 @@ public class BinaryComparatorConstraintTest {
 
     @Test void propagate_leftDiscrete_rightBounded_infeasible() {
         // Left discrete {5.0, 10.0}, right=Interval[0,3], L<=R: lMin=5 > rMax=3 → infeasible.
-        var discreteLeft = io.github.rcrida.jcsp.domains.DiscreteDomain.of(5.0, 10.0);
+        var discreteLeft = io.github.rcrida.jcsp.domains.NumericDiscreteDomain.of(5.0, 10.0);
         var result = BinaryComparatorConstraint.of(L, Operator.LEQ, R)
                 .propagate(Map.of(L, discreteLeft, R, IntervalDomain.of(0.0, 3.0)));
         assertThat(result).isEmpty();

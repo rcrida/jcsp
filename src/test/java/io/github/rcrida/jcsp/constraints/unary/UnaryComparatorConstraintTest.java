@@ -144,7 +144,7 @@ public class UnaryComparatorConstraintTest {
         // {1,5} has a gap at 2,3,4 -- RangeNogoodConstraint's own gaplessness gate declines, falling
         // through to ValueSetNogoodConstraint's exact citation instead.
         var result = UnaryComparatorConstraint.of(X, Operator.GEQ, 10)
-                .explainInfeasible(Map.of(X, io.github.rcrida.jcsp.domains.DiscreteDomain.of(1, 5)));
+                .explainInfeasible(Map.of(X, io.github.rcrida.jcsp.domains.NumericDiscreteDomain.of(1, 5)));
         assertThat(result).isPresent();
         assertThat(result.get()).isEqualTo(io.github.rcrida.jcsp.constraints.nary.ValueSetNogoodConstraint.of(
                 Map.of(X, java.util.Set.of(1, 5))));
@@ -194,7 +194,7 @@ public class UnaryComparatorConstraintTest {
         // check) but isn't actually present, so narrowing to [3,3] empties the domain via
         // NumericBounds#narrow itself -- exercises pruned.get().isEmpty() specifically.
         var result = UnaryComparatorConstraint.of(X, Operator.EQ, 3)
-                .propagate(Map.of(X, io.github.rcrida.jcsp.domains.DiscreteDomain.of(1, 5)));
+                .propagate(Map.of(X, io.github.rcrida.jcsp.domains.NumericDiscreteDomain.of(1, 5)));
         assertThat(result).isEmpty();
     }
 

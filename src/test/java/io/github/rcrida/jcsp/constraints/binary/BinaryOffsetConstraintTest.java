@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.binary;
 
+import io.github.rcrida.jcsp.domains.ObjectSingletonDomain;
 import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.constraints.nary.GroundNogoodConstraint;
 import io.github.rcrida.jcsp.domains.Domain;
@@ -279,7 +280,7 @@ public class BinaryOffsetConstraintTest {
 
     @Test void propagate_leftBounded_rightDiscrete_clipsLeft() {
         // L=Interval[0,10], R={8.0}, L+3<=R: L.max=min(10,8-3)=5
-        var discrete = DiscreteDomain.of(8.0);
+        var discrete = NumericDiscreteDomain.of(8.0);
         var result = BinaryOffsetConstraint.of(L, O, Operator.LEQ, R)
                 .propagate(Map.of(L, IntervalDomain.of(0.0, 10.0), R, discrete)).orElseThrow();
         assertThat(((IntervalDomain) result.get(L)).getMax()).isEqualTo(5.0);
@@ -288,7 +289,7 @@ public class BinaryOffsetConstraintTest {
 
     @Test void propagate_leftDiscrete_rightBounded_clipsRight() {
         // L={2.0,5.0}, R=Interval[0,10], L+3>=R: R.max=min(10,5+3)=8
-        var discrete = DiscreteDomain.of(2.0, 5.0);
+        var discrete = NumericDiscreteDomain.of(2.0, 5.0);
         var result = BinaryOffsetConstraint.of(L, O, Operator.GEQ, R)
                 .propagate(Map.of(L, discrete, R, IntervalDomain.of(0.0, 10.0))).orElseThrow();
         assertThat(((IntervalDomain) result.get(R)).getMax()).isEqualTo(8.0);
@@ -346,7 +347,7 @@ public class BinaryOffsetConstraintTest {
         Variable<Integer> right = VARIABLE_FACTORY.create("r_off_gap_reason");
         var domains = Map.<Variable<?>, Domain<?>>of(
                 left, IntRangeDomain.of(25, 25),
-                right, DiscreteDomain.of(10, 20));
+                right, NumericDiscreteDomain.of(10, 20));
         var result = BinaryOffsetConstraint.of(left, 0, Operator.LEQ, right).propagateWithReasons(domains);
         assertThat(result.isInfeasible()).isTrue();
         assertThat(result.reason()).isNotNull();
@@ -438,10 +439,12 @@ public class BinaryOffsetConstraintTest {
                 RIGHT, NumericDiscreteDomain.of(5)))).isFalse();
         assertThat(lt.isNecessarilyViolated(Map.of(LEFT, NumericDiscreteDomain.of(1),
                 RIGHT, new IntervalDomain(0, 1)))).isTrue();
-        assertThat(lt.isNecessarilyViolated(Map.of(LEFT, DiscreteDomain.<Number>of(1, 2),
+        assertThat(lt.isNecessarilyViolated(Map.of(LEFT, NumericDiscreteDomain.<Number>of(1, 2),
                 RIGHT, NumericDiscreteDomain.of(3)))).isFalse();
         assertThat(lt.isNecessarilyViolated(Map.of(LEFT, NumericDiscreteDomain.of(2),
-                RIGHT, DiscreteDomain.<Number>of(1, 3)))).isTrue();
+                RIGHT, new ObjectSingletonDomain<Number>(1)))).isTrue();
+        assertThat(lt.isNecessarilyViolated(Map.of(LEFT, new ObjectSingletonDomain<Number>(2),
+                RIGHT, NumericDiscreteDomain.of(1)))).isTrue();
         var big = BinaryOffsetConstraint.<Number>of(LEFT, 1L, Operator.LEQ, RIGHT);
         assertThat(big.isNecessarilyViolated(Map.of(LEFT, NumericDiscreteDomain.of(1L << 60),
                 RIGHT, NumericDiscreteDomain.of(0L)))).isTrue();

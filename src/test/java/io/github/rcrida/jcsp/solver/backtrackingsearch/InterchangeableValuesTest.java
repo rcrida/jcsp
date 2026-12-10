@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.solver.backtrackingsearch;
 
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.constraints.LogicOperator;
@@ -127,7 +128,7 @@ class InterchangeableValuesTest {
     @Test
     void aSingleValue_doesNotHold() {
         var csp = ConstraintSatisfactionProblem.builder()
-                .variableDomain(x, DiscreteDomain.of(1)).variableDomain(y, DiscreteDomain.of(1)).build();
+                .variableDomain(x, NumericDiscreteDomain.of(1)).variableDomain(y, NumericDiscreteDomain.of(1)).build();
         assertThat(InterchangeableValues.hold(csp)).isFalse();
     }
 

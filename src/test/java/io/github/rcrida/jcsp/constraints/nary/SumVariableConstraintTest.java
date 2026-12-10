@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
@@ -135,7 +136,7 @@ public class SumVariableConstraintTest {
         // allSingletonReason's ground fallback can't cite it either: the overall result is the
         // full-assignment fallback (empty), same as this class's pre-range-citation behaviour.
         var domains = Map.<Variable<?>, Domain<?>>of(
-                v1, IntRangeDomain.of(100, 100), v2, DiscreteDomain.of(1, 3), t, IntRangeDomain.of(1000, 1000));
+                v1, IntRangeDomain.of(100, 100), v2, NumericDiscreteDomain.of(1, 3), t, IntRangeDomain.of(1000, 1000));
         var result = eq.propagateWithReasons(domains);
         assertThat(result.isInfeasible()).isTrue();
         assertThat(result.reason()).isNull();

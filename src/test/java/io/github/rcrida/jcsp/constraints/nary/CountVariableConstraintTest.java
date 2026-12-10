@@ -77,14 +77,14 @@ public class CountVariableConstraintTest {
 
     @Test void propagate_lt_returnsEmptyMap() {
         var result = of(Operator.LT).propagate(domains(
-                IntRangeDomain.of(5, 5), DiscreteDomain.of(5, 7), IntRangeDomain.of(3, 3), IntRangeDomain.of(0, 3)));
+                IntRangeDomain.of(5, 5), NumericDiscreteDomain.of(5, 7), IntRangeDomain.of(3, 3), IntRangeDomain.of(0, 3)));
         assertThat(result).isPresent();
         assertThat(result.get()).isEmpty();
     }
 
     @Test void propagate_neq_returnsEmptyMap() {
         var result = of(Operator.NEQ).propagate(domains(
-                IntRangeDomain.of(5, 5), DiscreteDomain.of(5, 7), IntRangeDomain.of(3, 3), IntRangeDomain.of(0, 3)));
+                IntRangeDomain.of(5, 5), NumericDiscreteDomain.of(5, 7), IntRangeDomain.of(3, 3), IntRangeDomain.of(0, 3)));
         assertThat(result).isPresent();
         assertThat(result.get()).isEmpty();
     }
@@ -92,7 +92,7 @@ public class CountVariableConstraintTest {
     @Test void propagateFrom_neq_returnsEmptyMap() {
         var constraint = of(Operator.NEQ);
         var domains = domains(
-                IntRangeDomain.of(5, 5), DiscreteDomain.of(5, 7), IntRangeDomain.of(3, 3), IntRangeDomain.of(0, 0));
+                IntRangeDomain.of(5, 5), NumericDiscreteDomain.of(5, 7), IntRangeDomain.of(3, 3), IntRangeDomain.of(0, 0));
         assertThat(constraint.propagateFrom(domains, constraint.initialState(domains))).hasValue(Map.of());
     }
 
@@ -103,7 +103,7 @@ public class CountVariableConstraintTest {
         // target=[0,1]: lower bound raised to 1 (definiteCount); since definiteCount(1)==tHi(1),
         // value 5 is removed from V2's domain.
         var result = of(Operator.LEQ).propagate(domains(
-                IntRangeDomain.of(5, 5), DiscreteDomain.of(5, 7), IntRangeDomain.of(3, 3), IntRangeDomain.of(0, 1)
+                IntRangeDomain.of(5, 5), NumericDiscreteDomain.of(5, 7), IntRangeDomain.of(3, 3), IntRangeDomain.of(0, 1)
         )).orElseThrow();
         var t = (DiscreteDomain<Integer>) result.get(T);
         assertThat(t.toList()).containsExactly(1);
@@ -113,7 +113,7 @@ public class CountVariableConstraintTest {
 
     @Test void propagate_leq_noChangeWhenAlreadyConsistent() {
         var result = of(Operator.LEQ).propagate(domains(
-                DiscreteDomain.of(5, 7), DiscreteDomain.of(5, 7), DiscreteDomain.of(5, 7), IntRangeDomain.of(0, 3)
+                NumericDiscreteDomain.of(5, 7), NumericDiscreteDomain.of(5, 7), NumericDiscreteDomain.of(5, 7), IntRangeDomain.of(0, 3)
         )).orElseThrow();
         assertThat(result).isEmpty();
     }
@@ -132,7 +132,7 @@ public class CountVariableConstraintTest {
         // target=[2,5]: upper bound lowered to 2 (maxCount); since maxCount(2)==tLo(2), V2 is
         // forced to {5} only.
         var result = of(Operator.GEQ).propagate(domains(
-                IntRangeDomain.of(5, 5), DiscreteDomain.of(5, 7), IntRangeDomain.of(3, 3), IntRangeDomain.of(2, 5)
+                IntRangeDomain.of(5, 5), NumericDiscreteDomain.of(5, 7), IntRangeDomain.of(3, 3), IntRangeDomain.of(2, 5)
         )).orElseThrow();
         var t = (DiscreteDomain<Integer>) result.get(T);
         assertThat(t.toList()).containsExactly(2);
@@ -142,7 +142,7 @@ public class CountVariableConstraintTest {
 
     @Test void propagate_geq_noChangeWhenAlreadyConsistent() {
         var result = of(Operator.GEQ).propagate(domains(
-                DiscreteDomain.of(5, 7), DiscreteDomain.of(5, 7), DiscreteDomain.of(5, 7), IntRangeDomain.of(0, 3)
+                NumericDiscreteDomain.of(5, 7), NumericDiscreteDomain.of(5, 7), NumericDiscreteDomain.of(5, 7), IntRangeDomain.of(0, 3)
         )).orElseThrow();
         assertThat(result).isEmpty();
     }
@@ -158,7 +158,7 @@ public class CountVariableConstraintTest {
 
     @Test void propagate_eq_narrowsTargetBothDirections() {
         var result = of(Operator.EQ).propagate(domains(
-                IntRangeDomain.of(5, 5), DiscreteDomain.of(5, 7), IntRangeDomain.of(3, 3), IntRangeDomain.of(0, 5)
+                IntRangeDomain.of(5, 5), NumericDiscreteDomain.of(5, 7), IntRangeDomain.of(3, 3), IntRangeDomain.of(0, 5)
         )).orElseThrow();
         var t = (DiscreteDomain<Integer>) result.get(T);
         assertThat(t.toList()).containsExactlyInAnyOrder(1, 2);
@@ -180,7 +180,7 @@ public class CountVariableConstraintTest {
 
     @Test void propagateWithReasons_feasible_returnsEmptyReason() {
         var result = of(Operator.LEQ).propagateWithReasons(domains(
-                DiscreteDomain.of(5, 7), DiscreteDomain.of(5, 7), DiscreteDomain.of(5, 7), IntRangeDomain.of(0, 3)
+                NumericDiscreteDomain.of(5, 7), NumericDiscreteDomain.of(5, 7), NumericDiscreteDomain.of(5, 7), IntRangeDomain.of(0, 3)
         ));
         assertThat(result.isInfeasible()).isFalse();
         assertThat(result.reason()).isNull();
@@ -188,7 +188,7 @@ public class CountVariableConstraintTest {
 
     @Test void explainInfeasible_calledDirectlyOnFeasibleDomains_returnsEmpty() {
         var result = of(Operator.EQ).explainInfeasible(domains(
-                DiscreteDomain.of(5, 7), DiscreteDomain.of(5, 7), DiscreteDomain.of(5, 7), IntRangeDomain.of(0, 3)
+                NumericDiscreteDomain.of(5, 7), NumericDiscreteDomain.of(5, 7), NumericDiscreteDomain.of(5, 7), IntRangeDomain.of(0, 3)
         ));
         assertThat(result).isEmpty();
     }
@@ -207,7 +207,7 @@ public class CountVariableConstraintTest {
         // domain where the LEQ check trips (definiteCount > tHi) while target itself isn't
         // singleton, so citing it fails.
         var result = of(Operator.LEQ).propagateWithReasons(domains(
-                IntRangeDomain.of(5, 5), IntRangeDomain.of(5, 5), IntRangeDomain.of(3, 3), DiscreteDomain.of(0, 1)
+                IntRangeDomain.of(5, 5), IntRangeDomain.of(5, 5), IntRangeDomain.of(3, 3), NumericDiscreteDomain.of(0, 1)
         ));
         assertThat(result.isInfeasible()).isTrue();
         assertThat(result.reason()).isNull();
@@ -226,7 +226,7 @@ public class CountVariableConstraintTest {
 
     @Test void explainInfeasible_geq_targetNotSingleton_fallsThroughToEmpty() {
         var result = of(Operator.GEQ).propagateWithReasons(domains(
-                IntRangeDomain.of(1, 1), IntRangeDomain.of(2, 2), IntRangeDomain.of(3, 3), DiscreteDomain.of(4, 5)
+                IntRangeDomain.of(1, 1), IntRangeDomain.of(2, 2), IntRangeDomain.of(3, 3), NumericDiscreteDomain.of(4, 5)
         ));
         assertThat(result.isInfeasible()).isTrue();
         assertThat(result.reason()).isNull();

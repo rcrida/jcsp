@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.solver.backtrackingsearch.order;
 
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
@@ -20,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class LeastConstrainingValueOrdererTest {
     Variable.Factory FACTORY = new Variable.Factory();
-    static Domain<Integer> DOMAIN = DiscreteDomain.of(1, 2, 3);
+    static Domain<Integer> DOMAIN = NumericDiscreteDomain.of(1, 2, 3);
 
     @Test
     void singleBinaryConstraint() {

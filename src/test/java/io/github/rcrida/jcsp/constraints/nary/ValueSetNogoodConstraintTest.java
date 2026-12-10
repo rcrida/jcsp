@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
@@ -133,7 +134,7 @@ public class ValueSetNogoodConstraintTest {
     void fromCurrentValues_discreteVariables_citesEachOnesExactCurrentSetEvenWithGaps() {
         Variable<Integer> x = F.create("dx"), y = F.create("dy");
         var domains = Map.<Variable<?>, Domain<?>>of(
-                x, DiscreteDomain.of(1, 5), y, IntRangeDomain.of(4, 4));
+                x, NumericDiscreteDomain.of(1, 5), y, IntRangeDomain.of(4, 4));
         var result = ValueSetNogoodConstraint.fromCurrentValues(Set.of(x, y), domains);
         assertThat(result).contains(ValueSetNogoodConstraint.of(
                 Map.of(x, Set.of(1, 5), y, Set.of(4))));
@@ -161,7 +162,7 @@ public class ValueSetNogoodConstraintTest {
     void fromCurrentState_notAllSingletonButAllDiscrete_returnsValueSetNogoodConstraint() {
         Variable<Integer> x = F.create("hx"), y = F.create("hy");
         var domains = Map.<Variable<?>, Domain<?>>of(
-                x, DiscreteDomain.of(1, 5), y, IntRangeDomain.of(4, 4));
+                x, NumericDiscreteDomain.of(1, 5), y, IntRangeDomain.of(4, 4));
         var result = ValueSetNogoodConstraint.fromCurrentState(Set.of(x, y), domains);
         assertThat(result).contains(ValueSetNogoodConstraint.of(Map.of(x, Set.of(1, 5), y, Set.of(4))));
     }

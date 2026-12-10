@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.binary;
 
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.constraints.nary.GroundNogoodConstraint;
 import io.github.rcrida.jcsp.domains.Domain;
@@ -93,19 +94,19 @@ public class BinaryNotEqualsConstraintTest {
     @Test
     void propagate_leftSingleton_deletesFromRightWhenPresent() {
         var domains = Map.<Variable<?>, Domain<?>>of(
-                left, DiscreteDomain.of(1),
-                right, DiscreteDomain.of(1, 2, 3));
+                left, NumericDiscreteDomain.of(1),
+                right, NumericDiscreteDomain.of(1, 2, 3));
         var result = constraint.propagate(domains);
         assertThat(result).isPresent();
-        assertThat(result.get().get(right)).isEqualTo(DiscreteDomain.of(2, 3));
+        assertThat(result.get().get(right)).isEqualTo(NumericDiscreteDomain.of(2, 3));
         assertThat(result.get()).doesNotContainKey(left);
     }
 
     @Test
     void propagate_leftSingleton_valueAbsentFromRight_returnsEmptyMap() {
         var domains = Map.<Variable<?>, Domain<?>>of(
-                left, DiscreteDomain.of(1),
-                right, DiscreteDomain.of(2, 3));
+                left, NumericDiscreteDomain.of(1),
+                right, NumericDiscreteDomain.of(2, 3));
         var result = constraint.propagate(domains);
         assertThat(result).isPresent();
         assertThat(result.get()).isEmpty();
@@ -114,19 +115,19 @@ public class BinaryNotEqualsConstraintTest {
     @Test
     void propagate_rightSingleton_deletesFromLeftWhenPresent() {
         var domains = Map.<Variable<?>, Domain<?>>of(
-                left, DiscreteDomain.of(1, 2, 3),
-                right, DiscreteDomain.of(2));
+                left, NumericDiscreteDomain.of(1, 2, 3),
+                right, NumericDiscreteDomain.of(2));
         var result = constraint.propagate(domains);
         assertThat(result).isPresent();
-        assertThat(result.get().get(left)).isEqualTo(DiscreteDomain.of(1, 3));
+        assertThat(result.get().get(left)).isEqualTo(NumericDiscreteDomain.of(1, 3));
         assertThat(result.get()).doesNotContainKey(right);
     }
 
     @Test
     void propagate_neitherSingleton_returnsEmptyMap() {
         var domains = Map.<Variable<?>, Domain<?>>of(
-                left, DiscreteDomain.of(1, 2),
-                right, DiscreteDomain.of(1, 2));
+                left, NumericDiscreteDomain.of(1, 2),
+                right, NumericDiscreteDomain.of(1, 2));
         var result = constraint.propagate(domains);
         assertThat(result).isPresent();
         assertThat(result.get()).isEmpty();
@@ -135,8 +136,8 @@ public class BinaryNotEqualsConstraintTest {
     @Test
     void propagate_bothSingletonDistinctValues_returnsEmptyMap() {
         var domains = Map.<Variable<?>, Domain<?>>of(
-                left, DiscreteDomain.of(1),
-                right, DiscreteDomain.of(2));
+                left, NumericDiscreteDomain.of(1),
+                right, NumericDiscreteDomain.of(2));
         var result = constraint.propagate(domains);
         assertThat(result).isPresent();
         assertThat(result.get()).isEmpty();
@@ -146,8 +147,8 @@ public class BinaryNotEqualsConstraintTest {
     void propagate_bothSingletonSameValue_infeasible() {
         // The classic x != x conflict: left's own deletion attempt on right empties it.
         var domains = Map.<Variable<?>, Domain<?>>of(
-                left, DiscreteDomain.of(5),
-                right, DiscreteDomain.of(5));
+                left, NumericDiscreteDomain.of(5),
+                right, NumericDiscreteDomain.of(5));
         assertThat(constraint.propagate(domains)).isEmpty();
     }
 
@@ -156,8 +157,8 @@ public class BinaryNotEqualsConstraintTest {
     @Test
     void propagateWithReasons_feasible_returnsEmptyReason() {
         var domains = Map.<Variable<?>, Domain<?>>of(
-                left, DiscreteDomain.of(1),
-                right, DiscreteDomain.of(1, 2, 3));
+                left, NumericDiscreteDomain.of(1),
+                right, NumericDiscreteDomain.of(1, 2, 3));
         var result = constraint.propagateWithReasons(domains);
         assertThat(result.isInfeasible()).isFalse();
     }
@@ -170,8 +171,8 @@ public class BinaryNotEqualsConstraintTest {
         // allSingletonReason fast path always fires here, never its value-set fallback (unlike
         // BinaryEqualsConstraint, which can wipe a non-singleton side directly).
         var domains = Map.<Variable<?>, Domain<?>>of(
-                left, DiscreteDomain.of(5),
-                right, DiscreteDomain.of(5));
+                left, NumericDiscreteDomain.of(5),
+                right, NumericDiscreteDomain.of(5));
         var result = constraint.propagateWithReasons(domains);
         assertThat(result.isInfeasible()).isTrue();
         assertThat(result.reason()).isEqualTo(GroundNogoodConstraint.of(Map.of(left, 5, right, 5)));
@@ -179,22 +180,22 @@ public class BinaryNotEqualsConstraintTest {
 
     @Test
     void isNecessarilySatisfied_leftSingletonMissingFromRight_isTrue() {
-        assertThat(constraint.isNecessarilySatisfied(Map.of(left, DiscreteDomain.of(1), right, DiscreteDomain.of(2, 3)))).isTrue();
+        assertThat(constraint.isNecessarilySatisfied(Map.of(left, NumericDiscreteDomain.of(1), right, NumericDiscreteDomain.of(2, 3)))).isTrue();
     }
 
     @Test
     void isNecessarilySatisfied_rightSingletonMissingFromLeft_isTrue() {
-        assertThat(constraint.isNecessarilySatisfied(Map.of(left, DiscreteDomain.of(2, 3), right, DiscreteDomain.of(1)))).isTrue();
+        assertThat(constraint.isNecessarilySatisfied(Map.of(left, NumericDiscreteDomain.of(2, 3), right, NumericDiscreteDomain.of(1)))).isTrue();
     }
 
     @Test
     void isNecessarilySatisfied_singletonStillOnTheOtherSide_isFalse() {
-        assertThat(constraint.isNecessarilySatisfied(Map.of(left, DiscreteDomain.of(2), right, DiscreteDomain.of(2, 3)))).isFalse();
-        assertThat(constraint.isNecessarilySatisfied(Map.of(left, DiscreteDomain.of(2, 3), right, DiscreteDomain.of(3)))).isFalse();
+        assertThat(constraint.isNecessarilySatisfied(Map.of(left, NumericDiscreteDomain.of(2), right, NumericDiscreteDomain.of(2, 3)))).isFalse();
+        assertThat(constraint.isNecessarilySatisfied(Map.of(left, NumericDiscreteDomain.of(2, 3), right, NumericDiscreteDomain.of(3)))).isFalse();
     }
 
     @Test
     void isNecessarilySatisfied_neitherSingleton_isFalse() {
-        assertThat(constraint.isNecessarilySatisfied(Map.of(left, DiscreteDomain.of(0, 1), right, DiscreteDomain.of(2, 3)))).isFalse();
+        assertThat(constraint.isNecessarilySatisfied(Map.of(left, NumericDiscreteDomain.of(0, 1), right, NumericDiscreteDomain.of(2, 3)))).isFalse();
     }
 }

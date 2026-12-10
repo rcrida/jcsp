@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.constraints.Operator;
@@ -170,7 +171,7 @@ public class LinearBooleanVariableConstraintTest {
         var domains = Map.<Variable<?>, Domain<?>>of(
                 b1, BooleanDomain.TRUE_ONLY,
                 b2, BooleanDomain.TRUE_ONLY,
-                gappedTarget, DiscreteDomain.of(0, 100));
+                gappedTarget, NumericDiscreteDomain.of(0, 100));
         assertThat(c.propagate(domains)).isEmpty();
     }
 

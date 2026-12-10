@@ -69,7 +69,7 @@ public final class ObjectEmptyDomain<T> implements DiscreteDomain<T> {
 
     @Override
     public Builder<T> toBuilder() {
-        return new DiscreteDomain.DiscreteDomainBuilder<>(Set.of());
+        return DiscreteDomain.DiscreteDomainBuilder.narrowing(Set.of());
     }
 
     @Override

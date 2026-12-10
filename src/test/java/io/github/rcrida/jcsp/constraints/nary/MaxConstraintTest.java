@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
@@ -282,7 +283,7 @@ public class MaxConstraintTest {
         // upper-clip: a clips to {0,1,2}, maxs[a] set to 3; b already <= 3 (unchanged)
         // lower-bound: only a has tracked max=3 (from clip); forced narrow({0,1,2}, 3, 3) → empty → infeasible
         Variable<Integer> a = F.create("a_mx3"), b = F.create("b_mx3");
-        var domA = DiscreteDomain.of(0, 1, 2, 4);
+        var domA = NumericDiscreteDomain.of(0, 1, 2, 4);
         var domB = IntRangeDomain.of(0, 2);
         var domains = Map.<Variable<?>, Domain<?>>of(a, domA, b, domB);
         assertThat(MaxConstraint.of(Set.of(a, b), Operator.EQ, 3).propagate(domains)).isEmpty();

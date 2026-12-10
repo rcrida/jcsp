@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
@@ -168,7 +169,7 @@ public class NaryStarredTuplesConstraintTest {
 
     @Test void explainInfeasible_gappedNonSingletonDomain_fallsThroughToEmpty() {
         var domains = Map.<Variable<?>, Domain<?>>of(
-                x, DiscreteDomain.of(3, 5), y, IntRangeDomain.of(1, 1), z, IntRangeDomain.of(1, 1));
+                x, NumericDiscreteDomain.of(3, 5), y, IntRangeDomain.of(1, 1), z, IntRangeDomain.of(1, 1));
         assertThat(constraint.explainInfeasible(domains)).isEmpty();
     }
 
@@ -219,7 +220,7 @@ public class NaryStarredTuplesConstraintTest {
                     if (random.nextInt(3) > 0) values.add(v == w ? "s" + (value + 1) : (Object) value);
                 }
                 if (values.isEmpty()) values.add(v == w ? "s0" : (Object) 0);
-                domains.put(v, DiscreteDomain.of(values.toArray()));
+                domains.put(v, v == w ? DiscreteDomain.of(values.toArray()) : NumericDiscreteDomain.of(values.toArray(Integer[]::new)));
             }
 
             List<Map<Variable<?>, Object>> live = tuples.stream()

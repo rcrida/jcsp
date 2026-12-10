@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.binary;
 
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.constraints.nary.ValueSetNogoodConstraint;
 import io.github.rcrida.jcsp.domains.Domain;
@@ -77,30 +78,30 @@ public class BinaryEqualsConstraintTest {
         // retaining 2 even though it now has no support) -- a real value-level intersection
         // narrows both to {4} directly.
         var domains = Map.<Variable<?>, Domain<?>>of(
-                left, DiscreteDomain.of(1, 4),
-                right, DiscreteDomain.of(2, 4));
+                left, NumericDiscreteDomain.of(1, 4),
+                right, NumericDiscreteDomain.of(2, 4));
         var result = constraint.propagate(domains);
         assertThat(result).isPresent();
-        assertThat(result.get().get(left)).isEqualTo(DiscreteDomain.of(4));
-        assertThat(result.get().get(right)).isEqualTo(DiscreteDomain.of(4));
+        assertThat(result.get().get(left)).isEqualTo(NumericDiscreteDomain.of(4));
+        assertThat(result.get().get(right)).isEqualTo(NumericDiscreteDomain.of(4));
     }
 
     @Test
     void propagate_onlyOneSideNarrows() {
         var domains = Map.<Variable<?>, Domain<?>>of(
-                left, DiscreteDomain.of(1, 2, 3),
-                right, DiscreteDomain.of(2, 3));
+                left, NumericDiscreteDomain.of(1, 2, 3),
+                right, NumericDiscreteDomain.of(2, 3));
         var result = constraint.propagate(domains);
         assertThat(result).isPresent();
-        assertThat(result.get().get(left)).isEqualTo(DiscreteDomain.of(2, 3));
+        assertThat(result.get().get(left)).isEqualTo(NumericDiscreteDomain.of(2, 3));
         assertThat(result.get()).doesNotContainKey(right);
     }
 
     @Test
     void propagate_intersectionAlreadyEqual_returnsEmptyMap() {
         var domains = Map.<Variable<?>, Domain<?>>of(
-                left, DiscreteDomain.of(1, 2),
-                right, DiscreteDomain.of(1, 2));
+                left, NumericDiscreteDomain.of(1, 2),
+                right, NumericDiscreteDomain.of(1, 2));
         var result = constraint.propagate(domains);
         assertThat(result).isPresent();
         assertThat(result.get()).isEmpty();
@@ -109,8 +110,8 @@ public class BinaryEqualsConstraintTest {
     @Test
     void propagate_disjointDomains_infeasible() {
         var domains = Map.<Variable<?>, Domain<?>>of(
-                left, DiscreteDomain.of(1, 2),
-                right, DiscreteDomain.of(3, 4));
+                left, NumericDiscreteDomain.of(1, 2),
+                right, NumericDiscreteDomain.of(3, 4));
         assertThat(constraint.propagate(domains)).isEmpty();
     }
 
@@ -119,8 +120,8 @@ public class BinaryEqualsConstraintTest {
     @Test
     void propagateWithReasons_feasible_returnsEmptyReason() {
         var domains = Map.<Variable<?>, Domain<?>>of(
-                left, DiscreteDomain.of(1, 4),
-                right, DiscreteDomain.of(2, 4));
+                left, NumericDiscreteDomain.of(1, 4),
+                right, NumericDiscreteDomain.of(2, 4));
         var result = constraint.propagateWithReasons(domains);
         assertThat(result.isInfeasible()).isFalse();
     }
@@ -128,8 +129,8 @@ public class BinaryEqualsConstraintTest {
     @Test
     void propagateWithReasons_infeasible_citesBothSidesExactValueSets() {
         var domains = Map.<Variable<?>, Domain<?>>of(
-                left, DiscreteDomain.of(1, 2),
-                right, DiscreteDomain.of(3, 4));
+                left, NumericDiscreteDomain.of(1, 2),
+                right, NumericDiscreteDomain.of(3, 4));
         var result = constraint.propagateWithReasons(domains);
         assertThat(result.isInfeasible()).isTrue();
         assertThat(result.reason()).isEqualTo(ValueSetNogoodConstraint.of(Map.of(

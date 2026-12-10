@@ -153,7 +153,7 @@ public class ReifiedConstraintTest {
         val rc = ReifiedConstraint.of(B, BODY);
         Map<Variable<?>, Domain<?>> domains = Map.of(B, FALSE_DOM, X, IntRangeDomain.of(1, 5));
         assertThat(rc.propagate(domains)).hasValueSatisfying(updates ->
-                assertThat(updates).containsEntry(X, io.github.rcrida.jcsp.domains.DiscreteDomain.of(1, 2, 4, 5)));
+                assertThat(updates).containsEntry(X, io.github.rcrida.jcsp.domains.NumericDiscreteDomain.of(1, 2, 4, 5)));
     }
 
     @Test

@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
@@ -98,7 +99,7 @@ class BinaryTableSupportTest {
         double keep = random.nextDouble();
         for (int value = min; value <= max; value++) if (random.nextDouble() < keep) values.add(value);
         if (values.isEmpty()) values.add(min + random.nextInt(max - min + 1));
-        return DiscreteDomain.of(values.toArray(new Integer[0]));
+        return NumericDiscreteDomain.of(values.toArray(new Integer[0]));
     }
 
     private static Map<Variable<?>, Set<Object>> values(Map<Variable<?>, Domain<?>> domains) {

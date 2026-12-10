@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.constraints.LogicOperator;
 import io.github.rcrida.jcsp.constraints.Operator;
@@ -546,7 +547,7 @@ class RelationLogicConstraintTest {
     // --- propagate(): neither decided, a value that decides the connective false on its own ---
 
     private static Domain<Integer> values(Integer... values) {
-        return DiscreteDomain.of(values);
+        return NumericDiscreteDomain.of(values);
     }
 
     private static RelationLogicConstraint.VariableLiteral literal(Variable<Integer> left, Operator operator, Variable<Integer> right) {

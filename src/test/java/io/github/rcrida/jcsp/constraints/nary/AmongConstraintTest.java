@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.constraints.Operator;
@@ -223,7 +224,7 @@ public class AmongConstraintTest {
         // maxCount=0 < 2, but neither impossible variable is pinned to a specific value.
         Variable<Integer> i1 = F.create("i1_among"), i2 = F.create("i2_among");
         var sInt = Set.of(1, 2);
-        var outS = DiscreteDomain.of(3, 4);
+        var outS = NumericDiscreteDomain.of(3, 4);
         var c = AmongConstraint.of(Set.of(i1, i2), sInt, Operator.EQ, 2);
         var result = c.propagateWithReasons(Map.of(i1, outS, i2, outS));
         assertThat(result.isInfeasible()).isTrue();

@@ -173,7 +173,7 @@ public class MinVariableConstraintTest {
         // anywhere satisfies min(a,b)==4.
         Variable<Integer> a = F.create("a_mnv_gap"), b = F.create("b_mnv_gap"), t = F.create("t_mnv_gap");
         var domains = Map.<Variable<?>, Domain<?>>of(
-                a, DiscreteDomain.of(2, 3, 5, 6), b, IntRangeDomain.of(5, 8), t, IntRangeDomain.of(4, 4));
+                a, NumericDiscreteDomain.of(2, 3, 5, 6), b, IntRangeDomain.of(5, 8), t, IntRangeDomain.of(4, 4));
         assertThat(MinVariableConstraint.of(Set.of(a, b), Operator.EQ, t).propagate(domains)).isEmpty();
     }
 
@@ -188,11 +188,11 @@ public class MinVariableConstraintTest {
         // just via target's true achievable-coverage min (4) rather than its raw domain min (3).
         Variable<Integer> a = F.create("a_mnv_cov1"), b = F.create("b_mnv_cov1"), t = F.create("t_mnv_cov1");
         var domains = Map.<Variable<?>, Domain<?>>of(
-                a, DiscreteDomain.of(2, 4, 6), b, DiscreteDomain.of(2, 4, 6), t, DiscreteDomain.of(3, 4, 5));
+                a, NumericDiscreteDomain.of(2, 4, 6), b, NumericDiscreteDomain.of(2, 4, 6), t, NumericDiscreteDomain.of(3, 4, 5));
         var result = MinVariableConstraint.of(Set.of(a, b), Operator.EQ, t).propagate(domains).orElseThrow();
-        assertThat(result.get(t)).isEqualTo(DiscreteDomain.of(4));
-        assertThat(result.get(a)).isEqualTo(DiscreteDomain.of(4, 6));
-        assertThat(result.get(b)).isEqualTo(DiscreteDomain.of(4, 6));
+        assertThat(result.get(t)).isEqualTo(NumericDiscreteDomain.of(4));
+        assertThat(result.get(a)).isEqualTo(NumericDiscreteDomain.of(4, 6));
+        assertThat(result.get(b)).isEqualTo(NumericDiscreteDomain.of(4, 6));
     }
 
     @Test void propagate_eq_discreteDomain_coverageFiltersUnsupportedVariableValue() {
@@ -201,9 +201,9 @@ public class MinVariableConstraintTest {
         // bounds consistency (which only clips a's min up to t's own min, 1) would never remove it.
         Variable<Integer> a = F.create("a_mnv_cov2"), b = F.create("b_mnv_cov2"), t = F.create("t_mnv_cov2");
         var domains = Map.<Variable<?>, Domain<?>>of(
-                a, DiscreteDomain.of(1, 5, 8), b, DiscreteDomain.of(7, 8), t, DiscreteDomain.of(1, 8));
+                a, NumericDiscreteDomain.of(1, 5, 8), b, NumericDiscreteDomain.of(7, 8), t, NumericDiscreteDomain.of(1, 8));
         var result = MinVariableConstraint.of(Set.of(a, b), Operator.EQ, t).propagate(domains).orElseThrow();
-        assertThat(result.get(a)).isEqualTo(DiscreteDomain.of(1, 8));
+        assertThat(result.get(a)).isEqualTo(NumericDiscreteDomain.of(1, 8));
         assertThat(result).doesNotContainKey(b);
         assertThat(result).doesNotContainKey(t);
     }
@@ -214,7 +214,7 @@ public class MinVariableConstraintTest {
         // in both stays supported.
         Variable<Integer> a = F.create("a_mnv_cov3"), b = F.create("b_mnv_cov3"), t = F.create("t_mnv_cov3");
         var domains = Map.<Variable<?>, Domain<?>>of(
-                a, DiscreteDomain.of(1, 9), b, DiscreteDomain.of(1, 2), t, DiscreteDomain.of(1));
+                a, NumericDiscreteDomain.of(1, 9), b, NumericDiscreteDomain.of(1, 2), t, NumericDiscreteDomain.of(1));
         var result = MinVariableConstraint.of(Set.of(a, b), Operator.EQ, t).propagate(domains).orElseThrow();
         assertThat(result).isEmpty();
     }
@@ -226,9 +226,9 @@ public class MinVariableConstraintTest {
         // direct membership in tSet (value 1) supported.
         Variable<Integer> a = F.create("a_mnv_cov4"), b = F.create("b_mnv_cov4"), t = F.create("t_mnv_cov4");
         var domains = Map.<Variable<?>, Domain<?>>of(
-                a, DiscreteDomain.of(1, 8), b, DiscreteDomain.of(9), t, DiscreteDomain.of(1));
+                a, NumericDiscreteDomain.of(1, 8), b, NumericDiscreteDomain.of(9), t, NumericDiscreteDomain.of(1));
         var result = MinVariableConstraint.of(Set.of(a, b), Operator.EQ, t).propagate(domains).orElseThrow();
-        assertThat(result.get(a)).isEqualTo(DiscreteDomain.of(1));
+        assertThat(result.get(a)).isEqualTo(NumericDiscreteDomain.of(1));
         assertThat(result).doesNotContainKey(b);
         assertThat(result).doesNotContainKey(t);
     }
@@ -239,9 +239,9 @@ public class MinVariableConstraintTest {
         // IntervalDomain-based EQ test above already exercises).
         Variable<Double> x = F.create("x_mnv_cov5"), y = F.create("y_mnv_cov5"), t = F.create("t_mnv_cov5");
         var domains = Map.<Variable<?>, Domain<?>>of(
-                x, IntervalDomain.of(3, 10), y, IntervalDomain.of(4, 9), t, DiscreteDomain.of(0.0, 3.0, 20.0));
+                x, IntervalDomain.of(3, 10), y, IntervalDomain.of(4, 9), t, NumericDiscreteDomain.of(0.0, 3.0, 20.0));
         var result = MinVariableConstraint.of(Set.of(x, y), Operator.EQ, t).propagate(domains).orElseThrow();
-        assertThat(result.get(t)).isEqualTo(DiscreteDomain.of(3.0));
+        assertThat(result.get(t)).isEqualTo(NumericDiscreteDomain.of(3.0));
     }
 
     @Test void propagate_eq_maxedVariableContinuous_boundsOnlyPath_discreteGapForcesEmpty() {
@@ -252,7 +252,7 @@ public class MinVariableConstraintTest {
         // 4 isn't actually present in a's discrete domain.
         Variable<Double> a = F.create("a_mnv_cov6"), x = F.create("x_mnv_cov6"), t = F.create("t_mnv_cov6");
         var domains = Map.<Variable<?>, Domain<?>>of(
-                a, DiscreteDomain.of(2.0, 3.0, 5.0, 6.0), x, IntervalDomain.of(5, 8), t, DiscreteDomain.of(4.0));
+                a, NumericDiscreteDomain.of(2.0, 3.0, 5.0, 6.0), x, IntervalDomain.of(5, 8), t, NumericDiscreteDomain.of(4.0));
         assertThat(MinVariableConstraint.of(Set.of(a, x), Operator.EQ, t).propagate(domains)).isEmpty();
     }
 
@@ -262,7 +262,7 @@ public class MinVariableConstraintTest {
         // achievable target set is empty.
         Variable<Integer> a = F.create("a_mnv_cov7"), b = F.create("b_mnv_cov7"), t = F.create("t_mnv_cov7");
         var domains = Map.<Variable<?>, Domain<?>>of(
-                a, DiscreteDomain.of(2, 4, 6), b, DiscreteDomain.of(2, 4, 6), t, DiscreteDomain.of(3, 5));
+                a, NumericDiscreteDomain.of(2, 4, 6), b, NumericDiscreteDomain.of(2, 4, 6), t, NumericDiscreteDomain.of(3, 5));
         assertThat(MinVariableConstraint.of(Set.of(a, b), Operator.EQ, t).propagate(domains)).isEmpty();
     }
 
@@ -294,7 +294,7 @@ public class MinVariableConstraintTest {
 
     @Test void explainInfeasible_gappedNonSingletonDomain_citesExactValueSet() {
         Variable<Integer> a = F.create("a_mnv_r3"), b = F.create("b_mnv_r3"), t = F.create("t_mnv_r3");
-        var domains = Map.<Variable<?>, Domain<?>>of(a, IntRangeDomain.of(0, 0), b, DiscreteDomain.of(1, 3), t, IntRangeDomain.of(1000, 1000));
+        var domains = Map.<Variable<?>, Domain<?>>of(a, IntRangeDomain.of(0, 0), b, NumericDiscreteDomain.of(1, 3), t, IntRangeDomain.of(1000, 1000));
         var result = MinVariableConstraint.of(Set.of(a, b), Operator.GEQ, t).propagateWithReasons(domains);
         assertThat(result.isInfeasible()).isTrue();
         assertThat(result.reason()).isEqualTo(ValueSetNogoodConstraint.of(Map.of(
@@ -308,7 +308,7 @@ public class MinVariableConstraintTest {
         // fall through to citing every variable's exact current value set instead of Optional.empty().
         Variable<Integer> a = F.create("a_mnv_cov7r"), b = F.create("b_mnv_cov7r"), t = F.create("t_mnv_cov7r");
         var domains = Map.<Variable<?>, Domain<?>>of(
-                a, DiscreteDomain.of(2, 4, 6), b, DiscreteDomain.of(2, 4, 6), t, DiscreteDomain.of(3, 5));
+                a, NumericDiscreteDomain.of(2, 4, 6), b, NumericDiscreteDomain.of(2, 4, 6), t, NumericDiscreteDomain.of(3, 5));
         var result = MinVariableConstraint.of(Set.of(a, b), Operator.EQ, t).propagateWithReasons(domains);
         assertThat(result.isInfeasible()).isTrue();
         assertThat(result.reason()).isEqualTo(ValueSetNogoodConstraint.of(Map.of(

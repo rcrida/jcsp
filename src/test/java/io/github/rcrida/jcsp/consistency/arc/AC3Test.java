@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.consistency.arc;
 
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.constraints.binary.Arc;
 import io.github.rcrida.jcsp.solver.propagation.FixpointPropagation;
 import lombok.val;
@@ -61,8 +62,8 @@ public class AC3Test {
         System.out.println(problem);
         val arcConstrainedProblem = AC3.INSTANCE.apply(problem).get();
         System.out.println(arcConstrainedProblem);
-        assertThat(arcConstrainedProblem.getVariableDomains().get(left)).isEqualTo(DiscreteDomain.of(0, 1, 2, 3));
-        assertThat(arcConstrainedProblem.getVariableDomains().get(right)).isEqualTo(DiscreteDomain.of(0, 1, 4, 9));
+        assertThat(arcConstrainedProblem.getVariableDomains().get(left)).isEqualTo(NumericDiscreteDomain.of(0, 1, 2, 3));
+        assertThat(arcConstrainedProblem.getVariableDomains().get(right)).isEqualTo(NumericDiscreteDomain.of(0, 1, 4, 9));
     }
 
     @Test
@@ -86,7 +87,7 @@ public class AC3Test {
                 cancellation);
 
         assertThat(narrowed).contains(Set.of(left, right));
-        assertThat(running.get(left)).isEqualTo(DiscreteDomain.of(0, 2));
+        assertThat(running.get(left)).isEqualTo(NumericDiscreteDomain.of(0, 2));
         assertThat(stopped).contains(Set.of());
         assertThat(cancelled).isEmpty();
     }
@@ -250,7 +251,7 @@ public class AC3Test {
         // AC3 passes the first instanceof check (from IS discrete) but skips at the second (to is not).
         Variable<Double> d = variableFactory.create("d_ac3b");
         Variable<Double> c = variableFactory.create("c_ac3b");
-        var discreteDoubleDomain = DiscreteDomain.of(2.0, 5.0);
+        var discreteDoubleDomain = NumericDiscreteDomain.of(2.0, 5.0);
         var csp = ConstraintSatisfactionProblem.builder()
                 .variableDomain(d, discreteDoubleDomain)
                 .variableDomain(c, IntervalDomain.of(0.0, 10.0))

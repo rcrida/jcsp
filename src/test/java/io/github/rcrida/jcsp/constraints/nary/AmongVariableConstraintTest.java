@@ -77,14 +77,14 @@ public class AmongVariableConstraintTest {
 
     @Test void propagate_lt_returnsEmptyMap() {
         var result = of(Operator.LT).propagate(domains(
-                IntRangeDomain.of(5, 5), DiscreteDomain.of(5, 7), IntRangeDomain.of(3, 3), IntRangeDomain.of(0, 3)));
+                IntRangeDomain.of(5, 5), NumericDiscreteDomain.of(5, 7), IntRangeDomain.of(3, 3), IntRangeDomain.of(0, 3)));
         assertThat(result).isPresent();
         assertThat(result.get()).isEmpty();
     }
 
     @Test void propagate_neq_returnsEmptyMap() {
         var result = of(Operator.NEQ).propagate(domains(
-                IntRangeDomain.of(5, 5), DiscreteDomain.of(5, 7), IntRangeDomain.of(3, 3), IntRangeDomain.of(0, 3)));
+                IntRangeDomain.of(5, 5), NumericDiscreteDomain.of(5, 7), IntRangeDomain.of(3, 3), IntRangeDomain.of(0, 3)));
         assertThat(result).isPresent();
         assertThat(result.get()).isEmpty();
     }
@@ -96,7 +96,7 @@ public class AmongVariableConstraintTest {
         // definiteCount=1, maxCount=2. target=[0,1]: lower bound raised to 1; since
         // definiteCount(1)==tHi(1), {5,6} values are removed from V2's domain.
         var result = of(Operator.LEQ).propagate(domains(
-                IntRangeDomain.of(5, 5), DiscreteDomain.of(5, 7), IntRangeDomain.of(3, 3), IntRangeDomain.of(0, 1)
+                IntRangeDomain.of(5, 5), NumericDiscreteDomain.of(5, 7), IntRangeDomain.of(3, 3), IntRangeDomain.of(0, 1)
         )).orElseThrow();
         var t = (DiscreteDomain<Integer>) result.get(T);
         assertThat(t.toList()).containsExactly(1);
@@ -106,7 +106,7 @@ public class AmongVariableConstraintTest {
 
     @Test void propagate_leq_noChangeWhenAlreadyConsistent() {
         var result = of(Operator.LEQ).propagate(domains(
-                DiscreteDomain.of(5, 7), DiscreteDomain.of(5, 7), DiscreteDomain.of(5, 7), IntRangeDomain.of(0, 3)
+                NumericDiscreteDomain.of(5, 7), NumericDiscreteDomain.of(5, 7), NumericDiscreteDomain.of(5, 7), IntRangeDomain.of(0, 3)
         )).orElseThrow();
         assertThat(result).isEmpty();
     }
@@ -121,7 +121,7 @@ public class AmongVariableConstraintTest {
 
     @Test void propagate_geq_narrowsTargetUpperBoundAndForcesPossible() {
         var result = of(Operator.GEQ).propagate(domains(
-                IntRangeDomain.of(5, 5), DiscreteDomain.of(5, 7), IntRangeDomain.of(3, 3), IntRangeDomain.of(2, 5)
+                IntRangeDomain.of(5, 5), NumericDiscreteDomain.of(5, 7), IntRangeDomain.of(3, 3), IntRangeDomain.of(2, 5)
         )).orElseThrow();
         var t = (DiscreteDomain<Integer>) result.get(T);
         assertThat(t.toList()).containsExactly(2);
@@ -131,7 +131,7 @@ public class AmongVariableConstraintTest {
 
     @Test void propagate_geq_noChangeWhenAlreadyConsistent() {
         var result = of(Operator.GEQ).propagate(domains(
-                DiscreteDomain.of(5, 7), DiscreteDomain.of(5, 7), DiscreteDomain.of(5, 7), IntRangeDomain.of(0, 3)
+                NumericDiscreteDomain.of(5, 7), NumericDiscreteDomain.of(5, 7), NumericDiscreteDomain.of(5, 7), IntRangeDomain.of(0, 3)
         )).orElseThrow();
         assertThat(result).isEmpty();
     }
@@ -146,7 +146,7 @@ public class AmongVariableConstraintTest {
 
     @Test void propagate_eq_narrowsTargetBothDirections() {
         var result = of(Operator.EQ).propagate(domains(
-                IntRangeDomain.of(5, 5), DiscreteDomain.of(5, 7), IntRangeDomain.of(3, 3), IntRangeDomain.of(0, 5)
+                IntRangeDomain.of(5, 5), NumericDiscreteDomain.of(5, 7), IntRangeDomain.of(3, 3), IntRangeDomain.of(0, 5)
         )).orElseThrow();
         var t = (DiscreteDomain<Integer>) result.get(T);
         assertThat(t.toList()).containsExactlyInAnyOrder(1, 2);
@@ -168,7 +168,7 @@ public class AmongVariableConstraintTest {
 
     @Test void propagateWithReasons_feasible_returnsEmptyReason() {
         var result = of(Operator.LEQ).propagateWithReasons(domains(
-                DiscreteDomain.of(5, 7), DiscreteDomain.of(5, 7), DiscreteDomain.of(5, 7), IntRangeDomain.of(0, 3)
+                NumericDiscreteDomain.of(5, 7), NumericDiscreteDomain.of(5, 7), NumericDiscreteDomain.of(5, 7), IntRangeDomain.of(0, 3)
         ));
         assertThat(result.isInfeasible()).isFalse();
         assertThat(result.reason()).isNull();
@@ -176,7 +176,7 @@ public class AmongVariableConstraintTest {
 
     @Test void explainInfeasible_calledDirectlyOnFeasibleDomains_returnsEmpty() {
         var result = of(Operator.EQ).explainInfeasible(domains(
-                DiscreteDomain.of(5, 7), DiscreteDomain.of(5, 7), DiscreteDomain.of(5, 7), IntRangeDomain.of(0, 3)
+                NumericDiscreteDomain.of(5, 7), NumericDiscreteDomain.of(5, 7), NumericDiscreteDomain.of(5, 7), IntRangeDomain.of(0, 3)
         ));
         assertThat(result).isEmpty();
     }
@@ -191,7 +191,7 @@ public class AmongVariableConstraintTest {
 
     @Test void explainInfeasible_leq_targetNotSingleton_fallsThroughToEmpty() {
         var result = of(Operator.LEQ).propagateWithReasons(domains(
-                IntRangeDomain.of(5, 5), IntRangeDomain.of(6, 6), IntRangeDomain.of(3, 3), DiscreteDomain.of(0, 1)
+                IntRangeDomain.of(5, 5), IntRangeDomain.of(6, 6), IntRangeDomain.of(3, 3), NumericDiscreteDomain.of(0, 1)
         ));
         assertThat(result.isInfeasible()).isTrue();
         assertThat(result.reason()).isNull();
@@ -207,7 +207,7 @@ public class AmongVariableConstraintTest {
 
     @Test void explainInfeasible_geq_targetNotSingleton_fallsThroughToEmpty() {
         var result = of(Operator.GEQ).propagateWithReasons(domains(
-                IntRangeDomain.of(1, 1), IntRangeDomain.of(2, 2), IntRangeDomain.of(3, 3), DiscreteDomain.of(4, 5)
+                IntRangeDomain.of(1, 1), IntRangeDomain.of(2, 2), IntRangeDomain.of(3, 3), NumericDiscreteDomain.of(4, 5)
         ));
         assertThat(result.isInfeasible()).isTrue();
         assertThat(result.reason()).isNull();

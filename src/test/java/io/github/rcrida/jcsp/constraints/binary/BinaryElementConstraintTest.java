@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.binary;
 
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
@@ -54,7 +55,7 @@ public class BinaryElementConstraintTest {
         List<Integer> values = new ArrayList<>();
         for (int v = min; v <= max; v++) if (random.nextBoolean()) values.add(v);
         if (values.isEmpty()) values.add(min);
-        return DiscreteDomain.of(values.toArray(Integer[]::new));
+        return NumericDiscreteDomain.of(values.toArray(Integer[]::new));
     }
 
     @Test

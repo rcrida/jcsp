@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.domains.ObjectDomains;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
@@ -202,7 +203,7 @@ public class MaxVariableConstraintTest {
         //     (no 3 in {0,1,2}) -> infeasible.
         Variable<Integer> a = F.create("a_mv_gap"), b = F.create("b_mv_gap"), t = F.create("t_mv_gap");
         var domains = Map.<Variable<?>, Domain<?>>of(
-                a, DiscreteDomain.of(0, 1, 2, 4), b, IntRangeDomain.of(0, 2), t, IntRangeDomain.of(3, 3));
+                a, NumericDiscreteDomain.of(0, 1, 2, 4), b, IntRangeDomain.of(0, 2), t, IntRangeDomain.of(3, 3));
         assertThat(MaxVariableConstraint.of(Set.of(a, b), Operator.EQ, t).propagate(domains)).isEmpty();
     }
 
@@ -217,11 +218,11 @@ public class MaxVariableConstraintTest {
         // just via target's true achievable-coverage max (4) rather than its raw domain max (5).
         Variable<Integer> a = F.create("a_mv_cov1"), b = F.create("b_mv_cov1"), t = F.create("t_mv_cov1");
         var domains = Map.<Variable<?>, Domain<?>>of(
-                a, DiscreteDomain.of(2, 4, 6), b, DiscreteDomain.of(2, 4, 6), t, DiscreteDomain.of(3, 4, 5));
+                a, NumericDiscreteDomain.of(2, 4, 6), b, NumericDiscreteDomain.of(2, 4, 6), t, NumericDiscreteDomain.of(3, 4, 5));
         var result = MaxVariableConstraint.of(Set.of(a, b), Operator.EQ, t).propagate(domains).orElseThrow();
-        assertThat(result.get(t)).isEqualTo(DiscreteDomain.of(4));
-        assertThat(result.get(a)).isEqualTo(DiscreteDomain.of(2, 4));
-        assertThat(result.get(b)).isEqualTo(DiscreteDomain.of(2, 4));
+        assertThat(result.get(t)).isEqualTo(NumericDiscreteDomain.of(4));
+        assertThat(result.get(a)).isEqualTo(NumericDiscreteDomain.of(2, 4));
+        assertThat(result.get(b)).isEqualTo(NumericDiscreteDomain.of(2, 4));
     }
 
     @Test void propagate_eq_discreteDomain_coverageFiltersUnsupportedVariableValue() {
@@ -230,9 +231,9 @@ public class MaxVariableConstraintTest {
         // consistency (which only clips a's max down to t's own max, 9) would never remove it.
         Variable<Integer> a = F.create("a_mv_cov2"), b = F.create("b_mv_cov2"), t = F.create("t_mv_cov2");
         var domains = Map.<Variable<?>, Domain<?>>of(
-                a, DiscreteDomain.of(2, 5, 9), b, DiscreteDomain.of(1, 2), t, DiscreteDomain.of(2, 9));
+                a, NumericDiscreteDomain.of(2, 5, 9), b, NumericDiscreteDomain.of(1, 2), t, NumericDiscreteDomain.of(2, 9));
         var result = MaxVariableConstraint.of(Set.of(a, b), Operator.EQ, t).propagate(domains).orElseThrow();
-        assertThat(result.get(a)).isEqualTo(DiscreteDomain.of(2, 9));
+        assertThat(result.get(a)).isEqualTo(NumericDiscreteDomain.of(2, 9));
         assertThat(result).doesNotContainKey(b);
         assertThat(result).doesNotContainKey(t);
     }
@@ -242,7 +243,7 @@ public class MaxVariableConstraintTest {
         // narrows beyond t's own membership; every existing value in both stays supported.
         Variable<Integer> a = F.create("a_mv_cov3"), b = F.create("b_mv_cov3"), t = F.create("t_mv_cov3");
         var domains = Map.<Variable<?>, Domain<?>>of(
-                a, DiscreteDomain.of(1, 9), b, DiscreteDomain.of(2, 9), t, DiscreteDomain.of(9));
+                a, NumericDiscreteDomain.of(1, 9), b, NumericDiscreteDomain.of(2, 9), t, NumericDiscreteDomain.of(9));
         var result = MaxVariableConstraint.of(Set.of(a, b), Operator.EQ, t).propagate(domains).orElseThrow();
         assertThat(result).isEmpty();
     }
@@ -253,9 +254,9 @@ public class MaxVariableConstraintTest {
         // NEGATIVE_INFINITY, leaving only a's own direct membership in tSet (value 9) supported.
         Variable<Integer> a = F.create("a_mv_cov4"), b = F.create("b_mv_cov4"), t = F.create("t_mv_cov4");
         var domains = Map.<Variable<?>, Domain<?>>of(
-                a, DiscreteDomain.of(2, 9), b, DiscreteDomain.of(1), t, DiscreteDomain.of(9));
+                a, NumericDiscreteDomain.of(2, 9), b, NumericDiscreteDomain.of(1), t, NumericDiscreteDomain.of(9));
         var result = MaxVariableConstraint.of(Set.of(a, b), Operator.EQ, t).propagate(domains).orElseThrow();
-        assertThat(result.get(a)).isEqualTo(DiscreteDomain.of(9));
+        assertThat(result.get(a)).isEqualTo(NumericDiscreteDomain.of(9));
         assertThat(result).doesNotContainKey(b);
         assertThat(result).doesNotContainKey(t);
     }
@@ -265,9 +266,9 @@ public class MaxVariableConstraintTest {
         // on the old bounds-only path (a distinct sub-branch from the target-continuous case above).
         Variable<Double> x = F.create("x_mv_cov5"), y = F.create("y_mv_cov5"), t = F.create("t_mv_cov5");
         var domains = Map.<Variable<?>, Domain<?>>of(
-                x, IntervalDomain.of(3, 10), y, IntervalDomain.of(4, 8), t, DiscreteDomain.of(4.0, 10.0, 20.0));
+                x, IntervalDomain.of(3, 10), y, IntervalDomain.of(4, 8), t, NumericDiscreteDomain.of(4.0, 10.0, 20.0));
         var result = MaxVariableConstraint.of(Set.of(x, y), Operator.EQ, t).propagate(domains).orElseThrow();
-        assertThat(result.get(t)).isEqualTo(DiscreteDomain.of(4.0, 10.0));
+        assertThat(result.get(t)).isEqualTo(NumericDiscreteDomain.of(4.0, 10.0));
     }
 
     @Test void propagate_eq_maxedVariableContinuous_boundsOnlyPath_discreteGapForcesEmpty() {
@@ -278,7 +279,7 @@ public class MaxVariableConstraintTest {
         // 3 isn't actually present in a's discrete domain.
         Variable<Double> a = F.create("a_mv_cov6"), x = F.create("x_mv_cov6"), t = F.create("t_mv_cov6");
         var domains = Map.<Variable<?>, Domain<?>>of(
-                a, DiscreteDomain.of(0.0, 1.0, 2.0, 4.0), x, IntervalDomain.of(0, 2), t, DiscreteDomain.of(3.0));
+                a, NumericDiscreteDomain.of(0.0, 1.0, 2.0, 4.0), x, IntervalDomain.of(0, 2), t, NumericDiscreteDomain.of(3.0));
         assertThat(MaxVariableConstraint.of(Set.of(a, x), Operator.EQ, t).propagate(domains)).isEmpty();
     }
 
@@ -288,7 +289,7 @@ public class MaxVariableConstraintTest {
         // ever produce even maxima), so the achievable target set (tSet) is empty.
         Variable<Integer> a = F.create("a_mv_cov7"), b = F.create("b_mv_cov7"), t = F.create("t_mv_cov7");
         var domains = Map.<Variable<?>, Domain<?>>of(
-                a, DiscreteDomain.of(2, 4, 6), b, DiscreteDomain.of(2, 4, 6), t, DiscreteDomain.of(3, 5));
+                a, NumericDiscreteDomain.of(2, 4, 6), b, NumericDiscreteDomain.of(2, 4, 6), t, NumericDiscreteDomain.of(3, 5));
         assertThat(MaxVariableConstraint.of(Set.of(a, b), Operator.EQ, t).propagate(domains)).isEmpty();
     }
 
@@ -320,7 +321,7 @@ public class MaxVariableConstraintTest {
 
     @Test void explainInfeasible_gappedNonSingletonDomain_citesExactValueSet() {
         Variable<Integer> a = F.create("a_mv_r3"), b = F.create("b_mv_r3"), t = F.create("t_mv_r3");
-        var domains = Map.<Variable<?>, Domain<?>>of(a, IntRangeDomain.of(1000, 1000), b, DiscreteDomain.of(1, 3), t, IntRangeDomain.of(0, 0));
+        var domains = Map.<Variable<?>, Domain<?>>of(a, IntRangeDomain.of(1000, 1000), b, NumericDiscreteDomain.of(1, 3), t, IntRangeDomain.of(0, 0));
         var result = MaxVariableConstraint.of(Set.of(a, b), Operator.LEQ, t).propagateWithReasons(domains);
         assertThat(result.isInfeasible()).isTrue();
         assertThat(result.reason()).isEqualTo(ValueSetNogoodConstraint.of(Map.of(
@@ -334,7 +335,7 @@ public class MaxVariableConstraintTest {
         // fall through to citing every variable's exact current value set instead of Optional.empty().
         Variable<Integer> a = F.create("a_mv_cov7r"), b = F.create("b_mv_cov7r"), t = F.create("t_mv_cov7r");
         var domains = Map.<Variable<?>, Domain<?>>of(
-                a, DiscreteDomain.of(2, 4, 6), b, DiscreteDomain.of(2, 4, 6), t, DiscreteDomain.of(3, 5));
+                a, NumericDiscreteDomain.of(2, 4, 6), b, NumericDiscreteDomain.of(2, 4, 6), t, NumericDiscreteDomain.of(3, 5));
         var result = MaxVariableConstraint.of(Set.of(a, b), Operator.EQ, t).propagateWithReasons(domains);
         assertThat(result.isInfeasible()).isTrue();
         assertThat(result.reason()).isEqualTo(ValueSetNogoodConstraint.of(Map.of(
@@ -348,5 +349,15 @@ public class MaxVariableConstraintTest {
         Map<Variable<?>, Domain<?>> domains = Map.of(
                 X, IntervalDomain.of(1.0, 2.0), Y, IntervalDomain.of(1.0, 2.0), T, NumericDiscreteDomain.of(0.0, 5.0));
         assertThat(of(Operator.EQ).propagate(domains)).isEmpty();
+    }
+
+    @Test
+    void propagate_eq_aDiscreteDomainThatIsNotNumeric_isPropagatedLikeANumericOne() {
+        Variable<Integer> a = F.create("a_od"), b = F.create("b_od"), t = F.create("t_od");
+        var max = MaxVariableConstraint.of(Set.of(a, b), Operator.EQ, t);
+        Map<Variable<?>, Domain<?>> object = Map.of(a, ObjectDomains.holding(1, 3), b, IntRangeDomain.of(1, 2), t, IntRangeDomain.of(1, 3));
+        Map<Variable<?>, Domain<?>> numeric = Map.of(a, NumericDiscreteDomain.of(1, 3), b, IntRangeDomain.of(1, 2), t, IntRangeDomain.of(1, 3));
+
+        assertThat(max.propagate(object)).isEqualTo(max.propagate(numeric));
     }
 }

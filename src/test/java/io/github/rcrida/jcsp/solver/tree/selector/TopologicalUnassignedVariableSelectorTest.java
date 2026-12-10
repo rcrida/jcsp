@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.solver.tree.selector;
 
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.constraints.binary.Arc;
@@ -20,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 public class TopologicalUnassignedVariableSelectorTest {
     static final Variable.Factory FACTORY = new Variable.Factory();
-    static final Domain<Integer> DOMAIN = DiscreteDomain.of(1, 2, 3);
+    static final Domain<Integer> DOMAIN = NumericDiscreteDomain.of(1, 2, 3);
     static final Variable<Integer> A = FACTORY.create("A");
     static final Variable<Integer> B = FACTORY.create("B");
     static final List<Arc> ARCS = List.of(Arc.of(A, B));

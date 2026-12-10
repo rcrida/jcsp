@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.solver.propagation;
 
+import io.github.rcrida.jcsp.domains.NumericSingletonDomain;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.constraints.Operator;
@@ -78,7 +79,7 @@ class IncrementalPropagationTest {
     private static Domain<?> narrow(DiscreteDomain<?> domain, Random random) {
         List<?> values = domain.toList();
         Object chosen = values.get(random.nextInt(values.size()));
-        if (random.nextBoolean()) return DiscreteDomain.of(chosen);
+        if (random.nextBoolean()) return chosen instanceof Number number ? NumericSingletonDomain.of(number) : DiscreteDomain.of(chosen);
         @SuppressWarnings("unchecked")
         DiscreteDomain.Builder<Object> builder = (DiscreteDomain.Builder<Object>) domain.toBuilder();
         return builder.delete(chosen).build();

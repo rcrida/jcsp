@@ -60,10 +60,10 @@ public class AllDiffConstraintTest {
         for (int i = 0; i < n; i++) {
             Variable<Integer> x = factory.create("x" + i);
             xs.add(x);
-            domains.put(x, io.github.rcrida.jcsp.domains.DiscreteDomain.of(i, i + 1));
+            domains.put(x, io.github.rcrida.jcsp.domains.NumericDiscreteDomain.of(i, i + 1));
         }
         Variable<Integer> y = factory.create("y");
-        domains.put(y, io.github.rcrida.jcsp.domains.DiscreteDomain.of(0));
+        domains.put(y, io.github.rcrida.jcsp.domains.NumericDiscreteDomain.of(0));
         var variables = new java.util.LinkedHashSet<Variable<Integer>>(xs);
         variables.add(y);
 
@@ -71,8 +71,8 @@ public class AllDiffConstraintTest {
 
         assertThat(narrowed).hasValueSatisfying(updates -> {
             assertThat(updates).hasSize(n);
-            assertThat(updates.get(xs.get(0))).isEqualTo(io.github.rcrida.jcsp.domains.DiscreteDomain.of(1));
-            assertThat(updates.get(xs.get(n - 1))).isEqualTo(io.github.rcrida.jcsp.domains.DiscreteDomain.of(n));
+            assertThat(updates.get(xs.get(0))).isEqualTo(io.github.rcrida.jcsp.domains.NumericDiscreteDomain.of(1));
+            assertThat(updates.get(xs.get(n - 1))).isEqualTo(io.github.rcrida.jcsp.domains.NumericDiscreteDomain.of(n));
         });
     }
 
@@ -341,7 +341,7 @@ public class AllDiffConstraintTest {
                     if (random.nextInt(3) == 0) values.add(value);
                 }
                 if (values.isEmpty()) values.add(1 + random.nextInt(7));
-                domains.put(v, DiscreteDomain.of(values.toArray(Integer[]::new)));
+                domains.put(v, NumericDiscreteDomain.of(values.toArray(Integer[]::new)));
             }
             AllDiffConstraint<Integer> cold = AllDiffConstraint.<Integer>builder().variables(Set.copyOf(vars)).build();
             var expected = cold.propagate(domains);

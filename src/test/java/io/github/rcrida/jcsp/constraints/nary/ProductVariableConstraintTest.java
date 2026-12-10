@@ -215,7 +215,7 @@ class ProductVariableConstraintTest {
         // a non-inverted range that still contains no actual present value.
         Variable<Integer> a = F.create("a_prodv_gap"), b = F.create("b_prodv_gap"), t = F.create("t_prodv_gap");
         var domains = Map.<Variable<?>, Domain<?>>of(
-                a, IntRangeDomain.of(3, 3), b, IntRangeDomain.of(3, 3), t, DiscreteDomain.of(5, 20));
+                a, IntRangeDomain.of(3, 3), b, IntRangeDomain.of(3, 3), t, NumericDiscreteDomain.of(5, 20));
         assertThat(ProductVariableConstraint.of(Set.of(a, b), Operator.EQ, t).propagate(domains)).isEmpty();
     }
 
@@ -227,7 +227,7 @@ class ProductVariableConstraintTest {
         // raises a's (already-clipped-to-{2}) domain to >=4 -- {2} has nothing >=4 -> empty.
         Variable<Integer> a = F.create("a_prodv_eqgap"), b = F.create("b_prodv_eqgap"), t = F.create("t_prodv_eqgap");
         var domains = Map.<Variable<?>, Domain<?>>of(
-                a, DiscreteDomain.of(2, 5), b, DiscreteDomain.of(1), t, DiscreteDomain.of(4));
+                a, NumericDiscreteDomain.of(2, 5), b, NumericDiscreteDomain.of(1), t, NumericDiscreteDomain.of(4));
         assertThat(ProductVariableConstraint.of(Set.of(a, b), Operator.EQ, t).propagate(domains)).isEmpty();
     }
 
@@ -247,7 +247,7 @@ class ProductVariableConstraintTest {
         // own documented behaviour for this exact shape.
         Variable<Integer> a = F.create("a_prodv_gapreason"), b = F.create("b_prodv_gapreason"), t = F.create("t_prodv_gapreason");
         var domains = Map.<Variable<?>, Domain<?>>of(
-                a, DiscreteDomain.of(2, 5), b, DiscreteDomain.of(1), t, DiscreteDomain.of(100));
+                a, NumericDiscreteDomain.of(2, 5), b, NumericDiscreteDomain.of(1), t, NumericDiscreteDomain.of(100));
         var c = ProductVariableConstraint.of(Set.of(a, b), Operator.GEQ, t);
         assertThat(c.propagate(domains)).isEmpty();
         assertThat(c.explainInfeasible(domains)).isEmpty();

@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
@@ -62,25 +63,25 @@ public class InverseConstraintTest {
         // invf[1] (j=1): value 1 would mean f[0]=2 — impossible since f[0]={1}. Remove 1.
         // invf[2] (j=2): value 1 would mean f[0]=3 — impossible. Remove 1.
         var domains = Map.<Variable<?>, Domain<?>>of(
-                f0, DiscreteDomain.of(1),
+                f0, NumericDiscreteDomain.of(1),
                 f1, domain123(), f2, domain123(),
                 g0, domain123(), g1, domain123(), g2, domain123());
         var result = constraint.propagate(domains);
         assertThat(result).isPresent();
-        assertThat(result.get().get(g1)).isEqualTo(DiscreteDomain.of(2, 3));
-        assertThat(result.get().get(g2)).isEqualTo(DiscreteDomain.of(2, 3));
+        assertThat(result.get().get(g1)).isEqualTo(NumericDiscreteDomain.of(2, 3));
+        assertThat(result.get().get(g2)).isEqualTo(NumericDiscreteDomain.of(2, 3));
     }
 
     @Test
     void propagate_removes_value_from_invf_when_absent_from_f() {
         // f0 excludes 2: invf[1] can't be 1 (that would mean f[0]=2, impossible)
         var domains = Map.<Variable<?>, Domain<?>>of(
-                f0, DiscreteDomain.of(1, 3),
+                f0, NumericDiscreteDomain.of(1, 3),
                 f1, domain123(), f2, domain123(),
                 g0, domain123(), g1, domain123(), g2, domain123());
         var result = constraint.propagate(domains);
         assertThat(result).isPresent();
-        assertThat(result.get().get(g1)).isEqualTo(DiscreteDomain.of(2, 3));
+        assertThat(result.get().get(g1)).isEqualTo(NumericDiscreteDomain.of(2, 3));
     }
 
     @Test
@@ -90,21 +91,21 @@ public class InverseConstraintTest {
         // f[2] domain: remove j=1 because 3 ∉ dom(g0={2}) → f2 becomes {2,3}
         var domains = Map.<Variable<?>, Domain<?>>of(
                 f0, domain123(), f1, domain123(), f2, domain123(),
-                g0, DiscreteDomain.of(2),
+                g0, NumericDiscreteDomain.of(2),
                 g1, domain123(), g2, domain123());
         var result = constraint.propagate(domains);
         assertThat(result).isPresent();
-        assertThat(result.get().get(f0)).isEqualTo(DiscreteDomain.of(2, 3));
-        assertThat(result.get().get(f2)).isEqualTo(DiscreteDomain.of(2, 3));
+        assertThat(result.get().get(f0)).isEqualTo(NumericDiscreteDomain.of(2, 3));
+        assertThat(result.get().get(f2)).isEqualTo(NumericDiscreteDomain.of(2, 3));
     }
 
     @Test
     void propagate_infeasible_emptyDomain() {
         // f0={1}, g0 forced empty: f[0]=1 requires invf[0]=1, but g0={2,3} → g0 would become empty
         var domains = Map.<Variable<?>, Domain<?>>of(
-                f0, DiscreteDomain.of(1),
+                f0, NumericDiscreteDomain.of(1),
                 f1, domain123(), f2, domain123(),
-                g0, DiscreteDomain.of(2, 3),
+                g0, NumericDiscreteDomain.of(2, 3),
                 g1, domain123(), g2, domain123());
         assertThat(constraint.propagate(domains)).isEmpty();
     }
@@ -121,23 +122,23 @@ public class InverseConstraintTest {
         // which neither f[0] nor f[1] has → both removed, hitting the builder non-null branch.
         // invf[0] prunes from {1,2,3} to {3}.
         var domains = Map.<Variable<?>, Domain<?>>of(
-                f0, DiscreteDomain.of(2, 3),
-                f1, DiscreteDomain.of(2, 3),
+                f0, NumericDiscreteDomain.of(2, 3),
+                f1, NumericDiscreteDomain.of(2, 3),
                 f2, domain123(),
                 g0, domain123(), g1, domain123(), g2, domain123());
         var result = constraint.propagate(domains);
         assertThat(result).isPresent();
-        assertThat(result.get().get(g0)).isEqualTo(DiscreteDomain.of(3));
+        assertThat(result.get().get(g0)).isEqualTo(NumericDiscreteDomain.of(3));
     }
 
     @Test
     void propagate_pass1_infeasible_invfBecomesEmpty() {
         // f[0]={2,3}, f[1]={2,3}, f[2]={2,3}: no f can be 1, so invf[0]={1,2} exhausted → infeasible.
         var domains = Map.<Variable<?>, Domain<?>>of(
-                f0, DiscreteDomain.of(2, 3),
-                f1, DiscreteDomain.of(2, 3),
-                f2, DiscreteDomain.of(2, 3),
-                g0, DiscreteDomain.of(1, 2),
+                f0, NumericDiscreteDomain.of(2, 3),
+                f1, NumericDiscreteDomain.of(2, 3),
+                f2, NumericDiscreteDomain.of(2, 3),
+                g0, NumericDiscreteDomain.of(1, 2),
                 g1, domain123(), g2, domain123());
         assertThat(constraint.propagate(domains)).isEmpty();
     }
@@ -149,12 +150,12 @@ public class InverseConstraintTest {
         // f[0] prunes from {1,2,3} to {3}.
         var domains = Map.<Variable<?>, Domain<?>>of(
                 f0, domain123(), f1, domain123(), f2, domain123(),
-                g0, DiscreteDomain.of(2, 3),
-                g1, DiscreteDomain.of(2, 3),
+                g0, NumericDiscreteDomain.of(2, 3),
+                g1, NumericDiscreteDomain.of(2, 3),
                 g2, domain123());
         var result = constraint.propagate(domains);
         assertThat(result).isPresent();
-        assertThat(result.get().get(f0)).isEqualTo(DiscreteDomain.of(3));
+        assertThat(result.get().get(f0)).isEqualTo(NumericDiscreteDomain.of(3));
     }
 
     // --- explainInfeasible() ---
@@ -167,9 +168,9 @@ public class InverseConstraintTest {
         // only contradictory *given* g0's narrowed {1}. Citing f0 alone would assert the globally
         // false "f0 can never be 2".
         var domains = Map.<Variable<?>, Domain<?>>of(
-                f0, DiscreteDomain.of(2),
+                f0, NumericDiscreteDomain.of(2),
                 f1, domain123(), f2, domain123(),
-                g0, DiscreteDomain.of(1),
+                g0, NumericDiscreteDomain.of(1),
                 g1, domain123(), g2, domain123());
         assertThat(constraint.propagate(domains)).isEmpty();
         assertThat(constraint.explainInfeasible(domains))
@@ -181,10 +182,10 @@ public class InverseConstraintTest {
         // Same setup as propagate_pass1_infeasible_invfBecomesEmpty: f0 and f1 (the culprits
         // excluding invf[0]'s two candidate values) are not singleton, so no reason is sound.
         var domains = Map.<Variable<?>, Domain<?>>of(
-                f0, DiscreteDomain.of(2, 3),
-                f1, DiscreteDomain.of(2, 3),
-                f2, DiscreteDomain.of(2, 3),
-                g0, DiscreteDomain.of(1, 2),
+                f0, NumericDiscreteDomain.of(2, 3),
+                f1, NumericDiscreteDomain.of(2, 3),
+                f2, NumericDiscreteDomain.of(2, 3),
+                g0, NumericDiscreteDomain.of(1, 2),
                 g1, domain123(), g2, domain123());
         assertThat(constraint.propagate(domains)).isEmpty();
         assertThat(constraint.explainInfeasible(domains)).isEmpty();
@@ -196,9 +197,9 @@ public class InverseConstraintTest {
         // value (1) unsupported by g0={2} → f0 emptied. Mirror of pass 1: the reason must cite the
         // emptied f0 alongside the culprit g0, since g0=2 is contradictory only given f0's {1}.
         var domains = Map.<Variable<?>, Domain<?>>of(
-                f0, DiscreteDomain.of(1),
+                f0, NumericDiscreteDomain.of(1),
                 f1, domain123(), f2, domain123(),
-                g0, DiscreteDomain.of(2),
+                g0, NumericDiscreteDomain.of(2),
                 g1, domain123(), g2, domain123());
         assertThat(constraint.propagate(domains)).isEmpty();
         assertThat(constraint.explainInfeasible(domains))
@@ -210,9 +211,9 @@ public class InverseConstraintTest {
         // Same setup as propagate_infeasible_emptyDomain: g0 (the culprit excluding f0's only
         // value) is not singleton, so no reason is sound.
         var domains = Map.<Variable<?>, Domain<?>>of(
-                f0, DiscreteDomain.of(1),
+                f0, NumericDiscreteDomain.of(1),
                 f1, domain123(), f2, domain123(),
-                g0, DiscreteDomain.of(2, 3),
+                g0, NumericDiscreteDomain.of(2, 3),
                 g1, domain123(), g2, domain123());
         assertThat(constraint.propagate(domains)).isEmpty();
         assertThat(constraint.explainInfeasible(domains)).isEmpty();
@@ -224,8 +225,8 @@ public class InverseConstraintTest {
         // (in both passes) without ever emptying one, so explainInfeasible finds nothing to report.
         var domains = Map.<Variable<?>, Domain<?>>of(
                 f0, domain123(), f1, domain123(), f2, domain123(),
-                g0, DiscreteDomain.of(2, 3),
-                g1, DiscreteDomain.of(2, 3),
+                g0, NumericDiscreteDomain.of(2, 3),
+                g1, NumericDiscreteDomain.of(2, 3),
                 g2, domain123());
         assertThat(constraint.propagate(domains)).isPresent();
         assertThat(constraint.explainInfeasible(domains)).isEmpty();
@@ -266,9 +267,9 @@ public class InverseConstraintTest {
     void solver_infeasible_detectsViaInverseConsistency() {
         // f0 forced to 1 but g0 forced to 2 → f[0]=1 requires invf[0]=1, contradiction
         var csp = ConstraintSatisfactionProblem.builder()
-                .variableDomain(f0, DiscreteDomain.of(1))
+                .variableDomain(f0, NumericDiscreteDomain.of(1))
                 .variableDomain(f1, domain123()).variableDomain(f2, domain123())
-                .variableDomain(g0, DiscreteDomain.of(2))
+                .variableDomain(g0, NumericDiscreteDomain.of(2))
                 .variableDomain(g1, domain123()).variableDomain(g2, domain123())
                 .inverseConstraint(fVars, invfVars)
                 .build();

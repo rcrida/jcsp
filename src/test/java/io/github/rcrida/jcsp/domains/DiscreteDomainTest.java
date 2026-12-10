@@ -39,4 +39,22 @@ class DiscreteDomainTest {
 
         assertThatThrownBy(() -> builder.delete("x")).isInstanceOf(AssertionError.class);
     }
+
+    @Test
+    void of_numbersAlone_throwsAssertionError() {
+        assertThatThrownBy(() -> DiscreteDomain.of(1, 2)).isInstanceOf(AssertionError.class);
+    }
+
+    @Test
+    void of_numbersMixedWithOtherValues_isAnObjectSetDomain() {
+        assertThat(DiscreteDomain.of((Object) 1, "one")).isInstanceOf(ObjectSetDomain.class);
+    }
+
+    @Test
+    void toBuilder_narrowingAMixedDomainToNumbers_isAllowed() {
+        DiscreteDomain.Builder<Object> builder = DiscreteDomain.of((Object) 1, "one").toBuilder();
+        builder.delete("one");
+
+        assertThat(builder.build()).isInstanceOf(ObjectSingletonDomain.class).isEqualTo(NumericSingletonDomain.of(1));
+    }
 }

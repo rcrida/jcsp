@@ -54,7 +54,7 @@ class ClassificationSupportTest {
                 yield IntRangeDomain.of(min, min + random.nextInt(3));
             }
             case 1 -> NumericDiscreteDomain.of(random.nextInt(5));
-            case 2 -> DiscreteDomain.of(random.nextInt(5), random.nextInt(5));
+            case 2 -> NumericDiscreteDomain.of(random.nextInt(5), random.nextInt(5));
             default -> {
                 List<Integer> values = new ArrayList<>();
                 for (int v = 0; v < 5; v++) if (random.nextBoolean()) values.add(v);

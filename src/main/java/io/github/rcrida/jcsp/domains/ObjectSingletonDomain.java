@@ -73,7 +73,7 @@ public record ObjectSingletonDomain<T>(@NonNull T value) implements DiscreteDoma
 
     @Override
     public Builder<T> toBuilder() {
-        return new DiscreteDomain.DiscreteDomainBuilder<>(Set.of(value));
+        return DiscreteDomain.DiscreteDomainBuilder.narrowing(Set.of(value));
     }
 
     @Override

@@ -36,12 +36,12 @@ class ExtremumPropagationTest {
     }
 
     @Test void eqCoverageEligible_gapInTarget_isTrue() {
-        Map<Variable<?>, Domain<?>> domains = Map.of(A, IntRangeDomain.of(0, 3), B, IntRangeDomain.of(2, 5), T, DiscreteDomain.of(1, 4));
+        Map<Variable<?>, Domain<?>> domains = Map.of(A, IntRangeDomain.of(0, 3), B, IntRangeDomain.of(2, 5), T, NumericDiscreteDomain.of(1, 4));
         assertThat(ExtremumPropagation.eqCoverageEligible(Operator.EQ, List.of(A, B), T, domains)).isTrue();
     }
 
     @Test void eqCoverageEligible_gapInAnOperand_isTrue() {
-        Map<Variable<?>, Domain<?>> domains = Map.of(A, IntRangeDomain.of(0, 3), B, DiscreteDomain.of(2, 5), T, IntRangeDomain.of(0, 5));
+        Map<Variable<?>, Domain<?>> domains = Map.of(A, IntRangeDomain.of(0, 3), B, NumericDiscreteDomain.of(2, 5), T, IntRangeDomain.of(0, 5));
         assertThat(ExtremumPropagation.eqCoverageEligible(Operator.EQ, List.of(A, B), T, domains)).isTrue();
     }
 
@@ -49,7 +49,7 @@ class ExtremumPropagationTest {
         // {0.0, 1.0} has as many values as its integer span, but its values aren't integers, so
         // "no gaps" means nothing for it.
         Variable<Double> x = F.create("x_ep_double"), y = F.create("y_ep_double"), t = F.create("t_ep_double");
-        Map<Variable<?>, Domain<?>> domains = Map.of(x, DiscreteDomain.of(0.0, 1.0), y, DiscreteDomain.of(0.0, 1.0), t, DiscreteDomain.of(0.0, 1.0));
+        Map<Variable<?>, Domain<?>> domains = Map.of(x, NumericDiscreteDomain.of(0.0, 1.0), y, NumericDiscreteDomain.of(0.0, 1.0), t, NumericDiscreteDomain.of(0.0, 1.0));
         assertThat(ExtremumPropagation.eqCoverageEligible(Operator.EQ, List.of(x, y), t, domains)).isTrue();
     }
 

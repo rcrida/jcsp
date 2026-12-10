@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.solver.tree.decomposition;
 
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.control.Cancellation;
@@ -19,7 +20,7 @@ public class AssignmentDomainTest {
     Variable<Integer> variable1 = VARIABLE_FACTORY.create("V1");
     Variable<String> variable2 = VARIABLE_FACTORY.create("V2");
     Variable<Boolean> variable3 = VARIABLE_FACTORY.create("V3");
-    Domain<Integer> domain1 = DiscreteDomain.of(1, 2);
+    Domain<Integer> domain1 = NumericDiscreteDomain.of(1, 2);
     Domain<String> domain2 = DiscreteDomain.of("a", "b");
     Domain<Boolean> domain3 = DiscreteDomain.of(true, false);
     ConstraintSatisfactionProblem csp = ConstraintSatisfactionProblem.builder()

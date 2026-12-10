@@ -277,7 +277,7 @@ class AbsoluteDifferenceVariableConstraintTest {
         // ValueSetNogoodConstraint, citing every side's exact current value set instead.
         Variable<Integer> l = F.create("l_adv_r3"), r = F.create("r_adv_r3"), t = F.create("t_adv_r3");
         var domainsMap = Map.<Variable<?>, Domain<?>>of(
-                l, IntRangeDomain.of(0, 0), r, DiscreteDomain.of(10, 12), t, IntRangeDomain.of(0, 5));
+                l, IntRangeDomain.of(0, 0), r, NumericDiscreteDomain.of(10, 12), t, IntRangeDomain.of(0, 5));
         var result = AbsoluteDifferenceVariableConstraint.of(l, r, Operator.EQ, t).propagateWithReasons(domainsMap);
         assertThat(result.isInfeasible()).isTrue();
         assertThat(result.reason()).isEqualTo(ValueSetNogoodConstraint.of(Map.of(
