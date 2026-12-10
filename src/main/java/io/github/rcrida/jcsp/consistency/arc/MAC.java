@@ -5,6 +5,7 @@ import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.consistency.ConsistencyResult;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.domains.NumericSingletonDomain;
 import io.github.rcrida.jcsp.domains.ObjectSingletonDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 
@@ -39,10 +40,11 @@ public class MAC {
 
     /**
      * The singleton domain {@link #apply} narrows {@code variable} to: the value {@code assignment}
-     * gave it.
+     * gave it, as a {@link NumericSingletonDomain} when it is a {@link Number}.
      */
     public static Domain<?> assignedDomain(Variable<?> variable, Valuation assignment) {
-        return new ObjectSingletonDomain<>(assignment.getValue(variable).orElseThrow());
+        Object value = assignment.getValue(variable).orElseThrow();
+        return value instanceof Number number ? NumericSingletonDomain.of(number) : new ObjectSingletonDomain<>(value);
     }
 
     /**

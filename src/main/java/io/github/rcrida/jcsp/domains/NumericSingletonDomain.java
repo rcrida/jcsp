@@ -24,6 +24,11 @@ import java.util.stream.Stream;
  * equal to any {@link DiscreteDomain} (numeric or not) holding the same single value.
  */
 public record NumericSingletonDomain<N extends Number>(@NonNull N value) implements NumericDiscreteDomain<N> {
+    /** The domain holding {@code value} alone. */
+    public static <N extends Number> NumericSingletonDomain<N> of(@NonNull N value) {
+        return new NumericSingletonDomain<>(value);
+    }
+
     @Override
     public N getMin() {
         return value;

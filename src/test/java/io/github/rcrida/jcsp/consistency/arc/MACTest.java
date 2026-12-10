@@ -3,6 +3,7 @@ package io.github.rcrida.jcsp.consistency.arc;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
+import io.github.rcrida.jcsp.domains.NumericSingletonDomain;
 import io.github.rcrida.jcsp.domains.ObjectSingletonDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
@@ -41,8 +42,14 @@ class MACTest {
     }
 
     @Test
-    void assignedDomain_isTheSingletonOfTheAssignedValue() {
-        assertThat(MAC.assignedDomain(y, Assignment.of(Map.of(y, 2)))).isEqualTo(new ObjectSingletonDomain<>(2));
+    void assignedDomain_ofANumber_isNumeric() {
+        assertThat(MAC.assignedDomain(y, Assignment.of(Map.of(y, 2)))).isInstanceOf(NumericSingletonDomain.class).isEqualTo(NumericSingletonDomain.of(2));
+    }
+
+    @Test
+    void assignedDomain_ofANonNumber_isTheObjectSingleton() {
+        Variable<String> s = F.create("macs");
+        assertThat(MAC.assignedDomain(s, Assignment.of(Map.of(s, "a")))).isInstanceOf(ObjectSingletonDomain.class).isEqualTo(new ObjectSingletonDomain<>("a"));
     }
 
     @Test

@@ -9,6 +9,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 class NumericSingletonDomainTest {
 
     @Test
+    void of_holdsTheValueAlone() {
+        assertThat(NumericSingletonDomain.of(5)).isEqualTo(new NumericSingletonDomain<>(5));
+    }
+
+    @Test
     void getMinAndMax_returnTheValue() {
         var domain = new NumericSingletonDomain<>(5);
         assertThat(domain.getMin()).isEqualTo(5);
