@@ -33,6 +33,31 @@ so a rerun of the same build on the same machine explores the same search, but t
 few percent between runs, and a sub-second time by much more. Compare releases on the same
 machine; "Answered" counts a solution, an optimum or a proof of unsatisfiability.
 
+## 6.4.0
+
+Apple M5 (10 cores, 32 GB), JDK 25.0.2.
+
+| Folder | Instances | Answered | Solve time (s) |
+|---|---:|---:|---:|
+| heldout/gap | 16 | 13 | 685.2 |
+| heldout/perf | 19 | 19 | 168.4 |
+| heldout/quick | 26 | 26 | 28.8 |
+| measured/gap | 7 | 5 | 222.9 |
+| measured/perf | 13 | 13 | 114.2 |
+| measured/quick | 16 | 16 | 16.9 |
+| **Total** | 97 | 92 | 1236.5 |
+
+24 of the 37 optimization instances were proven optimal. Against 6.3.0's run above (1297.0s), total
+solve time fell 4.7%, with every answer unchanged. Of the instances that run to the 60s limit, three
+ended on a better objective and none on a worse: CyclicBandwidth-caterpillar19 21 → 15,
+LinearArrangement-MinLA06 2377 → 2355 and GeneralizedMKP-0-OR05x250-25-1_mini 42347 → 44682 (a
+maximization). The largest gains: CoinsGrid-16-08 13.8s → 6.1s, AlmostMagic-03-070 26.4s → 18.5s,
+Takuzu-mini-120-None 19.8s → 15.3s, Pentominoes-05-24 22.3s → 18.9s, PegSolitaireTable-english-1-4-0-mini
+20.2s → 17.2s and BlockedQueens-50-1642398261 22.0s → 19.4s. The largest losses are on instances
+under 3s: NumberPartitioning-140 2.0s → 2.8s and WordDesign1-words-025 1.3s → 1.5s. The
+`SolutionChecker` mismatch on `measured/gap/RotatingRostering-044-2-3` is the checker bug described
+under 5.1.0.
+
 ## 6.3.0
 
 Apple M5 (10 cores, 32 GB), JDK 25.0.2.

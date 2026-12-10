@@ -2,6 +2,23 @@
 
 What changes for a caller in each release that changed anything visible. Newest first.
 
+## Upgrading from 6.3.0
+
+Nothing is removed or changed incompatibly. One fix changes answers:
+
+- **`circuitConstraint` no longer reports a satisfiable circuit unsatisfiable.** When propagation completed a chain through every node in one call, the edge closing that chain into the circuit was deleted as if it closed a sub-tour. A satisfaction search could then answer unsatisfiable, and a branch-and-bound search could drain without the optimum. It depended on propagation order, so it showed up rarely. XCSP3's `circuit` maps to `subCircuitConstraint`, which was not affected.
+
+Domains of numbers are now numeric wherever jcsp builds them:
+
+- **`NumericSingletonDomain.of(N)`** is new. A search assignment of a number, SubCircuit's forced self-loops, the pigeonhole constraint's holes, and `toBuilder()` on `NumericEmptyDomain` and `NumericSingletonDomain` all build numeric domains. An `ObjectSingletonDomain` holding a number had silently switched off numeric fast paths such as the all-different's array index. Domains still compare equal across types, so `NumericSingletonDomain.of(2)` equals `new ObjectSingletonDomain<>(2)`.
+- **With assertions enabled, `DiscreteDomain.of` and `DiscreteDomain.builder()` reject numbers alone**; use `NumericDiscreteDomain.of`. Narrowing a mixed domain such as `{1, "one"}` down to `{1}` through `toBuilder()` is still allowed.
+
+The other addition:
+
+- **`ConstraintSatisfactionProblem.withStructureOf(template)`** gives a problem's domains and nogoods over `template`'s constraint graph, which must cover the same variables with domains at least as wide. Branch and bound uses it to build each objective cut's graph once rather than at every node that takes the cut on.
+
+On the benchmark instances checked, node counts are unchanged.
+
 ## Upgrading from 6.2.0
 
 Nothing is removed or changed incompatibly, and no solution set changes. Search order does change once ([ADR-0086](adr/0086-a-constraint-iterates-its-scope-in-variable-index-order.md)):
