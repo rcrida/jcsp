@@ -376,4 +376,74 @@ public class AllDiffConstraintTest {
 
         assertThat(constraint.propagate(Map.of(a, DiscreteDomain.<Integer>of(), b, DiscreteDomain.<Integer>of()))).isEmpty();
     }
+
+    // --- no Hall set: propagation is skipped ---
+
+    @Test
+    void propagate_anAssignedValueNoOtherDomainHolds_andDomainsTooWideForAHallSet_changesNothing() {
+        Variable<Integer> x1 = F.create("nh_x1"), x2 = F.create("nh_x2"), x3 = F.create("nh_x3");
+        var c = AllDiffConstraint.<Integer>builder().variables(Set.of(x1, x2, x3)).build();
+        var result = c.propagate(Map.of(x1, NumericDiscreteDomain.of(7), x2, IntRangeDomain.of(1, 3), x3, IntRangeDomain.of(1, 3)));
+        assertThat(result).contains(Map.of());
+    }
+
+    @Test
+    void propagate_twoVariablesAssignedOneValue_isInfeasible() {
+        Variable<Integer> x1 = F.create("nh_d1"), x2 = F.create("nh_d2"), x3 = F.create("nh_d3");
+        var c = AllDiffConstraint.<Integer>builder().variables(Set.of(x1, x2, x3)).build();
+        var result = c.propagate(Map.of(x1, NumericDiscreteDomain.of(7), x2, NumericDiscreteDomain.of(7), x3, IntRangeDomain.of(1, 3)));
+        assertThat(result).isEmpty();
+    }
+
+    @Test
+    void propagate_keepsExactlyTheValuesSomeAllDifferentAssignmentUses() {
+        var random = new Random(86);
+        List<Variable<Integer>> all = new ArrayList<>();
+        for (int i = 0; i < 6; i++) all.add(F.create("gac" + i));
+        for (int trial = 0; trial < 4000; trial++) {
+            int n = 3 + random.nextInt(4);
+            List<Variable<Integer>> scope = all.subList(0, n);
+            Map<Variable<?>, Domain<?>> domains = new HashMap<>();
+            for (var v : scope) {
+                List<Integer> values = new ArrayList<>();
+                int width = random.nextInt(3) == 0 ? 1 : n + 1;
+                for (int value = 1; value <= n + 1; value++) if (random.nextInt(width + 1) > 0) values.add(value);
+                if (values.size() > 1 && random.nextInt(4) == 0) values = values.subList(0, 1 + random.nextInt(values.size() - 1));
+                domains.put(v, NumericDiscreteDomain.of(values.toArray(Integer[]::new)));
+            }
+            Map<Variable<?>, Set<Integer>> supported = new HashMap<>();
+            scope.forEach(v -> supported.put(v, new LinkedHashSet<>()));
+            boolean feasible = enumerate(scope, 0, domains, new ArrayList<>(), supported);
+
+            var result = AllDiffConstraint.<Integer>builder().variables(new LinkedHashSet<>(scope)).build().propagate(domains);
+
+            assertThat(result.isPresent()).as("trial %d: %s", trial, domains).isEqualTo(feasible);
+            if (feasible) {
+                for (var v : scope) {
+                    @SuppressWarnings("unchecked")
+                    var kept = (DiscreteDomain<Integer>) result.get().getOrDefault(v, domains.get(v));
+                    assertThat(kept.toList()).as("trial %d: %s", trial, domains)
+                            .containsExactlyInAnyOrderElementsOf(supported.get(v));
+                }
+            }
+        }
+    }
+
+    /** Whether some all-different assignment extends {@code chosen}, recording every value one uses. */
+    @SuppressWarnings("unchecked")
+    private static boolean enumerate(List<Variable<Integer>> scope, int index, Map<Variable<?>, Domain<?>> domains,
+                                     List<Integer> chosen, Map<Variable<?>, Set<Integer>> supported) {
+        if (index == scope.size()) {
+            for (int i = 0; i < scope.size(); i++) supported.get(scope.get(i)).add(chosen.get(i));
+            return true;
+        }
+        boolean any = false;
+        for (Integer value : ((DiscreteDomain<Integer>) domains.get(scope.get(index))).toList()) {
+            if (chosen.contains(value)) continue;
+            chosen.add(value);
+            any |= enumerate(scope, index + 1, domains, chosen, supported);
+            chosen.removeLast();
+        }
+        return any;
+    }
 }

@@ -166,18 +166,27 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
         }
     }
 
+    /** The scope's variables and, at the same positions, their domains, fetched once per call. */
+    private record ScopeDomains<T>(List<Variable<T>> vars, DiscreteDomain<T>[] doms) {}
+
+    @SuppressWarnings("unchecked")
+    private ScopeDomains<T> scopeDomains(Map<Variable<?>, Domain<?>> domains) {
+        List<Variable<T>> vars = new ArrayList<>((Set<Variable<T>>) (Set<?>) getVariables());
+        DiscreteDomain<T>[] doms = new DiscreteDomain[vars.size()];
+        for (int i = 0; i < doms.length; i++) doms[i] = (DiscreteDomain<T>) domains.get(vars.get(i));
+        return new ScopeDomains<>(vars, doms);
+    }
+
     /**
-     * A maximum matching over {@code domains}. {@code seeded} starts it from, and records it as,
-     * {@link #lastMatching}; unseeded, it depends on {@code domains} alone and leaves that hint as
+     * A maximum matching over {@code scope}'s domains. {@code seeded} starts it from, and records it
+     * as, {@link #lastMatching}; unseeded, it depends on the domains alone and leaves that hint as
      * it was.
      */
     @SuppressWarnings("unchecked")
-    private MatchingResult computeMatching(Map<Variable<?>, Domain<?>> domains, boolean seeded) {
-        List<Variable<T>> vars = new ArrayList<>((Set<Variable<T>>) (Set<?>) getVariables());
+    private MatchingResult computeMatching(ScopeDomains<T> scope, boolean seeded) {
+        List<Variable<T>> vars = scope.vars();
+        DiscreteDomain<T>[] doms = scope.doms();
         int n = vars.size();
-
-        DiscreteDomain<T>[] doms = new DiscreteDomain[n];
-        for (int i = 0; i < n; i++) doms[i] = (DiscreteDomain<T>) domains.get(vars.get(i));
         ValueIndex valueIndex = ValueIndex.over(doms);
         int[][] varAdj = new int[n][];
         for (int i = 0; i < n; i++) {
@@ -244,7 +253,9 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
     @Override
     @SuppressWarnings("unchecked")
     public Optional<Map<Variable<?>, Domain<?>>> propagate(@NonNull Map<Variable<?>, Domain<?>> domains) {
-        MatchingResult matching = computeMatching(domains, true);
+        ScopeDomains<T> scope = scopeDomains(domains);
+        if (admitsNoHallSet(scope.doms())) return Optional.of(Map.of());
+        MatchingResult matching = computeMatching(scope, true);
         List<Variable<?>> vars = matching.vars();
         List<Object> valueList = matching.valueList();
         int[][] varAdj = matching.varAdj();
@@ -281,7 +292,7 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
         Map<Variable<?>, Domain<?>> updates = new HashMap<>();
         for (int i = 0; i < n; i++) {
             int mv = matchVar[i];
-            DiscreteDomain<T> dom = (DiscreteDomain<T>) domains.get(vars.get(i));
+            DiscreteDomain<T> dom = scope.doms()[i];
             DiscreteDomain.Builder<T> builder = null;
             for (int vj : varAdj[i]) {
                 if (vj != mv && scc[i] != scc[n + vj]) {
@@ -294,6 +305,48 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
             }
         }
         return Optional.of(updates);
+    }
+
+    /**
+     * Whether no set of variables can be a Hall set -- {@code k} variables whose domains hold at
+     * most {@code k} values between them -- so {@link #propagate} would find {@code domains}
+     * feasible and prune nothing, which only a Hall set causes. A Hall set of unassigned variables
+     * needs {@code k} of them with at most {@code k} values each, for some {@code k} below their
+     * number; an assigned variable joins one only through a value another domain still holds.
+     * Reads sizes and assigned values, never a whole domain unless it is smaller than the assigned values.
+     */
+    private static boolean admitsNoHallSet(DiscreteDomain<?>[] doms) {
+        int n = doms.length;
+        int[] countBySize = new int[n];
+        int unassigned = 0;
+        for (DiscreteDomain<?> domain : doms) {
+            int size = domain.size();
+            if (size == 0) return false;
+            if (size > 1) {
+                unassigned++;
+                if (size < n) countBySize[size]++;
+            }
+        }
+        int atMost = 0;
+        for (int k = 2; k < unassigned; k++) {
+            atMost += countBySize[k];
+            if (atMost >= k) return false;
+        }
+        Set<Object> assigned = HashSet.newHashSet(n - unassigned);
+        for (DiscreteDomain<?> domain : doms) {
+            if (domain.isSingleton() && !assigned.add(domain.singleValue().orElseThrow())) return false;
+        }
+        for (DiscreteDomain<?> domain : doms) {
+            if (domain.isSingleton()) continue;
+            // Collections.disjoint looks values up in its first argument when that is a Set,
+            // iterating the second; so the smaller side is passed second.
+            Collection<?> values = domain.asCollection();
+            boolean clear = values.size() <= assigned.size()
+                    ? Collections.disjoint(assigned, values)
+                    : Collections.disjoint(values, assigned);
+            if (!clear) return false;
+        }
+        return true;
     }
 
     /**
@@ -339,7 +392,7 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
     private Optional<List<Variable<?>>> findHallViolatingSubset(Map<Variable<?>, Domain<?>> domains) {
         // Unseeded: the subset grows from whichever variable the matching leaves exposed, so a
         // seeded matching would let the explanation depend on what this constraint saw before.
-        MatchingResult matching = computeMatching(domains, false);
+        MatchingResult matching = computeMatching(scopeDomains(domains), false);
         int n = matching.vars().size();
         if (matching.matchingSize() >= n) return Optional.empty();
 
