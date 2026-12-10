@@ -4,6 +4,7 @@ import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -151,7 +152,7 @@ public class PigeonholeConstraint extends NaryConstraint implements Propagatable
             BitSet holesLeft = chosen.isEmpty() ? possible : chosen;
             if (holesLeft.isEmpty()) return Optional.empty();
             satisfied.set(i, !chosen.isEmpty());
-            choiceDomains.put(layout.choices().get(i), DiscreteDomain.of(holesLeft.stream().boxed().toArray(Integer[]::new)));
+            choiceDomains.put(layout.choices().get(i), NumericDiscreteDomain.of(holesLeft.stream().boxed().toArray(Integer[]::new)));
         }
 
         Optional<Map<Variable<?>, Domain<?>>> narrowed = layout.distinct().propagate(choiceDomains);

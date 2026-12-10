@@ -56,7 +56,7 @@ class NumericEmptyDomainTest {
     @Test
     void toBuilder_buildsBackToEmpty() {
         DiscreteDomain<Integer> rebuilt = NumericEmptyDomain.<Integer>instance().toBuilder().build();
-        assertThat(rebuilt).isInstanceOf(ObjectEmptyDomain.class);
+        assertThat(rebuilt).isSameAs(NumericEmptyDomain.instance());
     }
 
     @Test

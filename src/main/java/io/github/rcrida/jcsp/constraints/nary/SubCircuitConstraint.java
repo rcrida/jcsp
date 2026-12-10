@@ -6,6 +6,7 @@ import io.github.rcrida.jcsp.constraints.BinaryDecomposable;
 import io.github.rcrida.jcsp.constraints.binary.BinaryConstraint;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.domains.NumericSingletonDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.Singular;
@@ -173,7 +174,7 @@ public class SubCircuitConstraint extends NaryConstraint implements Propagatable
             }
             if (!dom.isSingleton()) {
                 log.debug("SubCircuitConstraint forced node {} to a self-loop outside the closed circuit", self);
-                updated.put(successors.get(k), DiscreteDomain.of(self));
+                updated.put(successors.get(k), NumericSingletonDomain.of(self));
             }
         }
         return Optional.empty();

@@ -76,7 +76,7 @@ public final class NumericEmptyDomain<N extends Number> implements NumericDiscre
 
     @Override
     public Builder<N> toBuilder() {
-        return new DiscreteDomain.DiscreteDomainBuilder<>(Set.of());
+        return NumericDiscreteDomain.builder();
     }
 
     @Override

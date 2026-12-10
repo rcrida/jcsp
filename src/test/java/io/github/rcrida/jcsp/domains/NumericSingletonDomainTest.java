@@ -9,6 +9,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 class NumericSingletonDomainTest {
 
     @Test
+    void toBuilder_rebuildsANumericDomain() {
+        assertThat(NumericSingletonDomain.of(5).toBuilder().build()).isInstanceOf(NumericSingletonDomain.class);
+    }
+
+    @Test
     void of_holdsTheValueAlone() {
         assertThat(NumericSingletonDomain.of(5)).isEqualTo(new NumericSingletonDomain<>(5));
     }

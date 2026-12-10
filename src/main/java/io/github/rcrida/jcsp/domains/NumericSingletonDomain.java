@@ -76,7 +76,7 @@ public record NumericSingletonDomain<N extends Number>(@NonNull N value) impleme
 
     @Override
     public Builder<N> toBuilder() {
-        return new DiscreteDomain.DiscreteDomainBuilder<>(Set.of(value));
+        return new NumericDiscreteDomain.NumericDiscreteDomainBuilder<>(Set.of(value));
     }
 
     @Override

@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.domains.NumericSingletonDomain;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
@@ -151,8 +152,8 @@ class SubCircuitConstraintTest {
         var result = constraint.propagate(domains(
                 DiscreteDomain.of(3), DiscreteDomain.of(2, 4), DiscreteDomain.of(1), DiscreteDomain.of(2, 4)));
         assertThat(result).isPresent();
-        assertThat(result.get().get(s1)).isEqualTo(DiscreteDomain.of(2));
-        assertThat(result.get().get(s3)).isEqualTo(DiscreteDomain.of(4));
+        assertThat(result.get().get(s1)).isInstanceOf(NumericSingletonDomain.class).isEqualTo(NumericSingletonDomain.of(2));
+        assertThat(result.get().get(s3)).isInstanceOf(NumericSingletonDomain.class).isEqualTo(NumericSingletonDomain.of(4));
     }
 
     @Test
