@@ -128,7 +128,11 @@ public class CircuitConstraint extends NaryConstraint implements Propagatable, B
         return CircuitPropagation.duplicateSuccessorPass(successors, domains, updated);
     }
 
-    /** Step 3: sub-tour elimination — an unfinished chain's endpoint cannot close back to its start. */
+    /**
+     * Step 3: sub-tour elimination — an unfinished chain's endpoint cannot close back to its start,
+     * unless the chain already holds every node, when closing it completes the circuit. A chain is
+     * walked from its head, the start no assigned node points to.
+     */
     private PassOutcome subTourPass(Map<Variable<?>, Domain<?>> domains, Map<Variable<?>, Domain<?>> updated) {
         int n = successors.size();
         Map<Integer, Integer> assigned = new HashMap<>();
@@ -138,6 +142,7 @@ public class CircuitConstraint extends NaryConstraint implements Propagatable, B
                 assigned.put(i, dom.singleValue().orElseThrow() - 1);
             }
         }
+        Set<Integer> pointedTo = new HashSet<>(assigned.values());
         Map<Integer, Integer> chainStart = new HashMap<>();
         for (int start = 0; start < n; start++) {
             if (!assigned.containsKey(start)) continue;
@@ -153,7 +158,7 @@ public class CircuitConstraint extends NaryConstraint implements Propagatable, B
                     return PassOutcome.infeasible(
                             Propagatable.allSingletonReason(chainVars, DomainOverlay.of(domains, updated)));
                 }
-            } else {
+            } else if (!pointedTo.contains(start) && visited.size() + 1 < n) {
                 chainStart.put(current, start);
             }
         }

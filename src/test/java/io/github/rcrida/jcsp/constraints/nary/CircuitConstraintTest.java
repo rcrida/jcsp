@@ -315,4 +315,71 @@ public class CircuitConstraintTest {
                 .build();
         assertThat(Solver.Factory.INSTANCE.createSolver(csp).getSolutions()).hasSize(2);
     }
+
+    // --- sub-tour pass: a chain over every node ---
+
+    @Test
+    void propagate_aChainThroughEveryNode_mayCloseBackToItsStart() {
+        // The singleton pass fixes n0 -> 3, completing the chain 6 -> 1 -> 3 -> 5 -> 4 -> 2 (1-indexed),
+        // whose endpoint 2 must close back to 6: that is the circuit, not a sub-tour.
+        List<Variable<Integer>> s = java.util.stream.IntStream.range(0, 6).mapToObj(i -> F.<Integer>create("n" + i)).toList();
+        var circuit = CircuitConstraint.of(s);
+        Map<Variable<?>, Domain<?>> domains = Map.of(s.get(0), dom(3, 4), s.get(1), dom(3, 6), s.get(2), dom(5),
+                s.get(3), dom(2), s.get(4), dom(4), s.get(5), dom(1));
+
+        var result = circuit.propagate(domains);
+
+        assertThat(result).isPresent();
+        assertThat(result.get().get(s.get(0))).isEqualTo(dom(3));
+        assertThat(result.get().getOrDefault(s.get(1), domains.get(s.get(1))).contains(6)).isTrue();
+    }
+
+    @Test
+    void propagate_keepsEveryValueOfEveryCircuitTheDomainsAllow() {
+        var random = new java.util.Random(75);
+        List<Variable<Integer>> all = java.util.stream.IntStream.range(0, 6).mapToObj(i -> F.<Integer>create("r" + i)).toList();
+        for (int trial = 0; trial < 3000; trial++) {
+            int n = 3 + random.nextInt(4);
+            List<Variable<Integer>> s = all.subList(0, n);
+            Map<Variable<?>, Domain<?>> domains = new java.util.HashMap<>();
+            for (var v : s) {
+                List<Integer> values = new java.util.ArrayList<>();
+                for (int value = 1; value <= n; value++) if (random.nextInt(3) > 0) values.add(value);
+                if (values.isEmpty()) values.add(1 + random.nextInt(n));
+                domains.put(v, NumericDiscreteDomain.of(values.toArray(Integer[]::new)));
+            }
+            var result = CircuitConstraint.of(s).propagate(domains);
+            for (int[] tour : circuitsWithin(s, domains)) {
+                assertThat(result).as("trial %d: %s", trial, domains).isPresent();
+                for (int i = 0; i < n; i++) {
+                    Domain<?> kept = result.get().getOrDefault(s.get(i), domains.get(s.get(i)));
+                    assertThat(kept.contains(tour[i])).as("trial %d: %s", trial, domains).isTrue();
+                }
+            }
+        }
+    }
+
+    /** Every Hamiltonian circuit, as a 1-indexed successor array, whose successors {@code domains} allow. */
+    private static List<int[]> circuitsWithin(List<Variable<Integer>> s, Map<Variable<?>, Domain<?>> domains) {
+        int n = s.size();
+        List<int[]> circuits = new java.util.ArrayList<>();
+        int[] tour = new int[n];
+        extend(0, 1, new boolean[n], tour, s, domains, circuits);
+        return circuits;
+    }
+
+    private static void extend(int node, int depth, boolean[] visited, int[] tour, List<Variable<Integer>> s,
+                               Map<Variable<?>, Domain<?>> domains, List<int[]> circuits) {
+        int n = s.size();
+        visited[node] = true;
+        for (int next = 0; next < n; next++) {
+            boolean closes = depth == n && next == 0;
+            if ((closes || !visited[next]) && domains.get(s.get(node)).contains(next + 1)) {
+                tour[node] = next + 1;
+                if (closes) circuits.add(tour.clone());
+                else if (depth < n) extend(next, depth + 1, visited, tour, s, domains, circuits);
+            }
+        }
+        visited[node] = false;
+    }
 }
