@@ -102,6 +102,9 @@ public final class DualCertificate {
         }
         int n = 0;
         for (int i = 0; i < weights.length; i++) {
+            if (!Double.isFinite(reduced[i])) {
+                return NONE;
+            }
             if (variables[i] == null) {
                 double least = least(reduced[i], lower[i], upper[i]);
                 fixed += least;

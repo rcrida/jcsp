@@ -441,10 +441,13 @@ public class BranchAndBoundSolver implements Solver {
 
         /**
          * A search below {@code start}, with {@code assignment} already made, as a restricted run under
-         * {@code state}: its own selector and LP gate keep the complete search's state as it would have been.
+         * {@code state}: its own selector and LP gate keep the complete search's state as it would have been,
+         * the gate's schedule starting over as at a restart.
          */
         Run restrictedRun(ConstraintSatisfactionProblem start, Assignment assignment, Bound bound,
                           AdaptiveVariableSelector ownSelector, LpGate ownGate, RunState state) {
+            // Each restricted run searches from its own root with no certificate, so its gate starts over.
+            ownGate.restarted();
             return new Run(state, DepthFirst.flatten(search(start, assignment, incumbent, deadline, 1.0,
                     new SearchProgress(), ownSelector, ownGate, false, bound, state, DualCertificate.NONE)));
         }

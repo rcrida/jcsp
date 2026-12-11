@@ -70,7 +70,9 @@ final class LpGate {
     private final double deepGrowth;
     private int missStreak;
     private int skipped;
+    /** Each band's {@code K}: a band is due once its failures reach it, so in effect at {@code ⌈K⌉}. */
     private final double[] due = {1, 1};
+    /** Each band's failures since its last solve, starting due so each band's first node solves. */
     private final double[] failures = {1, 1};
 
     LpGate() {
@@ -122,11 +124,20 @@ final class LpGate {
             return true;
         }
         int band = weight >= SHALLOW_WEIGHT ? 0 : 1;
-        if (failures[band] < due[band]) {
+        if (failures[band] < due[band] || !backOffAllows()) {
             return false;
         }
         failures[band] = 0;
         due[band] *= band == 0 ? shallowGrowth : deepGrowth;
+        return true;
+    }
+
+    /**
+     * Whether the back-off lets a node the schedule picked solve, advancing its skip counter when it
+     * does not. A picked node it declines leaves its band due, so the next node of that band asks
+     * again.
+     */
+    private boolean backOffAllows() {
         if (missStreak < patience) {
             return true;
         }

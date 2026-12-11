@@ -159,6 +159,16 @@ class DualCertificateTest {
     }
 
     @Test
+    void aReducedCostThatIsNotANumber_certifiesNothing() {
+        Variable<Integer> x = F.create("x");
+        DualCertificate certificate = DualCertificate.of(0, new double[]{NaN}, new double[]{0},
+                new double[]{1}, new Variable<?>[]{x}, new int[0][], new double[0][],
+                new double[0], new double[0], new double[0], new Side[0]);
+
+        assertThat(certificate).isSameAs(DualCertificate.NONE);
+    }
+
+    @Test
     void aBoundThatOverflows_certifiesNothing() {
         Variable<Integer> x = F.create("x");
         Variable<Integer> y = F.create("y");
@@ -202,12 +212,14 @@ class DualCertificateTest {
         Variable<Integer> va = F.create("a");
         Variable<Integer> vb = F.create("b");
         Variable<Integer> vc = F.create("c");
-        Variable<?>[] variables = {va, vb, vc};
+        // A fourth column the relaxation added for itself: it counts towards the bound, is never
+        // narrowed, and keeps its box when the certificate is re-taken.
+        Variable<?>[] variables = {va, vb, vc, null};
         Side[] allSides = {Side.LOWER, Side.UPPER, Side.EQUALITY, null};
         int narrowings = 0;
         int retaken = 0;
         for (int trial = 0; trial < 4000; trial++) {
-            int n = 3;
+            int n = 4;
             double[] weights = new double[n];
             double[] lower = new double[n];
             double[] upper = new double[n];
@@ -224,8 +236,9 @@ class DualCertificateTest {
             double[] multipliers = new double[rows];
             Side[] sides = new Side[rows];
             for (int r = 0; r < rows; r++) {
-                columns[r] = new int[]{0, 1, 2};
-                coefficients[r] = new double[]{random.nextInt(7) - 3, random.nextInt(7) - 3, random.nextInt(7) - 3};
+                columns[r] = new int[]{0, 1, 2, 3};
+                coefficients[r] = new double[]{random.nextInt(7) - 3, random.nextInt(7) - 3, random.nextInt(7) - 3,
+                        random.nextInt(7) - 3};
                 double a = random.nextInt(13) - 4;
                 double b = a + random.nextInt(6);
                 switch (random.nextInt(4)) {
@@ -244,7 +257,7 @@ class DualCertificateTest {
             // Half the trials re-take the certificate over a random sub-box, as below the node it was
             // solved at, and check it against the points of that sub-box alone.
             if (random.nextBoolean()) {
-                for (int i = 0; i < n; i++) {
+                for (int i = 0; i < 3; i++) {
                     double lo = lower[i] + random.nextInt((int) (upper[i] - lower[i]) + 1);
                     upper[i] = lo + random.nextInt((int) (upper[i] - lo) + 1);
                     lower[i] = lo;
@@ -261,9 +274,10 @@ class DualCertificateTest {
             for (int a = (int) lower[0]; a <= upper[0]; a++) {
                 for (int b = (int) lower[1]; b <= upper[1]; b++) {
                     for (int c = (int) lower[2]; c <= upper[2]; c++) {
-                        int[] point = {a, b, c};
+                      for (int e = (int) lower[3]; e <= upper[3]; e++) {
+                        int[] point = {a, b, c, e};
                         if (!feasible(point, coefficients, rowLower, rowUpper)) continue;
-                        double cost = constant + weights[0] * a + weights[1] * b + weights[2] * c;
+                        double cost = constant + weights[0] * a + weights[1] * b + weights[2] * c + weights[3] * e;
                         assertThat(certificate.bound()).as("trial %d", trial).isLessThanOrEqualTo(cost + 1e-9);
                         if (cost > limit) continue;
                         for (int i = 0; i < n; i++) {
@@ -273,6 +287,7 @@ class DualCertificateTest {
                                         .isBetween(box[0], box[1]);
                             }
                         }
+                      }
                     }
                 }
             }
