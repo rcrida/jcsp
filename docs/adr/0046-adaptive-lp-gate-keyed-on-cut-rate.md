@@ -1,6 +1,6 @@
 # 0046. Back the per-node LP bound off when it stops cutting
 
-**Status**: Accepted
+**Status**: Accepted; amended by [0088](0088-a-sparse-lp-schedule-backed-by-stale-dual-certificates.md), which adds a failure-paced schedule in front of this back-off
 
 ## Context
 
