@@ -40,7 +40,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.LongSupplier;
 import java.util.stream.Stream;
 
 /**
@@ -224,7 +223,7 @@ public class DomWdegLubySearch implements Solver {
         // has already recorded the post-preprocessing figure, and first-write-wins keeps it.
         statistics.updateRootSearchSpace(csp.getSearchSpace());
         SearchProgress progress = new SearchProgress();
-        LongSupplier budgets = restartSchedule.budgets(lubyUnit);
+        RestartSchedule.Budgets budgets = restartSchedule.budgets(lubyUnit);
         RestartMemory memory = new RestartMemory();
         // Only here, never in getSolutions: restricting to one unheld value drops symmetric solutions.
         boolean interchangeable = InterchangeableValues.hold(csp);
@@ -248,7 +247,7 @@ public class DomWdegLubySearch implements Solver {
             }
             selector.onRestart(restartRandomization.randomFor(k));
             domainValuesOrderer.onRestart(k);
-            long budget = budgets.getAsLong();
+            long budget = budgets.next();
             int[] failures = {0};
             try {
                 Assignment root = Assignment.builder().statistics(statistics).listener(listener).cancellation(cancellation).build();

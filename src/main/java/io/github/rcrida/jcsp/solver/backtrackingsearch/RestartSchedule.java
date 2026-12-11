@@ -1,7 +1,5 @@
 package io.github.rcrida.jcsp.solver.backtrackingsearch;
 
-import java.util.function.LongSupplier;
-
 /**
  * How many failed candidates each restart of {@link DomWdegLubySearch#getSolution} may spend before
  * it is abandoned. A restart that exhausts its tree within budget is a proof; one that does not
@@ -17,7 +15,7 @@ public enum RestartSchedule {
      */
     LUBY {
         @Override
-        LongSupplier budgets(int lubyUnit) {
+        Budgets budgets(int lubyUnit) {
             long[] restart = {0};
             return () -> lubyUnit * DomWdegLubySearch.luby(++restart[0]);
         }
@@ -31,7 +29,7 @@ public enum RestartSchedule {
      */
     INTERLEAVED {
         @Override
-        LongSupplier budgets(int lubyUnit) {
+        Budgets budgets(int lubyUnit) {
             double[] spent = {0, 0};
             long[] restart = {0, 0};
             return () -> {
@@ -56,5 +54,12 @@ public enum RestartSchedule {
      * A fresh, stateful sequence of budgets, one per restart of a single {@link
      * DomWdegLubySearch#getSolution} call. {@code lubyUnit} scales the Luby sequence.
      */
-    abstract LongSupplier budgets(int lubyUnit);
+    abstract Budgets budgets(int lubyUnit);
+
+    /** The failure budgets of one search's successive restarts; stateful, so one per search. */
+    @FunctionalInterface
+    interface Budgets {
+        /** How many failed candidates the next restart may spend. */
+        long next();
+    }
 }

@@ -2,15 +2,14 @@ package io.github.rcrida.jcsp.solver.backtrackingsearch;
 
 import org.junit.jupiter.api.Test;
 
-import java.util.function.LongSupplier;
 import java.util.stream.LongStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class RestartScheduleTest {
 
-    private static long[] take(LongSupplier budgets, int count) {
-        return LongStream.generate(budgets).limit(count).toArray();
+    private static long[] take(RestartSchedule.Budgets budgets, int count) {
+        return LongStream.generate(budgets::next).limit(count).toArray();
     }
 
     @Test
