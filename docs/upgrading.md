@@ -2,6 +2,14 @@
 
 What changes for a caller in each release that changed anything visible. Newest first.
 
+## Upgrading from 6.4.0
+
+Nothing is removed or changed incompatibly, and no solution set changes. Branch and bound with a `LinearObjective` searches differently:
+
+- **The LP relaxation now narrows domains by reduced cost** when it does not prune a node, from a bound jcsp re-derives from the solve's duals rather than trusting the solver's ([ADR-0087](adr/0087-reduced-cost-filtering-with-a-self-certified-dual-bound.md)).
+- **The LP is solved at fewer nodes**, paced by the search's failures. A node in between is bounded and filtered by re-taking the last certificate solved above it, without solving ([ADR-0088](adr/0088-a-sparse-lp-schedule-backed-by-stale-dual-certificates.md)).
+- **`LpBound` has a third component, `certificate`**, a `DualCertificate` (new, in `solver.optimization.lp`). The two-argument constructor remains and gives `DualCertificate.NONE`; code that deconstructs the record in a pattern needs the extra component.
+
 ## Upgrading from 6.3.0
 
 Nothing is removed or changed incompatibly. One fix changes answers:

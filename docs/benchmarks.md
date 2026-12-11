@@ -33,6 +33,35 @@ so a rerun of the same build on the same machine explores the same search, but t
 few percent between runs, and a sub-second time by much more. Compare releases on the same
 machine; "Answered" counts a solution, an optimum or a proof of unsatisfiability.
 
+## 6.5.0
+
+Apple M5 (10 cores, 32 GB), JDK 25.0.2.
+
+| Folder | Instances | Answered | Solve time (s) |
+|---|---:|---:|---:|
+| heldout/gap | 16 | 13 | 684.4 |
+| heldout/perf | 19 | 19 | 154.0 |
+| heldout/quick | 26 | 26 | 28.8 |
+| measured/gap | 7 | 5 | 223.9 |
+| measured/perf | 13 | 13 | 112.6 |
+| measured/quick | 16 | 16 | 16.2 |
+| **Total** | 97 | 92 | 1219.8 |
+
+24 of the 37 optimization instances were proven optimal, as in 6.4.0, and the same 92 instances
+were answered: 6.4.0, rerun at the same seed, leaves the same five unanswered. Against 6.4.0's run
+below (1236.5s), total solve time fell 1.4%.
+
+This release's changes (reduced-cost filtering and a sparser LP schedule) reach only branch and
+bound over a `LinearObjective`, and show mostly as better objectives at the 60s limit:
+LinearArrangement-MinLA06 2355 → 1546 and GeneralizedMKP-0-OR05x250-25-1_mini 44682 → 53848 (a
+maximization). The time total barely moves because:
+
+- about 900s of it is the two gap folders, whose instances stop at 60s whatever their objective;
+- of the 25 optimization instances proven optimal on seeds 1–3, 17 explore exactly the same nodes as
+  under 6.4.0, the LP never narrowing anything there;
+- the 8 it does reach are small. Summed over seeds 1–3: CoinsGrid-16-08 24.2s → 6.1s, CoinsGrid-12-06
+  6.9s → 3.0s, Drinking-000050 8.9s → 4.2s, but Pyramid-07-500 5.7s → 7.5s.
+
 ## 6.4.0
 
 Apple M5 (10 cores, 32 GB), JDK 25.0.2.
