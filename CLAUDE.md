@@ -105,7 +105,7 @@ Every domain is a record except `ObjectEmptyDomain`/`NumericEmptyDomain` (final 
 - A sequence of fail-limited restarts whose cutoff grows without bound, so the final run is never aborted: a drained stream is a proof of optimality, resting on that run alone ([ADR-0051](docs/adr/0051-fail-driven-restarts-for-branch-and-bound.md)).
 - Starting incumbents come from an `IncumbentSeeder` — in the chain, `BoundedFirstSolution`: the satisfaction search, then bounded probes. Every later solution comes from B&B's own search ([ADR-0041](docs/adr/0041-reuse-the-satisfaction-search-for-the-first-solution.md), [ADR-0044](docs/adr/0044-bounded-probes-for-the-starting-incumbent.md)).
 - Each incumbent becomes a `LinearBoundConstraint` objective cut (`ObjectiveCut`) in the *search's* structural constraint set, never on the caller's problem ([ADR-0050](docs/adr/0050-the-objective-cut-is-an-ordinary-constraint.md)). Fixpoints are woken by changed variables, so a constraint new to a problem is invisible until its scope is declared through `Inference`'s `alsoChanged` ([ADR-0047](docs/adr/0047-declare-caller-narrowed-domains-to-the-inference.md)).
-- A `LinearObjective` adds an LP relaxation (`solver.optimization.lp`, ojAlgo) for bounding, branching and filling continuous variables ([ADR-0009](docs/adr/0009-joint-continuous-discrete-optimization.md)).
+- A `LinearObjective` adds an LP relaxation (`solver.optimization.lp`, ojAlgo) for bounding, branching, reduced-cost filtering and filling continuous variables ([ADR-0009](docs/adr/0009-joint-continuous-discrete-optimization.md), [ADR-0087](docs/adr/0087-reduced-cost-filtering-with-a-self-certified-dual-bound.md)).
 
 ### Nogoods
 
