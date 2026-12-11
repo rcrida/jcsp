@@ -3,8 +3,15 @@ package io.github.rcrida.jcsp.solver.optimization;
 import io.github.rcrida.jcsp.solver.LinearObjective;
 
 /**
- * Decides whether a search node should spend an LP solve on its bound, backing off once the LP has
- * stopped earning it.
+ * Decides whether a search node should spend an LP solve on its bound: a schedule paced by the
+ * search's failures, and a back-off once the LP has stopped earning it.
+ * <p>
+ * The schedule (<a href="../../../../../../../docs/adr/0088-a-sparse-lp-schedule-backed-by-stale-dual-certificates.md">ADR-0088</a>)
+ * keeps one counter of failed candidates for shallow nodes, those holding at least {@link
+ * #SHALLOW_WEIGHT} of the search space, and one for deep nodes. A node solves once its band has seen
+ * {@code K} failures since that band's last solve; {@code K} starts at 1 and grows by {@link
+ * #SHALLOW_GROWTH} or {@link #DEEP_GROWTH} per solve, and both bands start over at every restart. A
+ * node the schedule skips is still bounded and filtered, by the last certificate solved above it.
  * <p>
  * {@link BranchAndBoundSolver} solves one LP per node when its objective is a {@link
  * LinearObjective} (<a href="../../../../../../../docs/adr/0009-joint-continuous-discrete-optimization.md">ADR-0009</a>),
@@ -13,9 +20,9 @@ import io.github.rcrida.jcsp.solver.LinearObjective;
  * <a href="../../../../../../../docs/adr/0046-adaptive-lp-gate-keyed-on-cut-rate.md">ADR-0046</a>
  * for both censuses.
  * <p>
- * So the gate is keyed on the one signal that distinguishes them, rather than on a frequency: a
- * streak of solves that failed to cut. Until {@link #PATIENCE} consecutive solves have all failed,
- * every node solves. After that the LP runs on one node in {@link #PATIENCE}, which is enough to
+ * So the back-off is keyed on the one signal that distinguishes them: a streak of solves that
+ * failed to cut. Until {@link #PATIENCE} consecutive solves have all failed, every node the schedule
+ * picks solves. After that the LP runs on one such node in {@link #PATIENCE}, which is enough to
  * notice if it starts cutting again — any cut resets the gate to full rate immediately. A problem
  * whose LP prunes regularly therefore never reaches the streak and is untouched, while one whose
  * LP is dead weight pays about a {@link #PATIENCE}th of the cost.
@@ -49,9 +56,22 @@ final class LpGate {
      */
     static final int PATIENCE = 128;
 
+    /** The search-space share at or above which a node counts as shallow. */
+    static final double SHALLOW_WEIGHT = 0x1p-10;
+
+    /** Factor by which the shallow band's {@code K} grows per solve. */
+    static final double SHALLOW_GROWTH = 1.01;
+
+    /** Factor by which the deep band's {@code K} grows per solve. */
+    static final double DEEP_GROWTH = 1.1;
+
     private final int patience;
+    private final double shallowGrowth;
+    private final double deepGrowth;
     private int missStreak;
     private int skipped;
+    private final double[] due = {1, 1};
+    private final double[] failures = {1, 1};
 
     LpGate() {
         this(PATIENCE);
@@ -59,7 +79,14 @@ final class LpGate {
 
     /** Explicit patience, so this policy can be exercised without a 128-node run-up. */
     LpGate(int patience) {
+        this(patience, SHALLOW_GROWTH, DEEP_GROWTH);
+    }
+
+    /** Explicit patience and schedule growth, so each policy can be exercised on its own. */
+    LpGate(int patience, double shallowGrowth, double deepGrowth) {
         this.patience = patience;
+        this.shallowGrowth = shallowGrowth;
+        this.deepGrowth = deepGrowth;
     }
 
     /**
@@ -73,11 +100,33 @@ final class LpGate {
         return new LpGate(Integer.MAX_VALUE);
     }
 
+    /** A failed candidate in the search this gate serves. */
+    void failed() {
+        failures[0]++;
+        failures[1]++;
+    }
+
+    /** A restart of the search this gate serves: both bands are due again at once. */
+    void restarted() {
+        due[0] = due[1] = 1;
+        failures[0] = failures[1] = 1;
+    }
+
     /**
-     * Whether this node should solve the LP, advancing the skip counter when it should not. Call
-     * exactly once per node, and report the outcome to {@link #record} when it returns {@code true}.
+     * Whether a node holding {@code weight} of the search space should solve the LP. Call exactly
+     * once per node, and report the outcome to {@link #record} when it returns {@code true}. A gate
+     * that never backs off solves at every node.
      */
-    boolean solveThisNode() {
+    boolean solveThisNode(double weight) {
+        if (patience == Integer.MAX_VALUE) {
+            return true;
+        }
+        int band = weight >= SHALLOW_WEIGHT ? 0 : 1;
+        if (failures[band] < due[band]) {
+            return false;
+        }
+        failures[band] = 0;
+        due[band] *= band == 0 ? shallowGrowth : deepGrowth;
         if (missStreak < patience) {
             return true;
         }

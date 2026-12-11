@@ -1,5 +1,7 @@
 package io.github.rcrida.jcsp.solver.optimization.lp;
 
+import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
+import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.solver.optimization.lp.DualCertificate.Side;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
@@ -118,6 +120,45 @@ class DualCertificateTest {
     }
 
     @Test
+    void withinNarrowerBoxes_reTakesTheBoundWithTheSameMultipliers() {
+        Variable<Integer> x = F.create("x");
+        Variable<Integer> y = F.create("y");
+        Variable<Integer> z = F.create("z");
+        DualCertificate certificate = workedExample(4, Side.LOWER, x, y, z);
+        // x's reduced cost is -1, y's 1, z's 0: x ≤ 2 adds 3 and y ≥ 3 adds 3 to 19.
+        var csp = ConstraintSatisfactionProblem.builder()
+                .variableDomain(x, IntRangeDomain.of(0, 2))
+                .variableDomain(y, IntRangeDomain.of(3, 5))
+                .variableDomain(z, IntRangeDomain.of(1, 4))
+                .build();
+
+        DualCertificate within = certificate.within(csp);
+
+        assertThat(within.bound()).isCloseTo(25, within(1e-9));
+        assertThat(certificate.bound()).isCloseTo(19, within(1e-9));
+        // 25 is past 21: every value left of x and y is now ruled out.
+        assertThat(within.boundsAtMost(21).get(x)[0]).isGreaterThan(within.boundsAtMost(21).get(x)[1]);
+    }
+
+    @Test
+    void withinKeepsAColumnTheRelaxationAddedForItselfAsItWas() {
+        Variable<Integer> x = F.create("x");
+        DualCertificate certificate = DualCertificate.of(0, new double[]{1, 1}, new double[]{2, 3},
+                new double[]{9, 9}, new Variable<?>[]{x, null}, new int[0][], new double[0][],
+                new double[0], new double[0], new double[0], new Side[0]);
+        var csp = ConstraintSatisfactionProblem.builder().variableDomain(x, IntRangeDomain.of(4, 9)).build();
+
+        assertThat(certificate.within(csp).bound()).isEqualTo(7);
+    }
+
+    @Test
+    void withinOfNothing_isNothing() {
+        var csp = ConstraintSatisfactionProblem.builder().variableDomain(F.create("x"), IntRangeDomain.of(0, 1)).build();
+
+        assertThat(DualCertificate.NONE.within(csp)).isSameAs(DualCertificate.NONE);
+    }
+
+    @Test
     void aBoundThatOverflows_certifiesNothing() {
         Variable<Integer> x = F.create("x");
         Variable<Integer> y = F.create("y");
@@ -158,9 +199,13 @@ class DualCertificateTest {
     @Test
     void randomProblems_neverLoseAValueAPointWithinTheLimitTakes() {
         Random random = new Random(87);
-        Variable<?>[] variables = {F.create("a"), F.create("b"), F.create("c")};
+        Variable<Integer> va = F.create("a");
+        Variable<Integer> vb = F.create("b");
+        Variable<Integer> vc = F.create("c");
+        Variable<?>[] variables = {va, vb, vc};
         Side[] allSides = {Side.LOWER, Side.UPPER, Side.EQUALITY, null};
         int narrowings = 0;
+        int retaken = 0;
         for (int trial = 0; trial < 4000; trial++) {
             int n = 3;
             double[] weights = new double[n];
@@ -196,6 +241,21 @@ class DualCertificateTest {
             DualCertificate certificate = DualCertificate.of(constant, weights, lower, upper, variables,
                     columns, coefficients, rowLower, rowUpper, multipliers, sides);
             double limit = constant + random.nextInt(21) - 8;
+            // Half the trials re-take the certificate over a random sub-box, as below the node it was
+            // solved at, and check it against the points of that sub-box alone.
+            if (random.nextBoolean()) {
+                for (int i = 0; i < n; i++) {
+                    double lo = lower[i] + random.nextInt((int) (upper[i] - lower[i]) + 1);
+                    upper[i] = lo + random.nextInt((int) (upper[i] - lo) + 1);
+                    lower[i] = lo;
+                }
+                certificate = certificate.within(ConstraintSatisfactionProblem.builder()
+                        .variableDomain(va, IntRangeDomain.of((int) lower[0], (int) upper[0]))
+                        .variableDomain(vb, IntRangeDomain.of((int) lower[1], (int) upper[1]))
+                        .variableDomain(vc, IntRangeDomain.of((int) lower[2], (int) upper[2]))
+                        .build());
+                retaken++;
+            }
             Map<Variable<?>, double[]> boxes = certificate.boundsAtMost(limit);
             narrowings += boxes.size();
             for (int a = (int) lower[0]; a <= upper[0]; a++) {
@@ -218,6 +278,7 @@ class DualCertificateTest {
             }
         }
         assertThat(narrowings).as("the trials exercised narrowing").isGreaterThan(1000);
+        assertThat(retaken).as("the trials re-took certificates").isGreaterThan(1000);
     }
 
     private static boolean feasible(int[] point, double[][] coefficients, double[] rowLower, double[] rowUpper) {

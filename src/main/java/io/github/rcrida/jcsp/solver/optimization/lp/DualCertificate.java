@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.solver.optimization.lp;
 
+import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -19,22 +20,16 @@ import java.util.Map;
  * wrong or missing one makes the bound weaker, never invalid. The bound is linear in each variable,
  * so the values a variable cannot take in any point costing at most a limit lie at one end of its
  * box: {@link #boundsAtMost} gives the box that is left.
+ * <p>
+ * The multipliers stay valid wherever the rows they price do, so a certificate can be re-taken over
+ * a narrower box without solving again ({@link #within}): at a descendant of the node it was solved
+ * at, every row still holds, and the objective cut only tightens (ADR-0088).
  */
 public final class DualCertificate {
 
     /** Certifies nothing: no bound and no variables. */
-    public static final DualCertificate NONE =
-            new DualCertificate(Double.NEGATIVE_INFINITY, 0, Map.of());
-
-    /** One variable's reduced cost and the box the bound was taken over. */
-    record Term(double reducedCost, double lower, double upper) {
-        /** This variable's contribution to {@link #bound}: its reduced cost at the cheaper end of its box. */
-        double least() {
-            if (reducedCost > 0) return reducedCost * lower;
-            if (reducedCost < 0) return reducedCost * upper;
-            return 0;
-        }
-    }
+    public static final DualCertificate NONE = new DualCertificate(Double.NEGATIVE_INFINITY, 0,
+            new Variable<?>[0], new double[0], new double[0], new double[0], Double.NEGATIVE_INFINITY, 0);
 
     /** Which side of a row a multiplier prices, as the solver reports it. */
     public enum Side {
@@ -48,12 +43,26 @@ public final class DualCertificate {
 
     private final double bound;
     private final double magnitude;
-    private final Map<Variable<?>, Term> terms;
+    /** The problem variables' columns, parallel to {@link #reduced}, {@link #lower} and {@link #upper}. */
+    private final Variable<?>[] variables;
+    private final double[] reduced;
+    private final double[] lower;
+    private final double[] upper;
+    /** The part of {@link #bound} that does not depend on {@link #variables}' boxes. */
+    private final double fixed;
+    /** The part of {@link #magnitude} that does not depend on {@link #variables}' boxes. */
+    private final double fixedMagnitude;
 
-    private DualCertificate(double bound, double magnitude, Map<Variable<?>, Term> terms) {
+    private DualCertificate(double bound, double magnitude, Variable<?>[] variables, double[] reduced,
+                            double[] lower, double[] upper, double fixed, double fixedMagnitude) {
         this.bound = bound;
         this.magnitude = magnitude;
-        this.terms = terms;
+        this.variables = variables;
+        this.reduced = reduced;
+        this.lower = lower;
+        this.upper = upper;
+        this.fixed = fixed;
+        this.fixedMagnitude = fixedMagnitude;
     }
 
     /**
@@ -79,30 +88,66 @@ public final class DualCertificate {
                               double[] rowLower, double[] rowUpper, double[] multipliers,
                               @Nullable Side[] sides) {
         double[] reduced = weights.clone();
-        double bound = constant;
-        double magnitude = Math.abs(constant);
+        double fixed = constant;
+        double fixedMagnitude = Math.abs(constant);
         for (int r = 0; r < rowColumns.length; r++) {
             double y = priced(sides[r], multipliers[r], rowLower[r], rowUpper[r]);
             if (y == 0) continue;
             double rhs = y > 0 ? rowLower[r] : rowUpper[r];
-            bound += y * rhs;
-            magnitude += Math.abs(y * rhs);
+            fixed += y * rhs;
+            fixedMagnitude += Math.abs(y * rhs);
             for (int k = 0; k < rowColumns[r].length; k++) {
                 reduced[rowColumns[r][k]] -= y * rowCoefficients[r][k];
             }
         }
-        Map<Variable<?>, Term> terms = new LinkedHashMap<>();
+        int n = 0;
         for (int i = 0; i < weights.length; i++) {
-            Term term = new Term(reduced[i], lower[i], upper[i]);
-            double least = term.least();
-            if (!Double.isFinite(least)) {
-                return NONE;
+            if (variables[i] == null) {
+                double least = least(reduced[i], lower[i], upper[i]);
+                fixed += least;
+                fixedMagnitude += Math.abs(least);
+            } else {
+                n++;
             }
+        }
+        Variable<?>[] problemVariables = new Variable<?>[n];
+        double[] problemReduced = new double[n];
+        double[] problemLower = new double[n];
+        double[] problemUpper = new double[n];
+        for (int i = 0, j = 0; i < weights.length; i++) {
+            if (variables[i] != null) {
+                problemVariables[j] = variables[i];
+                problemReduced[j] = reduced[i];
+                problemLower[j] = lower[i];
+                problemUpper[j++] = upper[i];
+            }
+        }
+        return taken(problemVariables, problemReduced, problemLower, problemUpper, fixed, fixedMagnitude);
+    }
+
+    /**
+     * The certificate over the given boxes, or {@link #NONE} when the bound is not finite: a column
+     * with a non-zero reduced cost and an infinite bound on its cheaper side, or overflow.
+     */
+    private static DualCertificate taken(Variable<?>[] variables, double[] reduced, double[] lower, double[] upper,
+                                         double fixed, double fixedMagnitude) {
+        double bound = fixed;
+        double magnitude = fixedMagnitude;
+        for (int i = 0; i < variables.length; i++) {
+            double least = least(reduced[i], lower[i], upper[i]);
             bound += least;
             magnitude += Math.abs(least);
-            if (variables[i] != null) terms.put(variables[i], term);
         }
-        return Double.isFinite(bound) ? new DualCertificate(bound, magnitude, terms) : NONE;
+        return Double.isFinite(bound)
+                ? new DualCertificate(bound, magnitude, variables, reduced, lower, upper, fixed, fixedMagnitude)
+                : NONE;
+    }
+
+    /** A column's contribution to the bound: its reduced cost at the cheaper end of its box. */
+    private static double least(double reducedCost, double lower, double upper) {
+        if (reducedCost > 0) return reducedCost * lower;
+        if (reducedCost < 0) return reducedCost * upper;
+        return 0;
     }
 
     /**
@@ -124,6 +169,23 @@ public final class DualCertificate {
     }
 
     /**
+     * This certificate re-taken over each problem variable's domain in {@code csp}, with the same
+     * multipliers. Valid wherever every row it priced still holds, as at a descendant of the node it
+     * was solved at; one row priced from a looser objective cut than {@code csp}'s still holds there.
+     */
+    public @NonNull DualCertificate within(@NonNull ConstraintSatisfactionProblem csp) {
+        if (variables.length == 0) return this;
+        double[] narrowedLower = new double[variables.length];
+        double[] narrowedUpper = new double[variables.length];
+        for (int i = 0; i < variables.length; i++) {
+            double[] box = LpModelBuilder.boundsOf(csp, variables[i]);
+            narrowedLower[i] = box[0];
+            narrowedUpper[i] = box[1];
+        }
+        return taken(variables, reduced, narrowedLower, narrowedUpper, fixed, fixedMagnitude);
+    }
+
+    /**
      * For each variable whose box shrinks, the box {@code [lo, hi]} of values whose certified bound
      * may be at most {@code limit}: every value outside it costs more than {@code limit} in every
      * point of the relaxation, so in every solution. A margin proportional to the bound's terms absorbs
@@ -131,19 +193,18 @@ public final class DualCertificate {
      * empty, which means nothing costing at most {@code limit} exists at all.
      */
     public @NonNull Map<Variable<?>, double[]> boundsAtMost(double limit) {
-        if (terms.isEmpty()) return Map.of();
+        if (variables.length == 0) return Map.of();
         double margin = MARGIN * (1 + Math.abs(limit) + magnitude);
         Map<Variable<?>, double[]> narrowed = new LinkedHashMap<>();
-        for (Map.Entry<Variable<?>, Term> entry : terms.entrySet()) {
-            Term term = entry.getValue();
-            double d = term.reducedCost();
+        for (int i = 0; i < variables.length; i++) {
+            double d = reduced[i];
             if (d == 0) continue;
             // The bound with this variable at v is base + d·v.
-            double edge = (limit + margin - (bound - term.least())) / d;
-            if (d > 0 && edge < term.upper()) {
-                narrowed.put(entry.getKey(), new double[]{term.lower(), edge});
-            } else if (d < 0 && edge > term.lower()) {
-                narrowed.put(entry.getKey(), new double[]{edge, term.upper()});
+            double edge = (limit + margin - (bound - least(d, lower[i], upper[i]))) / d;
+            if (d > 0 && edge < upper[i]) {
+                narrowed.put(variables[i], new double[]{lower[i], edge});
+            } else if (d < 0 && edge > lower[i]) {
+                narrowed.put(variables[i], new double[]{edge, upper[i]});
             }
         }
         return narrowed;

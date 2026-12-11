@@ -434,8 +434,9 @@ public class BranchAndBoundSolver implements Solver {
             RunState run = RunState.unrestricted(failBudget(restartFailBase, restartGrowth, u), statistics);
             selector.onRestart(restartRandomization.randomFor(u));
             domainValuesOrderer.onRestart(u);
+            lpGate.restarted();
             return new Run(run, DepthFirst.flatten(search(csp, rootAssignment(), incumbent, deadline, 1.0,
-                    new SearchProgress(), selector, lpGate, hasContinuous, rootBound, run)));
+                    new SearchProgress(), selector, lpGate, hasContinuous, rootBound, run, DualCertificate.NONE)));
         }
 
         /**
@@ -445,7 +446,7 @@ public class BranchAndBoundSolver implements Solver {
         Run restrictedRun(ConstraintSatisfactionProblem start, Assignment assignment, Bound bound,
                           AdaptiveVariableSelector ownSelector, LpGate ownGate, RunState state) {
             return new Run(state, DepthFirst.flatten(search(start, assignment, incumbent, deadline, 1.0,
-                    new SearchProgress(), ownSelector, ownGate, false, bound, state)));
+                    new SearchProgress(), ownSelector, ownGate, false, bound, state, DualCertificate.NONE)));
         }
 
         /** The root bound tightened to the incumbent as it now stands. */
@@ -602,7 +603,8 @@ public class BranchAndBoundSolver implements Solver {
                                        LpGate lpGate,
                                        boolean hasContinuous,
                                        Bound inherited,
-                                       RunState run) {
+                                       RunState run,
+                                       DualCertificate certificate) {
         Optional<Assignment> forced = ForcedAssignment.extend(csp, assignment);
         if (forced.isEmpty()) {
             return Stream.empty();
@@ -626,7 +628,7 @@ public class BranchAndBoundSolver implements Solver {
         // measured 22 optima against 23, and slower (ADR-0049).
         Set<Variable<?>> boundVariables = bound == inherited ? Set.of() : bound.cut().getVariables();
         return searchCut(bounded, boundVariables, bound, assignment, incumbent, deadline, weight, progress,
-                selector, lpGate, hasContinuous, run);
+                selector, lpGate, hasContinuous, run, certificate);
     }
 
     /**
@@ -647,39 +649,51 @@ public class BranchAndBoundSolver implements Solver {
                                          AdaptiveVariableSelector selector,
                                          LpGate lpGate,
                                          boolean hasContinuous,
-                                         RunState run) {
+                                         RunState run,
+                                         DualCertificate inherited) {
         Optional<Variable<?>> hint = Optional.empty();
+        DualCertificate certificate = inherited;
         if (objective instanceof LinearObjective linearObjective) {
-            if (lpGate.solveThisNode()) {
+            if (lpGate.solveThisNode(weight)) {
                 Optional<LpBound> bound = LpModelBuilder.solve(csp, linearObjective, lpModelCacheKey);
                 boolean cut = bound.isEmpty() || bound.get().lowerBound() >= incumbent.cost;
                 lpGate.record(cut);
                 if (cut) {
                     return Stream.empty();
                 }
-                Map<Variable<?>, Domain<?>> filtered = filterByReducedCost(csp, bound.get().certificate(),
-                        improvementLimit(appliedBound, incumbent));
-                if (!filtered.isEmpty()) {
-                    csp = csp.withDomains(filtered);
-                    Set<Variable<?>> changed = new LinkedHashSet<>(boundVariables);
-                    changed.addAll(filtered.keySet());
-                    boundVariables = changed;
-                }
                 hint = selectFractionalVariable(csp, assignment, bound.get());
+                certificate = bound.get().certificate();
+            } else {
+                // The schedule skipped this node: bound it by the last certificate solved above it.
+                certificate = inherited.within(csp);
+                if (certificate.bound() >= incumbent.cost) {
+                    return Stream.empty();
+                }
             }
-            // Gated off: no LP bound and no most-fractional hint this node, and no fallback to the
+            Optional<Map<Variable<?>, Domain<?>>> filtered =
+                    filterByReducedCost(csp, certificate, improvementLimit(appliedBound, incumbent));
+            if (filtered.isEmpty()) {
+                return Stream.empty();
+            }
+            if (!filtered.get().isEmpty()) {
+                csp = csp.withDomains(filtered.get());
+                Set<Variable<?>> changed = new LinkedHashSet<>(boundVariables);
+                changed.addAll(filtered.get().keySet());
+                boundVariables = changed;
+            }
+            // A skipped node gets no most-fractional hint, and no fallback to the
             // objective.applyAsDouble check below either -- that evaluates a LinearObjective over a
-            // *partial* assignment, which is not a lower bound once any coefficient is negative.
-            // Nothing is lost by it: the incumbent is enforced by the cut in the constraint set, and
-            // a search whose objective has no expressible cut is given a gate that never backs off
-            // (see getSolutions), so this node is reached only when the cut is carrying the bound.
+            // *partial* assignment, which is not a lower bound once any coefficient is negative. Its
+            // bound is the re-taken certificate, if one was solved above it, and the incumbent stays
+            // enforced by the cut in the constraint set; a search whose objective has no expressible
+            // cut is given a gate that never skips (see getSolutions).
         } else if (objective.applyAsDouble(assignment) >= incumbent.cost) {
             return Stream.empty();
         }
         ConstraintSatisfactionProblem node = csp;
         Variable<?> variable = branchVariable(node, assignment, hint.orElseGet(() -> selector.select(node, assignment)));
         return searchValues(variable, node, boundVariables, appliedBound, assignment, incumbent, deadline, weight,
-                progress, selector, lpGate, hasContinuous, run);
+                progress, selector, lpGate, hasContinuous, run, certificate);
     }
 
     /**
@@ -695,19 +709,24 @@ public class BranchAndBoundSolver implements Solver {
      * The narrowings {@code certificate} proves at a node: each discrete numeric domain cut down to the
      * values whose certified bound may be at most {@code limit}, the most an improvement on the
      * incumbent can cost, so none is lost (reduced-cost filtering, ADR-0087). A continuous domain is
-     * left alone. No domain empties while the certified bound is within {@code limit}, which a solve
-     * that did not cut ensures; one that did all the same leaves its node no value to branch on.
+     * left alone. Empty when a domain empties, since nothing below the node can improve on the
+     * incumbent: a fresh solve that did not cut cannot do that, its bound being within the limit,
+     * but a certificate re-taken below it can certify past the limit and short of the incumbent.
      */
-    private static Map<Variable<?>, Domain<?>> filterByReducedCost(ConstraintSatisfactionProblem csp,
-                                                                  DualCertificate certificate,
-                                                                  double limit) {
+    private static Optional<Map<Variable<?>, Domain<?>>> filterByReducedCost(ConstraintSatisfactionProblem csp,
+                                                                           DualCertificate certificate,
+                                                                           double limit) {
         Map<Variable<?>, Domain<?>> narrowed = new LinkedHashMap<>();
         for (var entry : certificate.boundsAtMost(limit).entrySet()) {
             if (csp.getDomain(entry.getKey()) instanceof NumericDiscreteDomain<?> domain) {
-                narrowed.put(entry.getKey(), domain.withBounds(entry.getValue()[0], entry.getValue()[1]));
+                Domain<?> kept = domain.withBounds(entry.getValue()[0], entry.getValue()[1]);
+                if (kept.isEmpty()) {
+                    return Optional.empty();
+                }
+                narrowed.put(entry.getKey(), kept);
             }
         }
-        return narrowed;
+        return Optional.of(narrowed);
     }
 
     /**
@@ -917,7 +936,8 @@ public class BranchAndBoundSolver implements Solver {
                                                  AdaptiveVariableSelector selector,
                                                  LpGate lpGate,
                                                  boolean hasContinuous,
-                                                 RunState run) {
+                                                 RunState run,
+                                                 DualCertificate certificate) {
         // Merged once for the direct check below, which reads the store's live by-variable index and
         // so sees everything recorded since. The merged constraint *set* a fixpoint propagates is a
         // snapshot, though, so the one handed to the inference is re-taken per candidate, as each
@@ -950,6 +970,7 @@ public class BranchAndBoundSolver implements Solver {
                         listener.onBacktrack(variable, next);
                         progress.complete(childWeight);
                         run.fail();
+                        lpGate.failed();
                         return false;
                     }
                     return true;
@@ -961,12 +982,13 @@ public class BranchAndBoundSolver implements Solver {
                                 inferOrExplain(nogoodStore.apply(csp), variable, next, boundVariables, selector);
                         if (propagated.isEmpty()) {
                             run.fail();
+                            lpGate.failed();
                         } else {
                             phaseMemory.recordIfDeepest(next);
                         }
                         child = propagated
                                 .map(inferred -> search(inferred, next, incumbent, deadline, childWeight, progress,
-                                        selector, lpGate, hasContinuous, appliedBound, run))
+                                        selector, lpGate, hasContinuous, appliedBound, run, certificate))
                                 .orElseGet(Stream::empty);
                     } catch (SolverCancelledException e) {
                         child = Stream.empty();

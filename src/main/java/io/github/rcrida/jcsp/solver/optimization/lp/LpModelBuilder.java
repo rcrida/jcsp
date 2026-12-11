@@ -671,8 +671,9 @@ public final class LpModelBuilder {
         }
     }
 
+    /** {@code variable}'s domain in {@code csp} as the box {@code [min, max]} a column is given. */
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static double[] boundsOf(ConstraintSatisfactionProblem csp, Variable<?> variable) {
+    static double[] boundsOf(ConstraintSatisfactionProblem csp, Variable<?> variable) {
         Domain domain = csp.getDomain((Variable) variable);
         return new double[]{NumericBounds.min(domain), NumericBounds.max(domain)};
     }
