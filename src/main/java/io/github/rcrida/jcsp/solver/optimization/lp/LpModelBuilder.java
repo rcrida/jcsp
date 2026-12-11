@@ -22,9 +22,15 @@ import org.jspecify.annotations.Nullable;
 import org.ojalgo.optimisation.Expression;
 import org.ojalgo.optimisation.ExpressionsBasedModel;
 import org.ojalgo.optimisation.Optimisation;
+import org.ojalgo.optimisation.ModelEntity;
+import org.ojalgo.structure.Structure1D;
+import org.ojalgo.type.keyvalue.EntryPair;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -163,14 +169,100 @@ public final class LpModelBuilder {
             }
         }
 
+        // Read before solving: ojAlgo's presolve rewrites the model's bounds and rows in place.
+        Snapshot snapshot = Snapshot.of(model, ojVariables);
         Optimisation.Result result = model.minimise();
         return interpret(result.getState(), () -> {
             Map<Variable<?>, Double> solution = new LinkedHashMap<>();
             for (Variable<?> variable : variables) {
                 solution.put(variable, ojVariables.get(variable).getValue().doubleValue());
             }
-            return new LpBound(result.getValue() + objective.getConstant(), solution);
+            return new LpBound(result.getValue() + objective.getConstant(), solution,
+                    snapshot.certify(result, objective.getConstant()));
         });
+    }
+
+    /**
+     * A model's columns and rows as built, before ojAlgo's presolve rewrites them, from which {@link
+     * #certify} re-derives the solve's bound for {@link DualCertificate}.
+     */
+    private record Snapshot(double[] weights, double[] lower, double[] upper, Variable<?>[] variables,
+                            Expression[] rows, int[][] rowColumns, double[][] rowCoefficients,
+                            double[] rowLower, double[] rowUpper) {
+
+        static Snapshot of(ExpressionsBasedModel model,
+                           Map<Variable<?>, org.ojalgo.optimisation.Variable> ojVariables) {
+            List<org.ojalgo.optimisation.Variable> columns = model.getVariables();
+            int n = columns.size();
+            double[] weights = new double[n];
+            double[] lower = new double[n];
+            double[] upper = new double[n];
+            for (int i = 0; i < n; i++) {
+                org.ojalgo.optimisation.Variable column = columns.get(i);
+                weights[i] = column.isContributionWeightSet() ? column.getContributionWeight().doubleValue() : 0;
+                lower[i] = column.isLowerLimitSet() ? column.getLowerLimit().doubleValue() : Double.NEGATIVE_INFINITY;
+                upper[i] = column.isUpperLimitSet() ? column.getUpperLimit().doubleValue() : Double.POSITIVE_INFINITY;
+            }
+            Variable<?>[] variables = new Variable<?>[n];
+            ojVariables.forEach((variable, column) -> variables[model.indexOf(column)] = variable);
+            Collection<Expression> expressions = model.getExpressions();
+            Expression[] rows = new Expression[expressions.size()];
+            int[][] rowColumns = new int[expressions.size()][];
+            double[][] rowCoefficients = new double[expressions.size()][];
+            double[] rowLower = new double[expressions.size()];
+            double[] rowUpper = new double[expressions.size()];
+            int r = 0;
+            for (Expression expression : expressions) {
+                rows[r] = expression;
+                Set<Map.Entry<Structure1D.IntIndex, BigDecimal>> entries = expression.getLinearEntrySet();
+                rowColumns[r] = new int[entries.size()];
+                rowCoefficients[r] = new double[entries.size()];
+                int k = 0;
+                for (Map.Entry<Structure1D.IntIndex, BigDecimal> entry : entries) {
+                    rowColumns[r][k] = entry.getKey().index;
+                    rowCoefficients[r][k++] = entry.getValue().doubleValue();
+                }
+                rowLower[r] = expression.isLowerLimitSet() ? expression.getLowerLimit().doubleValue() : Double.NaN;
+                rowUpper[r] = expression.isUpperLimitSet() ? expression.getUpperLimit().doubleValue() : Double.NaN;
+                r++;
+            }
+            return new Snapshot(weights, lower, upper, variables, rows, rowColumns, rowCoefficients,
+                    rowLower, rowUpper);
+        }
+
+        /**
+         * The certificate {@code result}'s row multipliers give for this model. A row it gives none for,
+         * such as one presolve turned into a bound, stays unpriced; a multiplier on anything else is
+         * ignored.
+         */
+        DualCertificate certify(Optimisation.Result result, double constant) {
+            Map<ModelEntity<?>, EntryPair.KeyedPrimitive<EntryPair<ModelEntity<?>, Optimisation.ConstraintType>>> duals =
+                    new IdentityHashMap<>();
+            for (var dual : result.getDualValues()) {
+                duals.put(dual.first().first(), dual);
+            }
+            double[] multipliers = new double[rows.length];
+            DualCertificate.Side[] sides = new DualCertificate.Side[rows.length];
+            for (int r = 0; r < rows.length; r++) {
+                var dual = duals.get(rows[r]);
+                if (dual != null) {
+                    multipliers[r] = dual.doubleValue();
+                    sides[r] = sideOf(dual.first().second());
+                }
+            }
+            return DualCertificate.of(constant, weights, lower, upper, variables, rowColumns, rowCoefficients,
+                    rowLower, rowUpper, multipliers, sides);
+        }
+    }
+
+    /** The {@link DualCertificate.Side} a multiplier of {@code type} prices, or {@code null} for none. */
+    static DualCertificate.@Nullable Side sideOf(Optimisation.ConstraintType type) {
+        return switch (type) {
+            case LOWER -> DualCertificate.Side.LOWER;
+            case UPPER -> DualCertificate.Side.UPPER;
+            case EQUALITY -> DualCertificate.Side.EQUALITY;
+            default -> null;
+        };
     }
 
     /**

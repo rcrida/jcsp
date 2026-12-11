@@ -1388,4 +1388,77 @@ public class BranchAndBoundSolverTest {
         assertThat(next.propagatorStatesOwner()).isNotSameAs(left.propagatorStatesOwner());
         assertThat(left.getDeclaredDomains().get(x)).isEqualTo(IntRangeDomain.of(0, 5));
     }
+
+    // ── Reduced-cost filtering (ADR-0087) ────────────────────────────────────
+
+    /**
+     * Reduced-cost filtering removes values only when no improving solution takes them, so on small
+     * random linear problems the full optimisation chain still proves each brute-forced optimum.
+     */
+    @Test
+    void reducedCostFiltering_neverLosesTheOptimum() {
+        java.util.Random random = new java.util.Random(8701);
+        Operator[] operators = {Operator.LEQ, Operator.GEQ, Operator.EQ};
+        for (int trial = 0; trial < 150; trial++) {
+            int n = 4;
+            List<Variable<Integer>> vars = new java.util.ArrayList<>();
+            var builder = ConstraintSatisfactionProblem.builder();
+            for (int i = 0; i < n; i++) {
+                Variable<Integer> v = F.create("rc" + trial + "_" + i);
+                vars.add(v);
+                builder.variableDomain(v, IntRangeDomain.of(0, 4));
+            }
+            List<int[]> rows = new java.util.ArrayList<>();
+            List<Operator> rowOperators = new java.util.ArrayList<>();
+            List<Integer> rhs = new java.util.ArrayList<>();
+            for (int r = 0; r < 2; r++) {
+                int[] coefficients = new int[n];
+                Map<Variable<Integer>, Integer> terms = new java.util.LinkedHashMap<>();
+                for (int i = 0; i < n; i++) {
+                    coefficients[i] = random.nextInt(7) - 3;
+                    if (coefficients[i] != 0) terms.put(vars.get(i), coefficients[i]);
+                }
+                if (terms.isEmpty()) continue;
+                Operator operator = operators[random.nextInt(operators.length)];
+                int bound = random.nextInt(11) - 2;
+                builder.linearConstraint(terms, operator, bound);
+                rows.add(coefficients);
+                rowOperators.add(operator);
+                rhs.add(bound);
+            }
+            var csp = builder.build();
+            int[] weights = new int[n];
+            var objectiveBuilder = LinearObjective.builder();
+            for (int i = 0; i < n; i++) {
+                weights[i] = random.nextInt(13) - 6;
+                objectiveBuilder.coefficient(vars.get(i), (double) weights[i]);
+            }
+            LinearObjective objective = objectiveBuilder.build();
+
+            Integer best = null;
+            for (int code = 0; code < 625; code++) {
+                int[] point = {code % 5, code / 5 % 5, code / 25 % 5, code / 125};
+                boolean feasible = true;
+                for (int r = 0; r < rows.size() && feasible; r++) {
+                    int activity = 0;
+                    for (int i = 0; i < n; i++) activity += rows.get(r)[i] * point[i];
+                    feasible = rowOperators.get(r).compare(activity, rhs.get(r));
+                }
+                if (feasible) {
+                    int cost = 0;
+                    for (int i = 0; i < n; i++) cost += weights[i] * point[i];
+                    best = best == null ? cost : Math.min(best, cost);
+                }
+            }
+
+            var solution = Solver.Factory.INSTANCE.createSolver(csp, objective).getSolution();
+            if (best == null) {
+                assertThat(solution).as("trial %d", trial).isEmpty();
+            } else {
+                assertThat(solution).as("trial %d", trial).isPresent();
+                assertThat(objective.applyAsDouble(solution.get())).as("trial %d", trial).isEqualTo((double) best);
+            }
+        }
+    }
 }
+

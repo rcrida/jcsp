@@ -6,6 +6,7 @@ import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.constraints.nary.GlobalCardinalityConstraint;
 import io.github.rcrida.jcsp.constraints.nary.NaryStarredTuplesConstraint;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
+import io.github.rcrida.jcsp.domains.IntervalDomain;
 import io.github.rcrida.jcsp.constraints.nary.GroundNogoodConstraint;
 import io.github.rcrida.jcsp.solver.LinearObjective;
 import io.github.rcrida.jcsp.solver.optimization.lp.LpBound;
@@ -18,6 +19,7 @@ import org.ojalgo.optimisation.Optimisation;
 
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -682,5 +684,200 @@ public class LpModelBuilderTest {
         var withNogood = csp.withNogoods(Set.of(GroundNogoodConstraint.of(Map.of(s0, 0))));
         assertThat(LpModelBuilder.solve(withNogood, objective).orElseThrow().lowerBound())
                 .isCloseTo(-11.0, within(1e-6));
+    }
+
+    // ── Dual certificate (reduced-cost filtering, ADR-0087) ─────────────────
+
+    @Test
+    void certificate_ofAPlainRelaxation_certifiesTheLpOptimum_andNarrowsByReducedCost() {
+        // min 3x + 5y + 4z s.t. x + y + z >= 6, each in [0, 5]: 19 at x=5, z=1, the row priced at 4.
+        Variable<Integer> x = F.create("x");
+        Variable<Integer> y = F.create("y");
+        Variable<Integer> z = F.create("z");
+        var csp = ConstraintSatisfactionProblem.builder()
+                .variableDomain(x, IntRangeDomain.of(0, 5))
+                .variableDomain(y, IntRangeDomain.of(0, 5))
+                .variableDomain(z, IntRangeDomain.of(0, 5))
+                .sumConstraint(Set.of(x, y, z), Operator.GEQ, 6)
+                .build();
+        LinearObjective objective = LinearObjective.builder()
+                .coefficient(x, 3.0).coefficient(y, 5.0).coefficient(z, 4.0).build();
+
+        LpBound bound = LpModelBuilder.solve(csp, objective).orElseThrow();
+
+        assertThat(bound.certificate().bound()).isCloseTo(19.0, within(1e-6));
+        Map<Variable<?>, double[]> boxes = bound.certificate().boundsAtMost(21);
+        assertThat(boxes.get(x)[0]).isCloseTo(3.0, within(1e-4));
+        assertThat(boxes.get(y)[1]).isCloseTo(2.0, within(1e-4));
+    }
+
+    @Test
+    void certificate_whenPresolveTurnsAOneVariableRowIntoABound_isWeakerButStillValid() {
+        // min x + 3y s.t. x + y >= 4, x <= 3 as a row: the optimum is 6, but presolve makes x <= 3 a
+        // bound and drops its multiplier, so the multipliers left certify less. Never more.
+        Variable<Integer> x = F.create("x");
+        Variable<Integer> y = F.create("y");
+        var csp = ConstraintSatisfactionProblem.builder()
+                .variableDomain(x, IntRangeDomain.of(0, 10))
+                .variableDomain(y, IntRangeDomain.of(0, 10))
+                .sumConstraint(Set.of(x, y), Operator.GEQ, 4)
+                .linearConstraint(Map.of(x, 1), Operator.LEQ, 3)
+                .build();
+        LinearObjective objective = LinearObjective.builder().coefficient(x, 1.0).coefficient(y, 3.0).build();
+
+        LpBound bound = LpModelBuilder.solve(csp, objective).orElseThrow();
+
+        assertThat(bound.lowerBound()).isCloseTo(6.0, within(1e-6));
+        assertThat(bound.certificate().bound()).isLessThanOrEqualTo(6.0 + 1e-9);
+    }
+
+    @Test
+    void certificate_ofAReusedModel_isTakenFromThatNodesOwnBounds() {
+        Variable<Integer> x = F.create("x");
+        Variable<Integer> y = F.create("y");
+        var csp = ConstraintSatisfactionProblem.builder()
+                .variableDomain(x, IntRangeDomain.of(0, 10))
+                .variableDomain(y, IntRangeDomain.of(0, 10))
+                .sumConstraint(Set.of(x, y), Operator.GEQ, 4)
+                .build();
+        LinearObjective objective = LinearObjective.builder().coefficient(x, 2.0).coefficient(y, 3.0).build();
+        Object key = new Object();
+        LpModelBuilder.solve(csp, objective, key);
+
+        // x <= 1 and, as propagation would have it, y >= 3: 2 + 9 = 11.
+        LpBound narrowed = LpModelBuilder.solve(csp.withDomain(x, IntRangeDomain.of(0, 1))
+                .withDomain(y, IntRangeDomain.of(3, 10)), objective, key).orElseThrow();
+
+        assertThat(narrowed.lowerBound()).isCloseTo(11.0, within(1e-6));
+        assertThat(narrowed.certificate().bound()).isCloseTo(11.0, within(1e-6));
+    }
+
+    @Test
+    void certificate_whenPresolveTightensABoundItselfAndKeepsAStaleMultiplier_isWeakerButStillValid() {
+        // x <= 1 with y's domain unpropagated: presolve derives y >= 3 from the row, then prices the
+        // row at 2 instead of 3. The certificate, recomputed from the unpresolved model, gives 8.
+        Variable<Integer> x = F.create("x");
+        Variable<Integer> y = F.create("y");
+        var csp = ConstraintSatisfactionProblem.builder()
+                .variableDomain(x, IntRangeDomain.of(0, 1))
+                .variableDomain(y, IntRangeDomain.of(0, 10))
+                .sumConstraint(Set.of(x, y), Operator.GEQ, 4)
+                .build();
+        LinearObjective objective = LinearObjective.builder().coefficient(x, 2.0).coefficient(y, 3.0).build();
+
+        LpBound bound = LpModelBuilder.solve(csp, objective).orElseThrow();
+
+        assertThat(bound.lowerBound()).isCloseTo(11.0, within(1e-6));
+        assertThat(bound.certificate().bound()).isLessThanOrEqualTo(11.0 + 1e-9);
+    }
+
+    @Test
+    void certificate_withAnUnboundedContinuousColumn_readsItsLimitsAsInfinite() {
+        // min x s.t. x - c >= 2, c unbounded: c's multiplier-free reduced cost is 0, so it adds nothing.
+        Variable<Double> x = F.create("x");
+        Variable<Double> c = F.create("c");
+        var csp = ConstraintSatisfactionProblem.builder()
+                .variableDomain(x, new IntervalDomain(0, 5))
+                .variableDomain(c, new IntervalDomain(Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY))
+                .linearConstraint(Map.of(x, 1.0, c, -1.0), Operator.GEQ, 2.0)
+                .build();
+        LinearObjective objective = LinearObjective.builder().coefficient(x, 1.0).build();
+
+        LpBound bound = LpModelBuilder.solve(csp, objective).orElseThrow();
+
+        assertThat(bound.lowerBound()).isCloseTo(0.0, within(1e-6));
+        assertThat(bound.certificate().bound()).isCloseTo(0.0, within(1e-6));
+    }
+
+    @ParameterizedTest
+    @EnumSource(Optimisation.ConstraintType.class)
+    void sideOf_pricesOnlyALowerUpperOrEqualitySide(Optimisation.ConstraintType type) {
+        DualCertificate.Side side = LpModelBuilder.sideOf(type);
+        switch (type) {
+            case LOWER -> assertThat(side).isEqualTo(DualCertificate.Side.LOWER);
+            case UPPER -> assertThat(side).isEqualTo(DualCertificate.Side.UPPER);
+            case EQUALITY -> assertThat(side).isEqualTo(DualCertificate.Side.EQUALITY);
+            default -> assertThat(side).isNull();
+        }
+    }
+
+    /**
+     * Through ojAlgo itself: on small random linear problems, no value a solution costing at most the
+     * limit takes is ever narrowed away, checked against every assignment.
+     */
+    @Test
+    void certificate_onRandomProblems_neverNarrowsAwayAValueASolutionWithinTheLimitTakes() {
+        java.util.Random random = new java.util.Random(870);
+        Operator[] operators = {Operator.LEQ, Operator.GEQ, Operator.EQ};
+        int narrowings = 0;
+        for (int trial = 0; trial < 600; trial++) {
+            List<Variable<Integer>> vars = new java.util.ArrayList<>();
+            var builder = ConstraintSatisfactionProblem.builder();
+            int[] lows = new int[3];
+            int[] highs = new int[3];
+            for (int i = 0; i < 3; i++) {
+                Variable<Integer> v = F.create("r" + trial + "_" + i);
+                vars.add(v);
+                lows[i] = random.nextInt(2);
+                highs[i] = lows[i] + 1 + random.nextInt(3);
+                builder.variableDomain(v, IntRangeDomain.of(lows[i], highs[i]));
+            }
+            int rows = 1 + random.nextInt(2);
+            List<Map<Variable<Integer>, Integer>> rowCoefficients = new java.util.ArrayList<>();
+            List<Operator> rowOperators = new java.util.ArrayList<>();
+            List<Integer> rowBounds = new java.util.ArrayList<>();
+            for (int r = 0; r < rows; r++) {
+                Map<Variable<Integer>, Integer> coefficients = new LinkedHashMap<>();
+                for (Variable<Integer> v : vars) {
+                    int c = random.nextInt(7) - 3;
+                    if (c != 0) coefficients.put(v, c);
+                }
+                if (coefficients.isEmpty()) coefficients.put(vars.get(0), 1);
+                Operator operator = operators[random.nextInt(operators.length)];
+                int rhs = random.nextInt(9) - 2;
+                builder.linearConstraint(coefficients, operator, rhs);
+                rowCoefficients.add(coefficients);
+                rowOperators.add(operator);
+                rowBounds.add(rhs);
+            }
+            var csp = builder.build();
+            var objectiveBuilder = LinearObjective.builder();
+            double[] weights = new double[3];
+            for (int i = 0; i < 3; i++) {
+                weights[i] = random.nextInt(11) - 5;
+                objectiveBuilder.coefficient(vars.get(i), weights[i]);
+            }
+            LinearObjective objective = objectiveBuilder.build();
+            var bound = LpModelBuilder.solve(csp, objective);
+            if (bound.isEmpty()) continue;
+            double limit = random.nextInt(15) - 5;
+            Map<Variable<?>, double[]> boxes = bound.get().certificate().boundsAtMost(limit);
+            narrowings += boxes.size();
+            for (int a = lows[0]; a <= highs[0]; a++) {
+                for (int b = lows[1]; b <= highs[1]; b++) {
+                    for (int c = lows[2]; c <= highs[2]; c++) {
+                        Map<Variable<Integer>, Integer> point = Map.of(vars.get(0), a, vars.get(1), b, vars.get(2), c);
+                        boolean feasible = true;
+                        for (int r = 0; r < rows && feasible; r++) {
+                            int activity = rowCoefficients.get(r).entrySet().stream()
+                                    .mapToInt(e -> e.getValue() * point.get(e.getKey())).sum();
+                            feasible = rowOperators.get(r).compare(activity, rowBounds.get(r));
+                        }
+                        if (!feasible) continue;
+                        double cost = weights[0] * a + weights[1] * b + weights[2] * c;
+                        assertThat(bound.get().certificate().bound()).as("trial %d", trial)
+                                .isLessThanOrEqualTo(cost + 1e-6);
+                        if (cost > limit) continue;
+                        for (Variable<Integer> v : vars) {
+                            double[] box = boxes.get(v);
+                            if (box != null) {
+                                assertThat((double) point.get(v)).as("trial %d, %s", trial, v).isBetween(box[0], box[1]);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assertThat(narrowings).as("the trials exercised narrowing").isGreaterThan(100);
     }
 }

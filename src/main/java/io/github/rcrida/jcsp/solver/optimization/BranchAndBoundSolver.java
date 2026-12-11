@@ -30,11 +30,14 @@ import io.github.rcrida.jcsp.consistency.ConsistencyResult;
 import io.github.rcrida.jcsp.constraints.Constraint;
 import io.github.rcrida.jcsp.constraints.nary.LinearBoundConstraint;
 import io.github.rcrida.jcsp.domains.BoundedDomain;
+import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.search.listener.SolverListener;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.ForcedAssignment;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.order.DomainValuesOrderer;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.order.PhaseMemory;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.selector.AdaptiveVariableSelector;
+import io.github.rcrida.jcsp.solver.optimization.lp.DualCertificate;
 import io.github.rcrida.jcsp.solver.optimization.lp.LpBound;
 import io.github.rcrida.jcsp.solver.optimization.lp.LpModelBuilder;
 import io.github.rcrida.jcsp.variables.Variable;
@@ -43,7 +46,9 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -652,6 +657,14 @@ public class BranchAndBoundSolver implements Solver {
                 if (cut) {
                     return Stream.empty();
                 }
+                Map<Variable<?>, Domain<?>> filtered = filterByReducedCost(csp, bound.get().certificate(),
+                        improvementLimit(appliedBound, incumbent));
+                if (!filtered.isEmpty()) {
+                    csp = csp.withDomains(filtered);
+                    Set<Variable<?>> changed = new LinkedHashSet<>(boundVariables);
+                    changed.addAll(filtered.keySet());
+                    boundVariables = changed;
+                }
                 hint = selectFractionalVariable(csp, assignment, bound.get());
             }
             // Gated off: no LP bound and no most-fractional hint this node, and no fallback to the
@@ -663,9 +676,38 @@ public class BranchAndBoundSolver implements Solver {
         } else if (objective.applyAsDouble(assignment) >= incumbent.cost) {
             return Stream.empty();
         }
-        Variable<?> variable = branchVariable(csp, assignment, hint.orElseGet(() -> selector.select(csp, assignment)));
-        return searchValues(variable, csp, boundVariables, appliedBound, assignment, incumbent, deadline, weight,
+        ConstraintSatisfactionProblem node = csp;
+        Variable<?> variable = branchVariable(node, assignment, hint.orElseGet(() -> selector.select(node, assignment)));
+        return searchValues(variable, node, boundVariables, appliedBound, assignment, incumbent, deadline, weight,
                 progress, selector, lpGate, hasContinuous, run);
+    }
+
+    /**
+     * The most a solution improving on {@code incumbent} can cost: one less where {@code bound} carries
+     * an objective cut, since a cut is built only for an objective whose every value is an integer
+     * (see {@link ObjectiveCut}), and the incumbent's own cost where it does not.
+     */
+    private static double improvementLimit(Bound bound, Incumbent incumbent) {
+        return bound.cut() != null ? incumbent.cost - 1 : incumbent.cost;
+    }
+
+    /**
+     * The narrowings {@code certificate} proves at a node: each discrete numeric domain cut down to the
+     * values whose certified bound may be at most {@code limit}, the most an improvement on the
+     * incumbent can cost, so none is lost (reduced-cost filtering, ADR-0087). A continuous domain is
+     * left alone. No domain empties while the certified bound is within {@code limit}, which a solve
+     * that did not cut ensures; one that did all the same leaves its node no value to branch on.
+     */
+    private static Map<Variable<?>, Domain<?>> filterByReducedCost(ConstraintSatisfactionProblem csp,
+                                                                  DualCertificate certificate,
+                                                                  double limit) {
+        Map<Variable<?>, Domain<?>> narrowed = new LinkedHashMap<>();
+        for (var entry : certificate.boundsAtMost(limit).entrySet()) {
+            if (csp.getDomain(entry.getKey()) instanceof NumericDiscreteDomain<?> domain) {
+                narrowed.put(entry.getKey(), domain.withBounds(entry.getValue()[0], entry.getValue()[1]));
+            }
+        }
+        return narrowed;
     }
 
     /**
