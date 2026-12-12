@@ -30,6 +30,7 @@ import lombok.Builder;
 import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -210,7 +211,14 @@ public class DomWdegLubySearch implements Solver {
         long deadline = limits.deadlineNanos();
         return DepthFirst.flatten(searchStream(csp,
                 Assignment.builder().statistics(statistics).listener(listener).cancellation(cancellation).build(),
-                selector, deadline));
+                selector, deadline, null));
+    }
+
+    /**
+     * The level a node was branched from: its problem, its assignment once extended by its forced
+     * values, and the variable it branched on, so the node below need look only at what changed.
+     */
+    private record Parent(ConstraintSatisfactionProblem csp, Assignment assignment, Variable<?> decision) {
     }
 
     @Override
@@ -285,14 +293,22 @@ public class DomWdegLubySearch implements Solver {
     /**
      * One level of {@link #getSolutions}'s search, for {@link DepthFirst} to walk: each candidate yields
      * at most one step, the level below it, so the {@code flatMap} here never nests one level inside
-     * another.
+     * another. {@code parent} is the level this one was branched from, or {@code null} at the root.
      */
     @SuppressWarnings("unchecked")
     private Stream<Step<Assignment>> searchStream(@NonNull ConstraintSatisfactionProblem csp,
                                                   @NonNull Assignment assignment,
                                                   @NonNull AdaptiveVariableSelector selector,
-                                                  long deadline) {
-        Optional<Assignment> forced = ForcedAssignment.extend(csp, assignment);
+                                                  long deadline,
+                                                  @Nullable Parent parent) {
+        List<Variable<?>> assignedSinceParent = new ArrayList<>();
+        Optional<Assignment> forced;
+        if (parent == null) {
+            forced = ForcedAssignment.extend(csp, assignment);
+        } else {
+            assignedSinceParent.add(parent.decision());
+            forced = ForcedAssignment.extend(csp, assignment, parent.csp(), assignedSinceParent);
+        }
         if (forced.isEmpty()) {
             return Stream.empty();
         }
@@ -301,7 +317,9 @@ public class DomWdegLubySearch implements Solver {
             listener.onSolutionFound(current);
             return Stream.of(DepthFirst.found(current));
         }
-        Variable<?> variable = selector.select(csp, current);
+        Variable<?> variable = parent == null ? selector.select(csp, current)
+                : selector.select(csp, current, parent.assignment(), assignedSinceParent);
+        Parent here = new Parent(csp, current, variable);
         return domainValuesOrderer.order(csp, variable, current)
                 .flatMap(value -> {
                     Assignment next = current.withValue((Variable<Object>) variable, value);
@@ -319,7 +337,7 @@ public class DomWdegLubySearch implements Solver {
                     try {
                         return inferOrExplain(cspWithNogoods, variable, next, selector)
                                 .map(inferredCsp -> Stream.of(
-                                        DepthFirst.descend(searchStream(inferredCsp, next, selector, deadline))))
+                                        DepthFirst.descend(searchStream(inferredCsp, next, selector, deadline, here))))
                                 .orElseGet(Stream::empty);
                     } catch (SolverCancelledException e) {
                         return Stream.empty();

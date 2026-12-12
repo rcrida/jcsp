@@ -150,3 +150,4 @@ section instead.
 | [0086](0086-a-constraint-iterates-its-scope-in-variable-index-order.md) | A constraint iterates its scope in variable-index order | Accepted |
 | [0087](0087-reduced-cost-filtering-with-a-self-certified-dual-bound.md) | Reduced-cost filtering with a self-certified dual bound | Accepted |
 | [0088](0088-a-sparse-lp-schedule-backed-by-stale-dual-certificates.md) | A sparse LP schedule, backed by stale dual certificates | Accepted |
+| [0089](0089-per-node-work-follows-the-change-not-the-problem.md) | Per-node work follows the change, not the problem | Accepted |

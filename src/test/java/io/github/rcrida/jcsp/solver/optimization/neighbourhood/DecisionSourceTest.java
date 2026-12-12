@@ -37,6 +37,16 @@ class DecisionSourceTest {
     }
 
     @Test
+    void replayOfAProblemPropagationAlreadyDecidesTakesNoDecision() {
+        var builder = ConstraintSatisfactionProblem.builder();
+        Variable<Integer> a = builder.createVariable("a", IntRangeDomain.of(2, 2));
+        Variable<Integer> b = builder.createVariable("b", IntRangeDomain.of(3, 3));
+        ConstraintSatisfactionProblem csp = builder.build();
+
+        assertThat(replay().decisionsOf(csp, Assignment.of(Map.of(a, 2, b, 3)))).isEmpty();
+    }
+
+    @Test
     void replayLeavesOutAVariablePropagationSetsFromTheOthers() {
         var builder = ConstraintSatisfactionProblem.builder();
         Variable<Integer> x = builder.createVariable("x", IntRangeDomain.of(0, 4));

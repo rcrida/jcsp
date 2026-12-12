@@ -39,14 +39,22 @@ final class ReplayDecisions implements DecisionSource {
         List<Variable<?>> decisions = new ArrayList<>();
         AdaptiveVariableSelector selector = selectors.createSelector(csp.getConstraints());
         ConstraintSatisfactionProblem current = csp;
-        Assignment assignment = root;
+        Assignment assignment = ForcedAssignment.extend(current, root).orElseThrow();
+        if (assignment.isComplete(current)) return decisions;
+        Variable<?> decision = selector.select(current, assignment);
+        // Each step extends from the last: only its decision and the domains it changed are new.
+        List<Variable<?>> assignedSinceParent = new ArrayList<>();
         while (true) {
-            assignment = ForcedAssignment.extend(current, assignment).orElseThrow();
-            if (assignment.isComplete(current)) return decisions;
-            Variable<?> decision = selector.select(current, assignment);
             decisions.add(decision);
+            Assignment parent = assignment;
+            ConstraintSatisfactionProblem parentCsp = current;
             assignment = assignment.withValue(decision, solution.getValue(decision).orElseThrow());
             current = inference.apply(current, decision, assignment, Set.of()).orElseThrow();
+            assignedSinceParent.clear();
+            assignedSinceParent.add(decision);
+            assignment = ForcedAssignment.extend(current, assignment, parentCsp, assignedSinceParent).orElseThrow();
+            if (assignment.isComplete(current)) return decisions;
+            decision = selector.select(current, assignment, parent, assignedSinceParent);
         }
     }
 }

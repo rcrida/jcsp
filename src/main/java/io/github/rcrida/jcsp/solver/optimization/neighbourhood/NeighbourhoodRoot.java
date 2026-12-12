@@ -8,6 +8,7 @@ import io.github.rcrida.jcsp.solver.optimization.BranchAndBoundSolver;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -57,10 +58,16 @@ public final class NeighbourhoodRoot {
         ConstraintSatisfactionProblem current = csp;
         Assignment assignment = root;
         Set<Variable<?>> changed = cutVariables;
+        // The problem the last extension looked at: assignment holds its every singleton.
+        ConstraintSatisfactionProblem extendedIn = null;
+        List<Variable<?>> ignored = new ArrayList<>();
         for (Variable<?> decision : decisions) {
             if (free.contains(decision)) continue;
-            Optional<Assignment> forced = ForcedAssignment.extend(current, assignment);
+            ignored.clear();
+            Optional<Assignment> forced = extendedIn == null ? ForcedAssignment.extend(current, assignment)
+                    : ForcedAssignment.extend(current, assignment, extendedIn, ignored);
             if (forced.isEmpty()) return Optional.empty();
+            extendedIn = current;
             assignment = forced.get();
             if (assignment.getValue(decision).isPresent()) continue;
             Assignment next = assignment.withValue(decision, solution.getValue(decision).orElseThrow());

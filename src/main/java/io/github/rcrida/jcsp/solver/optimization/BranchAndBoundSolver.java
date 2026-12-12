@@ -44,6 +44,7 @@ import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -436,7 +437,7 @@ public class BranchAndBoundSolver implements Solver {
             domainValuesOrderer.onRestart(u);
             lpGate.restarted();
             return new Run(run, DepthFirst.flatten(search(csp, rootAssignment(), incumbent, deadline, 1.0,
-                    new SearchProgress(), selector, lpGate, hasContinuous, rootBound, run, DualCertificate.NONE)));
+                    new SearchProgress(), selector, lpGate, hasContinuous, rootBound, run, DualCertificate.NONE, null)));
         }
 
         /**
@@ -449,7 +450,7 @@ public class BranchAndBoundSolver implements Solver {
             // Each restricted run searches from its own root with no certificate, so its gate starts over.
             ownGate.restarted();
             return new Run(state, DepthFirst.flatten(search(start, assignment, incumbent, deadline, 1.0,
-                    new SearchProgress(), ownSelector, ownGate, false, bound, state, DualCertificate.NONE)));
+                    new SearchProgress(), ownSelector, ownGate, false, bound, state, DualCertificate.NONE, null)));
         }
 
         /** The root bound tightened to the incumbent as it now stands. */
@@ -596,6 +597,15 @@ public class BranchAndBoundSolver implements Solver {
                 .flatMap(solution -> accept(solution, incumbent).stream());
     }
 
+    /**
+     * The node a search node was branched from: the problem its forced values were found in, before
+     * any cut or filtering, its assignment once extended by them, and the variable it branched on.
+     * Lets the node below look only at what changed since.
+     */
+    private record Branched(ConstraintSatisfactionProblem entered, Assignment assignment, Variable<?> decision) {
+    }
+
+    /** One node of the search; {@code parent} is the node it was branched from, or {@code null} at a root. */
     private Stream<Step<Assignment>> search(ConstraintSatisfactionProblem csp,
                                        Assignment assignment,
                                        Incumbent incumbent,
@@ -607,11 +617,20 @@ public class BranchAndBoundSolver implements Solver {
                                        boolean hasContinuous,
                                        Bound inherited,
                                        RunState run,
-                                       DualCertificate certificate) {
-        Optional<Assignment> forced = ForcedAssignment.extend(csp, assignment);
+                                       DualCertificate certificate,
+                                       @Nullable Branched parent) {
+        List<Variable<?>> assignedSinceParent = new ArrayList<>();
+        Optional<Assignment> forced;
+        if (parent == null) {
+            forced = ForcedAssignment.extend(csp, assignment);
+        } else {
+            assignedSinceParent.add(parent.decision());
+            forced = ForcedAssignment.extend(csp, assignment, parent.entered(), assignedSinceParent);
+        }
         if (forced.isEmpty()) {
             return Stream.empty();
         }
+        ConstraintSatisfactionProblem entered = csp;
         assignment = forced.get();
         if (assignment.isComplete(csp) || (hasContinuous && isDiscreteComplete(csp, assignment))) {
             return resolveComplete(csp, assignment, incumbent);
@@ -631,7 +650,7 @@ public class BranchAndBoundSolver implements Solver {
         // measured 22 optima against 23, and slower (ADR-0049).
         Set<Variable<?>> boundVariables = bound == inherited ? Set.of() : bound.cut().getVariables();
         return searchCut(bounded, boundVariables, bound, assignment, incumbent, deadline, weight, progress,
-                selector, lpGate, hasContinuous, run, certificate);
+                selector, lpGate, hasContinuous, run, certificate, entered, parent, assignedSinceParent);
     }
 
     /**
@@ -639,7 +658,9 @@ public class BranchAndBoundSolver implements Solver {
      * {@code boundVariables} is that cut's own scope when this node took it on, empty otherwise,
      * carried down to {@link #inferOrExplain} so the child's propagation is seeded with it;
      * {@code appliedBound} is handed to the children so each can tell whether its own cut is already
-     * applied -- see {@link Bound} and {@link #search}.
+     * applied -- see {@link Bound} and {@link #search}. {@code entered} is the problem {@link #search}
+     * found this node's forced values in, and {@code assignedSinceParent} what this node assigned
+     * beyond {@code parent}'s assignment.
      */
     private Stream<Step<Assignment>> searchCut(ConstraintSatisfactionProblem csp,
                                          Set<Variable<?>> boundVariables,
@@ -653,7 +674,10 @@ public class BranchAndBoundSolver implements Solver {
                                          LpGate lpGate,
                                          boolean hasContinuous,
                                          RunState run,
-                                         DualCertificate inherited) {
+                                         DualCertificate inherited,
+                                         ConstraintSatisfactionProblem entered,
+                                         @Nullable Branched parent,
+                                         List<Variable<?>> assignedSinceParent) {
         Optional<Variable<?>> hint = Optional.empty();
         DualCertificate certificate = inherited;
         if (objective instanceof LinearObjective linearObjective) {
@@ -694,9 +718,14 @@ public class BranchAndBoundSolver implements Solver {
             return Stream.empty();
         }
         ConstraintSatisfactionProblem node = csp;
-        Variable<?> variable = branchVariable(node, assignment, hint.orElseGet(() -> selector.select(node, assignment)));
+        Assignment current = assignment;
+        // A node taking the LP's hint does not ask the selector, so its children's ask falls back to
+        // a walk of the assignment: the parent they name is not on the selector's trail.
+        Variable<?> variable = branchVariable(node, assignment, hint.orElseGet(() -> parent == null
+                ? selector.select(node, current)
+                : selector.select(node, current, parent.assignment(), assignedSinceParent)));
         return searchValues(variable, node, boundVariables, appliedBound, assignment, incumbent, deadline, weight,
-                progress, selector, lpGate, hasContinuous, run, certificate);
+                progress, selector, lpGate, hasContinuous, run, certificate, new Branched(entered, assignment, variable));
     }
 
     /**
@@ -926,6 +955,7 @@ public class BranchAndBoundSolver implements Solver {
     /**
      * Wildcard-capture helper: binds {@code T} so that {@code getDomain(variable)} and
      * {@code withValue(variable, value)} share the same type argument, avoiding an unchecked cast.
+     * {@code here} is this node, as its children's parent.
      */
     private <T> Stream<Step<Assignment>> searchValues(Variable<T> variable,
                                                  ConstraintSatisfactionProblem csp,
@@ -940,7 +970,8 @@ public class BranchAndBoundSolver implements Solver {
                                                  LpGate lpGate,
                                                  boolean hasContinuous,
                                                  RunState run,
-                                                 DualCertificate certificate) {
+                                                 DualCertificate certificate,
+                                                 Branched here) {
         // Merged once for the direct check below, which reads the store's live by-variable index and
         // so sees everything recorded since. The merged constraint *set* a fixpoint propagates is a
         // snapshot, though, so the one handed to the inference is re-taken per candidate, as each
@@ -991,7 +1022,7 @@ public class BranchAndBoundSolver implements Solver {
                         }
                         child = propagated
                                 .map(inferred -> search(inferred, next, incumbent, deadline, childWeight, progress,
-                                        selector, lpGate, hasContinuous, appliedBound, run, certificate))
+                                        selector, lpGate, hasContinuous, appliedBound, run, certificate, here))
                                 .orElseGet(Stream::empty);
                     } catch (SolverCancelledException e) {
                         child = Stream.empty();
