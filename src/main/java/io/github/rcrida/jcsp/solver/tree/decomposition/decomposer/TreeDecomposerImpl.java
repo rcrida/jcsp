@@ -9,6 +9,7 @@ import io.github.rcrida.jcsp.solver.tree.decomposition.AssignmentDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.control.Cancellation;
 import io.github.rcrida.jcsp.solver.tree.decomposition.decomposer.variableselector.VariableSelectionHeuristic;
+import io.github.rcrida.jcsp.variables.Scope;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
 
@@ -94,9 +95,10 @@ public class TreeDecomposerImpl implements TreeDecomposer {
         // exceed maxDomainSize.
         val cliqueDomainsByClique = new ArrayList<Map<Variable<?>, Domain<?>>>(maximal.size());
         for (val clique : maximal) {
-            val cliqueVariableDomains = new java.util.HashMap<Variable<?>, Domain<?>>();
+            val cliqueVariableDomains = new HashMap<Variable<?>, Domain<?>>();
             clique.forEach(v -> cliqueVariableDomains.put(v, csp.getDomain(v)));
-            cliqueDomainsByClique.add(cliqueVariableDomains);
+            // In index order, which is the order the clique's values are enumerated in.
+            cliqueDomainsByClique.add(Scope.byIndex(cliqueVariableDomains));
         }
 
         val treeBuilder = ConstraintSatisfactionProblem.builder();
@@ -125,7 +127,7 @@ public class TreeDecomposerImpl implements TreeDecomposer {
                 consistencyConstraints.add(AssignmentVariableConsistencyConstraint.builder()
                         .left(cliqueVariables.get(treeEntry.getKey()))
                         .right(cliqueVariables.get(neighbourIndex))
-                        .cliqueVariables(shared)
+                        .cliqueVariables(Scope.byIndex(shared))
                         .build());
             }
         }
@@ -204,8 +206,9 @@ public class TreeDecomposerImpl implements TreeDecomposer {
         }
         log.debug("Bags = {}", bags);
 
-        // Extract unique inclusion-maximal cliques from recorded bags
-        Set<Set<Variable<?>>> cliques = new HashSet<>(bags);
+        // Extract unique inclusion-maximal cliques from recorded bags, in elimination order: the
+        // cliques' order numbers them, and the numbering breaks ties in the spanning tree.
+        List<Set<Variable<?>>> cliques = bags.stream().distinct().toList();
         log.debug("cliques = {}", cliques);
 
         // remove those that are subset of another
@@ -224,8 +227,9 @@ public class TreeDecomposerImpl implements TreeDecomposer {
 
     private Variable<?> selectVertex(@NonNull Map<Variable<?>, Set<Variable<?>>> neighbours) {
         val variableHeuristic = variableHeuristicFactory.create(neighbours);
+        // Ties go to the lowest index, so the decomposition does not depend on hash order.
         return neighbours.keySet().stream()
-                .min(variableHeuristic)
+                .min(variableHeuristic.thenComparingInt(Variable::getIndex))
                 .orElseThrow();
     }
 
