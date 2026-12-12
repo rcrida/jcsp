@@ -5,6 +5,7 @@ import io.github.rcrida.jcsp.consistency.ConsistencyResult;
 import io.github.rcrida.jcsp.consistency.ConstraintConsistency;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
+import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.search.NogoodStore;
 import io.github.rcrida.jcsp.solver.propagation.FixpointPropagation;
 import io.github.rcrida.jcsp.variables.Variable;
@@ -15,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -91,6 +93,41 @@ public final class NogoodFixpointConsistency implements ConstraintConsistency {
         }
         log.debug("NogoodConstraint: fixpoint reached");
         return Optional.of(domains.finish(csp));
+    }
+
+    /**
+     * {@link #apply(ConstraintSatisfactionProblem, Set)} in place: the default copies the whole
+     * problem and diffs every domain, which on a large problem cost more than the nogoods' own
+     * propagation (Takuzu-mini-120, 14,400 variables: 9% of the run).
+     */
+    @Override
+    public Optional<Set<Variable<?>>> narrow(ConstraintSatisfactionProblem csp,
+                                             Map<Variable<?>, Domain<?>> view,
+                                             Map<Variable<?>, Domain<?>> updates,
+                                             @Nullable Set<Variable<?>> changedSinceLastRun) {
+        Set<NogoodConstraint> nogoods = csp.getNogoods();
+        if (nogoods.isEmpty()) return Optional.of(Set.of());
+        Collection<NogoodConstraint> toCheck = relevant(csp, nogoods, changedSinceLastRun);
+        Set<Variable<?>> changed = new LinkedHashSet<>();
+        boolean again = !toCheck.isEmpty();
+        while (again) {
+            again = false;
+            for (NogoodConstraint constraint : toCheck) {
+                var result = constraint.propagate(view);
+                if (result.isEmpty()) {
+                    log.debug("NogoodConstraint: infeasible detected");
+                    return Optional.empty();
+                }
+                var narrowed = result.get();
+                if (!narrowed.isEmpty()) {
+                    updates.putAll(narrowed);
+                    changed.addAll(narrowed.keySet());
+                    again = true;
+                }
+            }
+        }
+        log.debug("NogoodConstraint: fixpoint reached");
+        return Optional.of(Collections.unmodifiableSet(changed));
     }
 
     /**
