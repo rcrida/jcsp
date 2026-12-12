@@ -591,6 +591,20 @@ class DomWdegVariableSelectorTest {
     }
 
     @Test
+    void advancingAssertsTheAssignmentIsItsParentPlusTheChange() {
+        var csp = new Problem().variable(v1, 2).variable(v2, 3).variable(v3, 4).differ(v1, v2).differ(v2, v3).build();
+        var selector = selectorFor(csp);
+        Assignment parent = assigned(v1);
+        selector.select(csp, parent);
+
+        // v2 is assigned beyond the parent but missing from the change; then v3 is named in its place.
+        assertThatThrownBy(() -> selector.select(csp, assigned(v1, v2), parent, List.of()))
+                .isInstanceOf(AssertionError.class);
+        assertThatThrownBy(() -> selector.select(csp, assigned(v1, v2), parent, List.of(v3)))
+                .isInstanceOf(AssertionError.class);
+    }
+
+    @Test
     void advancingToTheAssignmentAlreadySyncedChangesNothing() {
         var csp = new Problem().variable(v1, 2).variable(v2, 3).variable(v3, 4).differ(v1, v2).differ(v2, v3).build();
         var selector = selectorFor(csp);
@@ -608,8 +622,13 @@ class DomWdegVariableSelectorTest {
     @Test
     void aChangeNamingAVariableInNoConstraintOrAlreadyAssignedIsSkipped() {
         Variable<Integer> loose = variableFactory.create("loose");
-        var csp = new Problem().variable(v1, 2).variable(v2, 3).variable(v3, 4).variable(loose, 1)
-                .differ(v1, v2).differ(v2, v3).build();
+        var csp = ConstraintSatisfactionProblem.builder()
+                .variableDomain(v1, IntRangeDomain.of(1, 2))
+                .variableDomain(v2, IntRangeDomain.of(1, 3))
+                .variableDomain(v3, IntRangeDomain.of(1, 4))
+                .variableDomain(loose, IntRangeDomain.of(1, 1))
+                .allDiffConstraint(Set.of(v1, v2, v3))
+                .build();
         var selector = selectorFor(csp);
         Assignment parent = assigned(v1);
         selector.select(csp, parent);
@@ -618,6 +637,7 @@ class DomWdegVariableSelectorTest {
 
         Variable<?> chosen = selector.select(csp, child, parent, List.of(loose, v1));
 
+        // The all-different still has v2 and v3 open; marking v1 again would leave it one, and uncount it.
         assertThat(chosen).isEqualTo(v2);
         assertThat(selector.weightedDegreeOf(v2, child)).isEqualTo(1);
     }

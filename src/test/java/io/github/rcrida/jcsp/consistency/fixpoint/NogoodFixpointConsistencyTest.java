@@ -1,12 +1,18 @@
 package io.github.rcrida.jcsp.consistency.fixpoint;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
+import io.github.rcrida.jcsp.consistency.ConstraintConsistency;
 import io.github.rcrida.jcsp.search.NogoodStore;
 import io.github.rcrida.jcsp.constraints.nary.GroundNogoodConstraint;
+import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
+import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.domains.DomainOverlay;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
 
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -173,5 +179,76 @@ class NogoodFixpointConsistencyTest {
                 .nogood(nogood)
                 .build();
         assertThat(NogoodFixpointConsistency.INSTANCE.explainConflict(csp)).contains(nogood);
+    }
+
+    // ── narrow: in place, as the default's copy-and-diff would ─────────────────
+
+    /** {@code csp} carrying the nogoods, through a store's index when {@code indexed}. */
+    private static ConstraintSatisfactionProblem withNogoods(ConstraintSatisfactionProblem csp, boolean indexed,
+                                                             GroundNogoodConstraint... nogoods) {
+        if (!indexed) return csp.withNogoods(Set.<NogoodConstraint>of(nogoods));
+        var store = new NogoodStore();
+        for (var nogood : nogoods) store.record(nogood);
+        return store.apply(csp);
+    }
+
+    @Test
+    void narrow_writesWhatTheDefaultCopyAndDiffWould() {
+        // X fixed forces Y to 1 through the first nogood, which forces Z off 3 through the second: a
+        // fixpoint of two rounds whichever nogood is checked first, when every nogood is checked.
+        var first = GroundNogoodConstraint.of(Map.of(X, 1, Y, 2));
+        var second = GroundNogoodConstraint.of(Map.of(Y, 1, Z, 3));
+        var base = ConstraintSatisfactionProblem.builder()
+                .variableDomain(X, IntRangeDomain.of(1, 1))
+                .variableDomain(Y, IntRangeDomain.of(1, 2))
+                .variableDomain(Z, IntRangeDomain.of(1, 3))
+                .build();
+        for (boolean indexed : new boolean[]{false, true}) {
+            var csp = withNogoods(base, indexed, first, second);
+            for (Set<Variable<?>> changed : java.util.Arrays.asList(null, Set.<Variable<?>>of(X))) {
+                Map<Variable<?>, Domain<?>> updates = new LinkedHashMap<>();
+                Map<Variable<?>, Domain<?>> expected = new LinkedHashMap<>();
+
+                var narrowed = NogoodFixpointConsistency.INSTANCE.narrow(csp,
+                        DomainOverlay.of(csp.getVariableDomains(), updates), updates, changed);
+                var copied = ConstraintConsistency.narrowByApplying(csp, expected,
+                        c -> NogoodFixpointConsistency.INSTANCE.apply(c, changed));
+
+                assertThat(narrowed).as("indexed %s, changed %s", indexed, changed).isEqualTo(copied);
+                // Told only X changed, it checks the nogoods over X; the fixpoint wakes it again for Y.
+                assertThat(narrowed.orElseThrow()).containsExactlyInAnyOrderElementsOf(
+                        changed == null ? List.of(Y, Z) : List.of(Y));
+                assertThat(updates).isEqualTo(expected);
+            }
+        }
+    }
+
+    @Test
+    void narrow_reportsAWipeout() {
+        var csp = withNogoods(ConstraintSatisfactionProblem.builder()
+                .variableDomain(X, IntRangeDomain.of(1, 1))
+                .variableDomain(Y, IntRangeDomain.of(2, 2))
+                .build(), true, GroundNogoodConstraint.of(Map.of(X, 1, Y, 2)));
+        Map<Variable<?>, Domain<?>> updates = new LinkedHashMap<>();
+
+        assertThat(NogoodFixpointConsistency.INSTANCE.narrow(csp,
+                DomainOverlay.of(csp.getVariableDomains(), updates), updates, Set.of(X))).isEmpty();
+    }
+
+    @Test
+    void narrow_withNothingToCheck_changesNothing() {
+        var bare = ConstraintSatisfactionProblem.builder()
+                .variableDomain(X, IntRangeDomain.of(1, 1))
+                .variableDomain(Y, IntRangeDomain.of(1, 3))
+                .variableDomain(Z, IntRangeDomain.of(1, 3))
+                .build();
+        var unrelated = withNogoods(bare, true, GroundNogoodConstraint.of(Map.of(X, 1, Y, 2)));
+        for (var csp : List.of(bare, unrelated)) {
+            Map<Variable<?>, Domain<?>> updates = new LinkedHashMap<>();
+
+            assertThat(NogoodFixpointConsistency.INSTANCE.narrow(csp,
+                    DomainOverlay.of(csp.getVariableDomains(), updates), updates, Set.of(Z))).contains(Set.of());
+            assertThat(updates).isEmpty();
+        }
     }
 }

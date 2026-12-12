@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ForcedAssignmentTest {
 
@@ -98,14 +99,26 @@ class ForcedAssignmentTest {
         ConstraintSatisfactionProblem child = parent.withDomain(y, IntRangeDomain.of(2, 2));
         List<Variable<?>> forced = new ArrayList<>();
 
-        // x was a singleton in the parent too, so the parent's extension assigned it: not looked at.
-        Optional<Assignment> extended = ForcedAssignment.extend(child, Assignment.empty(), parent, forced);
+        // x was a singleton in the parent too, so the parent's extension assigned it.
+        Optional<Assignment> extended = ForcedAssignment.extend(child, Assignment.of(Map.of(x, 1)), parent, forced);
 
-        assertThat(extended).hasValueSatisfying(a -> {
-            assertThat(a.getValueOrNull(y)).isEqualTo(2);
-            assertThat(a.isAssigned(x)).isFalse();
-        });
+        assertThat(extended).hasValueSatisfying(a -> assertThat(a.getValueOrNull(y)).isEqualTo(2));
         assertThat(forced).containsExactly(y);
+    }
+
+    @Test
+    void fromAParent_assertsThatTheParentsSingletonsAreAssigned() {
+        Variable<Integer> x = VF.create("rx");
+        Variable<Integer> y = VF.create("ry");
+        ConstraintSatisfactionProblem parent = ConstraintSatisfactionProblem.builder()
+                .variableDomain(x, IntRangeDomain.of(1, 1))
+                .variableDomain(y, IntRangeDomain.of(1, 3))
+                .build();
+        ConstraintSatisfactionProblem child = parent.withDomain(y, IntRangeDomain.of(1, 2));
+
+        // x is a singleton of the parent left unassigned: looking only at what changed would miss it.
+        assertThatThrownBy(() -> ForcedAssignment.extend(child, Assignment.empty(), parent, new ArrayList<>()))
+                .isInstanceOf(AssertionError.class);
     }
 
     @Test

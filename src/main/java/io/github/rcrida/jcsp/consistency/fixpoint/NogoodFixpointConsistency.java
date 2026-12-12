@@ -98,7 +98,8 @@ public final class NogoodFixpointConsistency implements ConstraintConsistency {
     /**
      * {@link #apply(ConstraintSatisfactionProblem, Set)} in place: the default copies the whole
      * problem and diffs every domain, which on a large problem cost more than the nogoods' own
-     * propagation (Takuzu-mini-120, 14,400 variables: 9% of the run).
+     * propagation (see <a
+     * href="../../../../../../../docs/adr/0089-per-node-work-follows-the-change-not-the-problem.md">ADR-0089</a>).
      */
     @Override
     public Optional<Set<Variable<?>>> narrow(ConstraintSatisfactionProblem csp,

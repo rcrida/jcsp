@@ -65,9 +65,10 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
      * The constraint graph as integer indices into flat arrays, built once, so that {@link #select},
      * which runs at every search node, reads arrays -- no per-constraint hash lookup (a {@link
      * Constraint#hashCode} is not {@code O(1)} for a large table) and no {@link Assignment} query
-     * per scope entry. What depends on the assignment is kept across calls and updated by {@link
-     * #sync} for the variables that changed, so a node pays for its own changes, not the problem's
-     * size.
+     * per scope entry. What depends on the assignment is kept across calls: {@link #advance} updates
+     * it by a node's change since its parent, so a node pays for its own changes, not the problem's
+     * size, and {@link #sync} walks the whole assignment when no parent is known (see <a
+     * href="../../../../../../../../docs/adr/0089-per-node-work-follows-the-change-not-the-problem.md">ADR-0089</a>).
      * <p>
      * Only variables that appear in some structural constraint are indexed; any other has no
      * weighted degree, so {@link #select} gives it the worst ratio without looking further.
@@ -122,9 +123,8 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
     /**
      * {@link #best}'s variables tied at the best ratio, as {@link #variables} slots, or as {@code
      * -(k + 1)} for the {@code k}th of {@link #tiedUnweighed}, a variable in no structural
-     * constraint. Kept as ints and reused: where most variables have no active constraint thousands
-     * tie at every node (Takuzu-mini-120: about 8,000), and storing that many references into a list
-     * cost more than ranking them.
+     * constraint. Kept as ints and reused: where most variables have no active constraint, thousands
+     * can tie at every node, and storing that many references into a list cost more than ranking them.
      */
     private int[] tied = new int[16];
     private int tiedCount;
@@ -280,7 +280,10 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
                 .orElseThrow(() -> new IllegalStateException("No unassigned variable found"));
     }
 
-    /** {@link #select(ConstraintSatisfactionProblem, Assignment)}, after {@link #advance}. */
+    /**
+     * {@link #select(ConstraintSatisfactionProblem, Assignment)}, having first updated what depends
+     * on the assignment by the change since {@code parent} rather than by walking {@code assignment}.
+     */
     @Override
     public Variable<?> select(@NonNull ConstraintSatisfactionProblem csp, @NonNull Assignment assignment,
                               @NonNull Assignment parent, @NonNull Collection<Variable<?>> assignedSinceParent) {
@@ -297,6 +300,9 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
     void advance(@NonNull Assignment assignment, @NonNull Assignment parent,
                  @NonNull Collection<Variable<?>> assignedSinceParent) {
         if (assignment == synced) return;
+        assert assignment.size() == parent.size() + assignedSinceParent.stream().filter(v -> !parent.isAssigned(v)).count()
+                && assignedSinceParent.stream().allMatch(assignment::isAssigned)
+                : "the assignment is not its parent plus the change";
         int level = trail.size() - 1;
         while (level >= 0 && trail.get(level) != parent) level--;
         if (level < 0) {
@@ -404,7 +410,11 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
         return (word << 6) + Long.numberOfTrailingZeros(bits);
     }
 
-    /** {@code csp}'s variables in no structural constraint, in index order, worked out once per variable set. */
+    /**
+     * {@code csp}'s variables in no structural constraint, in index order, worked out once per variable
+     * set. Keyed by the latest problem asked about, never an older one, so the next, derived from it,
+     * matches at once and no stale problem is kept alive.
+     */
     private Variable<?>[] unweighed(ConstraintSatisfactionProblem csp) {
         if (unweighedOf == null || !csp.hasSameVariablesAs(unweighedOf)) {
             List<Variable<?>> found = new ArrayList<>();
@@ -412,8 +422,8 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
                 if (slotOf(variable) < 0) found.add(variable);
             }
             unweighed = found.toArray(new Variable<?>[0]);
-            unweighedOf = csp;
         }
+        unweighedOf = csp;
         return unweighed;
     }
 
