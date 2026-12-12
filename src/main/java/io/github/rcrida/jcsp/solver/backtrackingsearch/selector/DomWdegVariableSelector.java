@@ -12,10 +12,12 @@ import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
+import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
@@ -99,11 +101,30 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
     /** The assignment last synced, so that syncing it again does nothing. */
     private @Nullable Assignment synced;
     /**
-     * {@link #best}'s variables tied at the best ratio, reused so its capacity survives: where most
-     * variables have no active constraint they all tie, and regrowing the list each node cost more
-     * than ranking them.
+     * {@link #best}'s variables tied at the best ratio, as {@link #variables} slots, or as {@code
+     * -(k + 1)} for the {@code k}th of {@link #tiedUnweighed}, a variable in no structural
+     * constraint. Kept as ints and reused: where most variables have no active constraint thousands
+     * tie at every node (Takuzu-mini-120: about 8,000), and storing that many references into a list
+     * cost more than ranking them.
      */
-    private final List<Variable<?>> tied = new ArrayList<>();
+    private int[] tied = new int[16];
+    private int tiedCount;
+    /** The tied variables that have no slot; see {@link #tied}. */
+    private final List<Variable<?>> tiedUnweighed = new ArrayList<>();
+    /** {@link #tied} as the variables it stands for, in order, for the {@link #tieBreak}. */
+    private final List<Variable<?>> tiedView = new AbstractList<>() {
+        @Override
+        public Variable<?> get(int i) {
+            Objects.checkIndex(i, tiedCount);
+            int t = tied[i];
+            return t >= 0 ? variables[t] : tiedUnweighed.get(-t - 1);
+        }
+
+        @Override
+        public int size() {
+            return tiedCount;
+        }
+    };
     private final TieBreak tieBreak;
     private @Nullable Variable<?> lastConflictVariable;
 
@@ -268,30 +289,40 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
         }
         sync(assignment);
         double bestRatio = Double.MAX_VALUE;
-        tied.clear();
+        tiedCount = 0;
+        tiedUnweighed.clear();
         for (Variable<?> variable : scan) {
             Domain<?> domain = csp.getVariableDomains().get(variable);
             if (domain == null) continue;
             int index = slotOf(variable);
             double ratio;
+            int entry;
             if (index < 0) {
                 // In no structural constraint, so nothing to weigh it by -- but still has to be unassigned.
                 if (assignment.isAssigned(variable)) continue;
                 ratio = Double.MAX_VALUE;
+                entry = -1;
             } else {
                 if (assigned[index]) continue;
                 ratio = ratio(index, domain.size());
+                entry = index;
             }
             if (ratio < bestRatio) {
                 bestRatio = ratio;
-                tied.clear();
-                tied.add(variable);
-            } else if (ratio == bestRatio) {
-                tied.add(variable);
+                tiedCount = 0;
+                tiedUnweighed.clear();
+            } else if (ratio != bestRatio) {
+                continue;
             }
+            if (entry < 0) {
+                tiedUnweighed.add(variable);
+                entry = -tiedUnweighed.size();
+            }
+            if (tiedCount == tied.length) tied = Arrays.copyOf(tied, tiedCount * 2);
+            tied[tiedCount++] = entry;
         }
-        if (tied.isEmpty()) return Optional.empty();
-        return Optional.of(tied.size() == 1 ? tied.get(0) : tieBreak.choose(tied, assignment));
+        if (tiedCount == 0) return Optional.empty();
+        return Optional.of(tiedCount == 1 ? tiedView.get(0) : tieBreak.choose(tiedView, assignment));
     }
 
     /**
