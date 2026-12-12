@@ -31,26 +31,25 @@ class ExtremumPropagationTest {
     private static final Variable<Integer> T = F.create("t_ep");
 
     @Test void eqCoverageEligible_allContiguousIntegerRanges_isFalse() {
-        Map<Variable<?>, Domain<?>> domains = Map.of(A, IntRangeDomain.of(0, 3), B, IntRangeDomain.of(2, 5), T, IntRangeDomain.of(-1, 9));
-        assertThat(ExtremumPropagation.eqCoverageEligible(Operator.EQ, List.of(A, B), T, domains)).isFalse();
+        Domain<?>[] operands = {IntRangeDomain.of(0, 3), IntRangeDomain.of(2, 5)};
+        assertThat(ExtremumPropagation.eqCoverageEligible(Operator.EQ, operands, IntRangeDomain.of(-1, 9))).isFalse();
     }
 
     @Test void eqCoverageEligible_gapInTarget_isTrue() {
-        Map<Variable<?>, Domain<?>> domains = Map.of(A, IntRangeDomain.of(0, 3), B, IntRangeDomain.of(2, 5), T, NumericDiscreteDomain.of(1, 4));
-        assertThat(ExtremumPropagation.eqCoverageEligible(Operator.EQ, List.of(A, B), T, domains)).isTrue();
+        Domain<?>[] operands = {IntRangeDomain.of(0, 3), IntRangeDomain.of(2, 5)};
+        assertThat(ExtremumPropagation.eqCoverageEligible(Operator.EQ, operands, NumericDiscreteDomain.of(1, 4))).isTrue();
     }
 
     @Test void eqCoverageEligible_gapInAnOperand_isTrue() {
-        Map<Variable<?>, Domain<?>> domains = Map.of(A, IntRangeDomain.of(0, 3), B, NumericDiscreteDomain.of(2, 5), T, IntRangeDomain.of(0, 5));
-        assertThat(ExtremumPropagation.eqCoverageEligible(Operator.EQ, List.of(A, B), T, domains)).isTrue();
+        Domain<?>[] operands = {IntRangeDomain.of(0, 3), NumericDiscreteDomain.of(2, 5)};
+        assertThat(ExtremumPropagation.eqCoverageEligible(Operator.EQ, operands, IntRangeDomain.of(0, 5))).isTrue();
     }
 
     @Test void eqCoverageEligible_nonIntegerValues_isTrue() {
         // {0.0, 1.0} has as many values as its integer span, but its values aren't integers, so
         // "no gaps" means nothing for it.
-        Variable<Double> x = F.create("x_ep_double"), y = F.create("y_ep_double"), t = F.create("t_ep_double");
-        Map<Variable<?>, Domain<?>> domains = Map.of(x, NumericDiscreteDomain.of(0.0, 1.0), y, NumericDiscreteDomain.of(0.0, 1.0), t, NumericDiscreteDomain.of(0.0, 1.0));
-        assertThat(ExtremumPropagation.eqCoverageEligible(Operator.EQ, List.of(x, y), t, domains)).isTrue();
+        Domain<?>[] operands = {NumericDiscreteDomain.of(0.0, 1.0), NumericDiscreteDomain.of(0.0, 1.0)};
+        assertThat(ExtremumPropagation.eqCoverageEligible(Operator.EQ, operands, NumericDiscreteDomain.of(0.0, 1.0))).isTrue();
     }
 
     @Test void narrowMaxEqCoverage_gappedDomains_keepsOnlySupportedValues() {

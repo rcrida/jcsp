@@ -82,19 +82,20 @@ public class MinVariableConstraint<N extends Number> extends NaryConstraint impl
 
         List<Variable<N>> vars = new ArrayList<>(minedVariables);
         int n = vars.size();
+        Domain<N>[] doms = new Domain[n];
+        for (int i = 0; i < n; i++) doms[i] = (Domain<N>) domains.get(vars.get(i));
+        Domain<N> targetDomain = (Domain<N>) domains.get(target);
 
-        if (ExtremumPropagation.eqCoverageEligible(operator, vars, target, domains)) {
+        if (ExtremumPropagation.eqCoverageEligible(operator, doms, targetDomain)) {
             return ExtremumPropagation.propagateEqCoverage(vars, target, domains, true);
         }
 
         double[] extremumMins = new double[n];
         double[] extremumMaxs = new double[n];
         for (int i = 0; i < n; i++) {
-            Domain<N> dom = (Domain<N>) domains.get(vars.get(i));
-            extremumMins[i] = -NumericBounds.max(dom);
-            extremumMaxs[i] = -NumericBounds.min(dom);
+            extremumMins[i] = -NumericBounds.max(doms[i]);
+            extremumMaxs[i] = -NumericBounds.min(doms[i]);
         }
-        Domain<N> targetDomain = (Domain<N>) domains.get(target);
         double extremumTLo = -NumericBounds.max(targetDomain);
         double extremumTHi = -NumericBounds.min(targetDomain);
 
@@ -108,8 +109,7 @@ public class MinVariableConstraint<N extends Number> extends NaryConstraint impl
             return Optional.empty();
         }
         for (int i = 0; i < n; i++) {
-            Domain<N> dom = (Domain<N>) domains.get(vars.get(i));
-            if (!NumericBounds.narrowInto(updated, vars.get(i), dom, -result.maxs()[i], -result.mins()[i])) return Optional.empty();
+            if (!NumericBounds.narrowInto(updated, vars.get(i), doms[i], -result.maxs()[i], -result.mins()[i])) return Optional.empty();
         }
 
         return Optional.of(updated);

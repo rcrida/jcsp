@@ -385,7 +385,6 @@ public class AC3 implements ConstraintConsistency {
      * its bit-index cache's build time, rather than duplicating this same naive scan.
      */
     static Optional<DiscreteDomain<?>> revise(Map<Variable<?>, Domain<?>> domains, Arc arc, BinaryConstraint<?, ?> constraint) {
-        if (!(domains.get(arc.getFrom()) instanceof DiscreteDomain<?> D_i)) return Optional.empty();
         if (!(domains.get(arc.getTo()) instanceof DiscreteDomain<?> D_j)) return Optional.empty();
         // D_i/D_j are read via asCollection(), not toList() or a Stream pipeline: profiling found
         // both to be dominant costs on large CSPs. Streams (.stream().filter(...)) were rejected
@@ -408,6 +407,15 @@ public class AC3 implements ConstraintConsistency {
         // the domain: both shapes were measured, and this one subsumed the inner one. See
         // docs/adr/0045-cheap-arc-prechecks-over-excluding-types-from-ac3.md.
         if (!constraint.mayPruneAlongArc(arcFromLeft, jValues)) return Optional.empty();
+        // Only now the from side: the precheck needs D_j alone, and most arcs stop at it, so fetching
+        // D_i first was a lookup wasted on nearly every call. Every early return answers the same.
+        if (!(domains.get(arc.getFrom()) instanceof DiscreteDomain<?> D_i)) return Optional.empty();
+        return scan(D_i, D_j, arcFromLeft, constraint);
+    }
+
+    /** {@code D_i} without its values that have no support in {@code D_j}, or empty if every one has. */
+    private static Optional<DiscreteDomain<?>> scan(DiscreteDomain<?> D_i, DiscreteDomain<?> D_j, boolean arcFromLeft,
+                                                    BinaryConstraint<?, ?> constraint) {
         List<Object> valuesToDelete = null;
         for (Object x : D_i.asCollection()) {
             if (!constraint.hasSupportAlongArc(arcFromLeft, x, D_j)) {

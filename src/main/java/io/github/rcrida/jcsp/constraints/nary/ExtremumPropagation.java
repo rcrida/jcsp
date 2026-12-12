@@ -206,16 +206,13 @@ final class ExtremumPropagation {
      * also have a gap somewhere: when every domain is a contiguous run of integers, the bounds pass
      * already reaches the same fixpoint, without enumerating any domain. Shared by
      * {@link MaxVariableConstraint#propagate} and {@link MinVariableConstraint#propagate} so the
-     * eligibility rule can't drift between the two mirror-image constraints.
+     * eligibility rule can't drift between the two mirror-image constraints. Takes the domains the
+     * caller has already fetched, which its bounds pass reads again.
      */
-    static <N extends Number> boolean eqCoverageEligible(
-            Operator operator, Collection<Variable<N>> vars, Variable<N> target,
-            Map<Variable<?>, Domain<?>> domains) {
-        Domain<?> targetDomain = domains.get(target);
+    static boolean eqCoverageEligible(Operator operator, Domain<?>[] varDomains, Domain<?> targetDomain) {
         if (operator != Operator.EQ || !(targetDomain instanceof DiscreteDomain<?>)) return false;
         boolean contiguous = isContiguousIntegers(targetDomain);
-        for (Variable<N> v : vars) {
-            Domain<?> domain = domains.get(v);
+        for (Domain<?> domain : varDomains) {
             if (!(domain instanceof DiscreteDomain<?>)) return false;
             if (contiguous) contiguous = isContiguousIntegers(domain);
         }
