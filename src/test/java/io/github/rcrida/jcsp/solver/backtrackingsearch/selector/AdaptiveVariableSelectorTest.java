@@ -6,6 +6,8 @@ import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 
@@ -45,6 +47,19 @@ class AdaptiveVariableSelectorTest {
 
         // Nothing was recorded, so the ranking is exactly what it was before the events arrived.
         assertThat(RANKING_ONLY.select(csp, empty)).isEqualTo(a);
+    }
+
+    @Test
+    void selectWithTheChangeSinceTheParent_byDefaultIgnoresIt() {
+        Variable<Integer> a = F.create("hint_a"), b = F.create("hint_b");
+        var csp = ConstraintSatisfactionProblem.builder()
+                .variableDomain(a, IntRangeDomain.of(1, 2))
+                .variableDomain(b, IntRangeDomain.of(1, 2))
+                .build();
+
+        // A misleading hint: the default ranks the assignment it is given.
+        assertThat(RANKING_ONLY.select(csp, Assignment.of(Map.of(a, 1)), Assignment.empty(), List.of(b)))
+                .isEqualTo(b);
     }
 
     @Test

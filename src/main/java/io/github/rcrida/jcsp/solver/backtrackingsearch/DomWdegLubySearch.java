@@ -408,18 +408,27 @@ public class DomWdegLubySearch implements Solver {
         Assignment enterFrom = assignment;
         // The node the entered one was branched from, whose forced values enterFrom already holds.
         ConstraintSatisfactionProblem enterParent = null;
+        // What the entered node assigns beyond its parent's assignment: the decision, then the forced values.
+        List<Variable<?>> assignedSinceParent = new ArrayList<>();
         double enterWeight = weight;
         while (true) {
             if (enterCsp != null) {
-                Optional<Assignment> forced = enterParent == null ? ForcedAssignment.extend(enterCsp, enterFrom)
-                        : ForcedAssignment.extend(enterCsp, enterFrom, enterParent);
+                Optional<Assignment> forced;
+                if (enterParent == null) {
+                    forced = ForcedAssignment.extend(enterCsp, enterFrom);
+                } else {
+                    assignedSinceParent.clear();
+                    assignedSinceParent.add(stack.peek().variable);
+                    forced = ForcedAssignment.extend(enterCsp, enterFrom, enterParent, assignedSinceParent);
+                }
                 if (forced.isPresent()) {
                     Assignment current = forced.get();
                     if (current.isComplete(enterCsp)) {
                         listener.onSolutionFound(current);
                         return Optional.of(current);
                     }
-                    Variable<?> variable = selector.select(enterCsp, current);
+                    Variable<?> variable = enterParent == null ? selector.select(enterCsp, current)
+                            : selector.select(enterCsp, current, stack.peek().current, assignedSinceParent);
                     List<Object> candidates = phaseMemory.prioritise(variable,
                             (List<Object>) domainValuesOrderer.order(enterCsp, variable, current).toList());
                     if (interchangeable) candidates = InterchangeableValues.restrict(candidates, current);

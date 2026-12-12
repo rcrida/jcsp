@@ -274,6 +274,14 @@ final class DomainMap extends AbstractMap<Variable<?>, Domain<?>> {
     }
 
     /**
+     * Whether {@code other} has exactly these variables: certain without looking when it was derived
+     * from the same map, since derived maps share the array of variables.
+     */
+    boolean hasSameVariablesAs(@NonNull DomainMap other) {
+        return other.variables == variables || Arrays.equals(other.variables, variables);
+    }
+
+    /**
      * {@link #forEach}, skipping each entry whose domain is the very object {@code base} holds for
      * it, when {@code base} is one of these over the same variables; otherwise every entry.
      */

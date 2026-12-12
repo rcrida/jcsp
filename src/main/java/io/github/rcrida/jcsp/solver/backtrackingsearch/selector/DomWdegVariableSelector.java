@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Random;
@@ -100,6 +101,24 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
     private long epoch;
     /** The assignment last synced, so that syncing it again does nothing. */
     private @Nullable Assignment synced;
+    /**
+     * Per {@link Variable#getIndex()}, a set bit for each indexed variable {@link #assigned} does not
+     * mark, so {@link #best} visits the unassigned ones alone, in index order.
+     */
+    private final long[] free;
+    /**
+     * The assignments synced along the current search path, root first, each with where its own
+     * entries start in {@link #held}: {@link #advance} pops back to a node's parent here instead of
+     * walking the whole assignment. Reset to the one synced whenever {@link #sync} walks it.
+     */
+    private final List<Assignment> trail = new ArrayList<>();
+    private int[] trailStart = new int[16];
+    /** The problem whose variables {@link #unweighed} lists. */
+    private @Nullable ConstraintSatisfactionProblem unweighedOf;
+    /** {@link #unweighedOf}'s variables in no structural constraint, in index order. */
+    private Variable<?>[] unweighed = new Variable<?>[0];
+    /** The ratio {@link #tied} holds, while {@link #best} ranks. */
+    private double bestRatio;
     /**
      * {@link #best}'s variables tied at the best ratio, as {@link #variables} slots, or as {@code
      * -(k + 1)} for the {@code k}th of {@link #tiedUnweighed}, a variable in no structural
@@ -194,6 +213,8 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
         recomputeWeightedDegrees();
         held = new int[variables.length];
         seenAt = new long[variables.length];
+        free = new long[(slotByIndex.length + 63) >>> 6];
+        for (Variable<?> variable : variables) free[variable.getIndex() >>> 6] |= 1L << variable.getIndex();
     }
 
     /**
@@ -259,6 +280,51 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
                 .orElseThrow(() -> new IllegalStateException("No unassigned variable found"));
     }
 
+    /** {@link #select(ConstraintSatisfactionProblem, Assignment)}, after {@link #advance}. */
+    @Override
+    public Variable<?> select(@NonNull ConstraintSatisfactionProblem csp, @NonNull Assignment assignment,
+                              @NonNull Assignment parent, @NonNull Collection<Variable<?>> assignedSinceParent) {
+        advance(assignment, parent, assignedSinceParent);
+        return select(csp, assignment);
+    }
+
+    /**
+     * Brings the assignment-dependent state up to {@code assignment}, which is {@code parent} plus
+     * {@code assignedSinceParent}: pops the {@link #trail} back to {@code parent}, unmarking what
+     * the nodes above it assigned, then marks {@code assignedSinceParent}, so a node costs its own
+     * changes. Walks {@code assignment} as {@link #sync} does when {@code parent} is not on the trail.
+     */
+    void advance(@NonNull Assignment assignment, @NonNull Assignment parent,
+                 @NonNull Collection<Variable<?>> assignedSinceParent) {
+        if (assignment == synced) return;
+        int level = trail.size() - 1;
+        while (level >= 0 && trail.get(level) != parent) level--;
+        if (level < 0) {
+            sync(assignment);
+            return;
+        }
+        int keep = level + 1 < trail.size() ? trailStart[level + 1] : heldCount;
+        for (int i = keep; i < heldCount; i++) unassign(held[i]);
+        heldCount = keep;
+        trail.subList(level + 1, trail.size()).clear();
+        push(assignment, heldCount);
+        for (Variable<?> variable : assignedSinceParent) {
+            int index = slotOf(variable);
+            if (index >= 0 && !assigned[index]) {
+                assign(index);
+                held[heldCount++] = index;
+            }
+        }
+        synced = assignment;
+    }
+
+    /** Puts {@code assignment} on the {@link #trail}, its own entries starting at {@code start} in {@link #held}. */
+    private void push(Assignment assignment, int start) {
+        if (trail.size() == trailStart.length) trailStart = Arrays.copyOf(trailStart, trail.size() * 2);
+        trailStart[trail.size()] = start;
+        trail.add(assignment);
+    }
+
     /**
      * What {@link #select} would choose if {@code candidates} were the only variables, or empty when
      * none of them is still unassigned in {@code csp}. Last-conflict applies only to a candidate, and
@@ -288,41 +354,94 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
             return Optional.of(lastConflictVariable);
         }
         sync(assignment);
-        double bestRatio = Double.MAX_VALUE;
+        bestRatio = Double.MAX_VALUE;
         tiedCount = 0;
         tiedUnweighed.clear();
-        for (Variable<?> variable : scan) {
-            Domain<?> domain = csp.getVariableDomains().get(variable);
-            if (domain == null) continue;
-            int index = slotOf(variable);
-            double ratio;
-            int entry;
-            if (index < 0) {
-                // In no structural constraint, so nothing to weigh it by -- but still has to be unassigned.
-                if (assignment.isAssigned(variable)) continue;
-                ratio = Double.MAX_VALUE;
-                entry = -1;
-            } else {
-                if (assigned[index]) continue;
-                ratio = ratio(index, domain.size());
-                entry = index;
+        if (eligible == null) {
+            rankAll(csp, assignment);
+        } else {
+            for (Variable<?> variable : scan) {
+                Domain<?> domain = csp.getVariableDomains().get(variable);
+                if (domain == null) continue;
+                int index = slotOf(variable);
+                if (index < 0) {
+                    rankUnweighed(variable, assignment);
+                } else if (!assigned[index]) {
+                    rank(ratio(index, domain.size()), index, null);
+                }
             }
-            if (ratio < bestRatio) {
-                bestRatio = ratio;
-                tiedCount = 0;
-                tiedUnweighed.clear();
-            } else if (ratio != bestRatio) {
-                continue;
-            }
-            if (entry < 0) {
-                tiedUnweighed.add(variable);
-                entry = -tiedUnweighed.size();
-            }
-            if (tiedCount == tied.length) tied = Arrays.copyOf(tied, tiedCount * 2);
-            tied[tiedCount++] = entry;
         }
         if (tiedCount == 0) return Optional.empty();
         return Optional.of(tiedCount == 1 ? tiedView.get(0) : tieBreak.choose(tiedView, assignment));
+    }
+
+    /**
+     * Ranks every unassigned variable of {@code csp} in index order, as a scan of its domains would,
+     * but visits only the {@link #free} indexed ones and {@link #unweighed}, merged by index.
+     */
+    private void rankAll(ConstraintSatisfactionProblem csp, Assignment assignment) {
+        Map<Variable<?>, Domain<?>> domains = csp.getVariableDomains();
+        Variable<?>[] extra = unweighed(csp);
+        int next = 0;
+        for (int index = nextFree(0); index >= 0; index = nextFree(index + 1)) {
+            while (next < extra.length && extra[next].getIndex() < index) rankUnweighed(extra[next++], assignment);
+            int slot = slotByIndex[index];
+            Domain<?> domain = domains.get(variables[slot]);
+            if (domain != null) rank(ratio(slot, domain.size()), slot, null);
+        }
+        while (next < extra.length) rankUnweighed(extra[next++], assignment);
+    }
+
+    /** The first index at or after {@code from} with its {@link #free} bit set, or -1. */
+    private int nextFree(int from) {
+        int word = from >>> 6;
+        if (word >= free.length) return -1;
+        long bits = free[word] & (-1L << from);
+        while (bits == 0) {
+            if (++word == free.length) return -1;
+            bits = free[word];
+        }
+        return (word << 6) + Long.numberOfTrailingZeros(bits);
+    }
+
+    /** {@code csp}'s variables in no structural constraint, in index order, worked out once per variable set. */
+    private Variable<?>[] unweighed(ConstraintSatisfactionProblem csp) {
+        if (unweighedOf == null || !csp.hasSameVariablesAs(unweighedOf)) {
+            List<Variable<?>> found = new ArrayList<>();
+            for (Variable<?> variable : csp.getVariableDomains().keySet()) {
+                if (slotOf(variable) < 0) found.add(variable);
+            }
+            unweighed = found.toArray(new Variable<?>[0]);
+            unweighedOf = csp;
+        }
+        return unweighed;
+    }
+
+    /** Ranks {@code variable}, in no structural constraint, if it is unassigned: nothing to weigh it by. */
+    private void rankUnweighed(Variable<?> variable, Assignment assignment) {
+        if (!assignment.isAssigned(variable)) rank(Double.MAX_VALUE, -1, variable);
+    }
+
+    /**
+     * Adds a variable at {@code ratio} to {@link #tied} if it ties {@link #bestRatio}, or restarts
+     * {@link #tied} with it if it beats it: the {@code slot}, or {@code unweighedVariable} when that
+     * is -1.
+     */
+    private void rank(double ratio, int slot, @Nullable Variable<?> unweighedVariable) {
+        if (ratio < bestRatio) {
+            bestRatio = ratio;
+            tiedCount = 0;
+            tiedUnweighed.clear();
+        } else if (ratio != bestRatio) {
+            return;
+        }
+        int entry = slot;
+        if (unweighedVariable != null) {
+            tiedUnweighed.add(unweighedVariable);
+            entry = -tiedUnweighed.size();
+        }
+        if (tiedCount == tied.length) tied = Arrays.copyOf(tied, tiedCount * 2);
+        tied[tiedCount++] = entry;
     }
 
     /**
@@ -366,11 +485,16 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
             }
         }
         heldCount = kept;
+        // Every held entry is this assignment's own: the trail starts again from it.
+        trail.clear();
+        push(assignment, 0);
     }
 
     /** Marks {@code variable} assigned; a constraint left with one unassigned variable stops counting. */
     private void assign(int variable) {
         assigned[variable] = true;
+        int index = variables[variable].getIndex();
+        free[index >>> 6] &= ~(1L << index);
         for (int ci : incident[variable]) {
             if (unassigned[ci]-- == 2) addToWeightedDegrees(ci, -weights[ci]);
         }
@@ -379,6 +503,8 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
     /** Marks {@code variable} unassigned; a constraint back to two unassigned variables counts again. */
     private void unassign(int variable) {
         assigned[variable] = false;
+        int index = variables[variable].getIndex();
+        free[index >>> 6] |= 1L << index;
         for (int ci : incident[variable]) {
             if (++unassigned[ci] == 2) addToWeightedDegrees(ci, weights[ci]);
         }

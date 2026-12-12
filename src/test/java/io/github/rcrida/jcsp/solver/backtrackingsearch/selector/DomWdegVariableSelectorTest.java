@@ -456,4 +456,169 @@ class DomWdegVariableSelectorTest {
             }
         }
     }
+
+    /**
+     * A selector told each node's parent and change must ask its tie-break exactly what one that
+     * walks every assignment asks, and so choose the same, along a path that descends, backs up to
+     * an ancestor, and jumps to an assignment it never saw. Over more than 64 variables, so the
+     * unassigned set spans words, with variables in no constraint interleaved by index.
+     */
+    @Test
+    void advancingByTheChangeRanksAsWalkingTheWholeAssignmentDoes() {
+        Random random = new Random(20261212L);
+        for (int trial = 0; trial < 20; trial++) {
+            Variable.Factory factory = new Variable.Factory();
+            List<Variable<Integer>> all = new ArrayList<>();
+            List<Variable<Integer>> weighed = new ArrayList<>();
+            var builder = ConstraintSatisfactionProblem.builder();
+            for (int i = 0; i < 90; i++) {
+                Variable<Integer> variable = factory.create("x" + i);
+                all.add(variable);
+                if (i % 7 != 3) weighed.add(variable);
+                builder.variableDomain(variable, IntRangeDomain.of(1, 1 + random.nextInt(3)));
+            }
+            for (int c = 0; c < 40; c++) {
+                int left = random.nextInt(weighed.size());
+                int right = (left + 1 + random.nextInt(weighed.size() - 1)) % weighed.size();
+                builder.notEqualsConstraint(weighed.get(left), weighed.get(right));
+            }
+            var csp = builder.build();
+            // Same variables, one domain different: the list of unweighed variables is reused.
+            var narrowed = csp.withDomain(all.get(0), IntRangeDomain.of(1, 1));
+            List<List<Variable<?>>> askedTrail = new ArrayList<>();
+            List<List<Variable<?>>> askedWalk = new ArrayList<>();
+            var trail = new DomWdegVariableSelector(new HashSet<>(csp.getConstraints()), tied -> {
+                askedTrail.add(List.copyOf(tied));
+                return tied.get(tied.size() - 1);
+            });
+            var walk = new DomWdegVariableSelector(new HashSet<>(csp.getConstraints()), tied -> {
+                askedWalk.add(List.copyOf(tied));
+                return tied.get(tied.size() - 1);
+            });
+
+            List<Assignment> path = new ArrayList<>(List.of(Assignment.empty()));
+            trail.select(csp, path.get(0));
+            walk.select(csp, path.get(0));
+            for (int step = 0; step < 80; step++) {
+                int event = random.nextInt(10);
+                if (event == 0) {
+                    // An assignment off the path: the trail cannot reach it.
+                    Map<Variable<?>, Object> values = new LinkedHashMap<>();
+                    for (Variable<Integer> v : all) if (random.nextInt(3) == 0) values.put(v, 1);
+                    path = new ArrayList<>(List.of(Assignment.of(values)));
+                    trail.select(csp, path.get(0));
+                    walk.select(csp, path.get(0));
+                    continue;
+                }
+                if (event <= 3 && path.size() > 1) {
+                    path.subList(1 + random.nextInt(path.size() - 1), path.size()).clear();
+                }
+                Assignment parent = path.get(path.size() - 1);
+                List<Variable<?>> added = new ArrayList<>();
+                Map<Variable<?>, Object> values = new LinkedHashMap<>();
+                parent.variables().forEach(v -> values.put(v, 1));
+                for (int k = 1 + random.nextInt(3); k > 0; k--) {
+                    Variable<Integer> v = all.get(random.nextInt(all.size()));
+                    if (!values.containsKey(v)) {
+                        values.put(v, 1);
+                        added.add(v);
+                    }
+                }
+                if (values.size() == all.size()) continue;
+                Assignment child = Assignment.of(values);
+                path.add(child);
+                var problem = random.nextBoolean() ? csp : narrowed;
+                if (random.nextInt(4) == 0) {
+                    Variable<Integer> failing = weighed.get(random.nextInt(weighed.size()));
+                    trail.onConflict(failing, child);
+                    walk.onConflict(failing, child);
+                }
+
+                assertThat(trail.select(problem, child, parent, added)).as("trial %d step %d", trial, step)
+                        .isEqualTo(walk.select(problem, child));
+                assertThat(askedTrail).isEqualTo(askedWalk);
+            }
+        }
+    }
+
+    @Test
+    void variablesInNoConstraintTieInIndexOrderAmongTheOthers() {
+        Variable<Integer> w0 = variableFactory.create("w0");
+        Variable<Integer> loose1 = variableFactory.create("loose1");
+        Variable<Integer> w2 = variableFactory.create("w2");
+        Variable<Integer> loose3 = variableFactory.create("loose3");
+        Variable<Integer> w4 = variableFactory.create("w4");
+        var csp = new Problem().variable(w0, 2).variable(loose1, 2).variable(w2, 2).variable(loose3, 2)
+                .variable(w4, 2).differ(w0, w2).differ(w2, w4).build();
+        List<List<Variable<?>>> asked = new ArrayList<>();
+        var selector = new DomWdegVariableSelector(new HashSet<>(csp.getConstraints()), tied -> {
+            asked.add(List.copyOf(tied));
+            return tied.get(0);
+        });
+
+        // With w2 assigned no constraint is active, so all four left tie at the worst ratio.
+        selector.select(csp, assigned(w2));
+
+        assertThat(asked).containsExactly(List.of(w0, loose1, loose3, w4));
+    }
+
+    @Test
+    void ranksOnlyTheVariablesOfTheProblemItIsGiven() {
+        Variable<Integer> loose = variableFactory.create("looseSub");
+        var whole = new Problem().variable(v1, 3).variable(v2, 3).variable(v3, 1).variable(loose, 1)
+                .differ(v1, v2).differ(v2, v3).build();
+        var part = new Problem().variable(v1, 3).variable(v2, 3).variable(loose, 1).differ(v1, v2).build();
+        var selector = selectorFor(whole);
+
+        // v3, the smallest ratio of the whole, is not in the part; then the whole again, whose
+        // variables differ, so its constraint-free ones are worked out afresh.
+        assertThat(selector.select(part, Assignment.empty())).isEqualTo(v2);
+        assertThat(selector.select(whole, Assignment.empty())).isEqualTo(v3);
+    }
+
+    @Test
+    void selectAmong_ranksACandidateInNoConstraintAndSkipsAnAssignedOne() {
+        Variable<Integer> loose = variableFactory.create("looseAmong");
+        var csp = new Problem().variable(v1, 1).variable(v2, 3).variable(v3, 3).variable(loose, 2)
+                .differ(v1, v2).differ(v2, v3).build();
+        var selector = selectorFor(csp);
+
+        // v1 would win but is assigned; with v3 assigned too, v2 has no active constraint and ties
+        // loose at the worst ratio, and the deterministic tie-break takes the first, v2.
+        Set<Variable<?>> candidates = new LinkedHashSet<>(List.of(v1, v2, loose));
+        assertThat(selector.selectAmong(csp, assigned(v1, v3), candidates)).contains(v2);
+        assertThat(selector.selectAmong(csp, assigned(v1, v2, v3), candidates)).contains(loose);
+    }
+
+    @Test
+    void advancingToTheAssignmentAlreadySyncedChangesNothing() {
+        var csp = new Problem().variable(v1, 2).variable(v2, 3).variable(v3, 4).differ(v1, v2).differ(v2, v3).build();
+        var selector = selectorFor(csp);
+        Assignment parent = Assignment.empty();
+        Assignment child = assigned(v1);
+        selector.select(csp, parent);
+        selector.select(csp, child, parent, List.of(v1));
+
+        // Told again, with a change that would be wrong if applied: the state is kept as it is.
+        selector.advance(child, parent, List.of(v2));
+
+        assertThat(selector.weightedDegreeOf(v3, child)).isEqualTo(1);
+    }
+
+    @Test
+    void aChangeNamingAVariableInNoConstraintOrAlreadyAssignedIsSkipped() {
+        Variable<Integer> loose = variableFactory.create("loose");
+        var csp = new Problem().variable(v1, 2).variable(v2, 3).variable(v3, 4).variable(loose, 1)
+                .differ(v1, v2).differ(v2, v3).build();
+        var selector = selectorFor(csp);
+        Assignment parent = assigned(v1);
+        selector.select(csp, parent);
+
+        Assignment child = assigned(v1, loose);
+
+        Variable<?> chosen = selector.select(csp, child, parent, List.of(loose, v1));
+
+        assertThat(chosen).isEqualTo(v2);
+        assertThat(selector.weightedDegreeOf(v2, child)).isEqualTo(1);
+    }
 }

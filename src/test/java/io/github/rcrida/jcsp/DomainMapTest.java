@@ -132,6 +132,18 @@ class DomainMapTest {
     }
 
     @Test
+    void hasSameVariablesAs_comparesVariablesNotDomains() {
+        Variable<Integer> a = VF.create("sameA");
+        Variable<Integer> b = VF.create("sameB");
+        Map<Variable<?>, Domain<?>> entries = byIndex(Map.of(a, domain(5), b, domain(5)));
+        DomainMap map = DomainMap.of(entries);
+
+        assertThat(map.hasSameVariablesAs(map.with(a, domain(1)))).isTrue();
+        assertThat(map.hasSameVariablesAs(DomainMap.of(new LinkedHashMap<>(entries)))).isTrue();
+        assertThat(map.hasSameVariablesAs(DomainMap.of(byIndex(Map.of(a, domain(5)))))).isFalse();
+    }
+
+    @Test
     void forEachChangedFrom_anUnrelatedMap_visitsEveryEntry() {
         Variable<Integer> a = VF.create("unrelatedA");
         Variable<Integer> b = VF.create("unrelatedB");

@@ -47,6 +47,11 @@ class CutsetFirstSelectorTest {
         // Once the cutset is assigned, the choice is dom/wdeg's.
         Assignment cutAssigned = Assignment.of(Map.of(r.get(0), 3));
         assertThat(selector.select(csp, cutAssigned)).isEqualTo(domWdeg.select(csp, cutAssigned));
+
+        // Told the change since the parent, it chooses the same, tracking dom/wdeg's state by it.
+        Assignment next = Assignment.of(Map.of(r.get(0), 3, r.get(1), 1));
+        assertThat(selector.select(csp, next, cutAssigned, List.of(r.get(1))))
+                .isEqualTo(domWdeg.select(csp, next));
     }
 
     @Test

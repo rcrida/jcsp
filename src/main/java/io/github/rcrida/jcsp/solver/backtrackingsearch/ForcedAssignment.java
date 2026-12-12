@@ -10,6 +10,7 @@ import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -56,13 +57,16 @@ public final class ForcedAssignment {
      * {@link #extend(ConstraintSatisfactionProblem, Assignment)} for a node entered from {@code
      * parent}, whose own unassigned singletons {@code assignment} already holds: only a domain
      * {@code csp} changed since {@code parent} can be a new one, so only those are looked at
-     * (Takuzu-mini-120: 14,400 domains per node, a few changed).
+     * (Takuzu-mini-120: 14,400 domains per node, a few changed). Adds the variables it assigns to
+     * {@code forced}, whether or not the extension is consistent.
      */
     public static @NonNull Optional<Assignment> extend(@NonNull ConstraintSatisfactionProblem csp,
                                                        @NonNull Assignment assignment,
-                                                       @NonNull ConstraintSatisfactionProblem parent) {
+                                                       @NonNull ConstraintSatisfactionProblem parent,
+                                                       @NonNull Collection<Variable<?>> forced) {
         Forcing forcing = new Forcing(csp, assignment);
         csp.forEachDomainChangedFrom(parent, forcing);
+        if (forcing.forced != null) forced.addAll(forcing.forced.keySet());
         return forcing.finish();
     }
 

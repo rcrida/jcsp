@@ -453,6 +453,14 @@ public class ConstraintSatisfactionProblem {
         variableDomains.forEachChangedFrom(base.variableDomains, action);
     }
 
+    /**
+     * Whether {@code other} has exactly this problem's variables, whatever their domains. Immediate
+     * when one problem's domains were derived from the other's.
+     */
+    public boolean hasSameVariablesAs(@NonNull ConstraintSatisfactionProblem other) {
+        return variableDomains.hasSameVariablesAs(other.variableDomains);
+    }
+
     private static void validateConstraints(Map<Variable<?>, Domain<?>> variableDomains, Set<Constraint> constraints) {
         val unknownVariables = constraints.stream()
                 .flatMap(c -> c.getVariables().stream())

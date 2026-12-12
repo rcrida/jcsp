@@ -8,6 +8,7 @@ import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.Random;
 import java.util.Set;
@@ -55,6 +56,14 @@ public class CutsetFirstSelector implements AdaptiveVariableSelector {
     @Override
     public Variable<?> select(@NonNull ConstraintSatisfactionProblem csp, @NonNull Assignment assignment) {
         return domWdeg.selectAmong(csp, assignment, cutset).orElseGet(() -> domWdeg.select(csp, assignment));
+    }
+
+    /** {@link #select(ConstraintSatisfactionProblem, Assignment)}, with dom/wdeg's state advanced by the change. */
+    @Override
+    public Variable<?> select(@NonNull ConstraintSatisfactionProblem csp, @NonNull Assignment assignment,
+                              @NonNull Assignment parent, @NonNull Collection<Variable<?>> assignedSinceParent) {
+        domWdeg.advance(assignment, parent, assignedSinceParent);
+        return select(csp, assignment);
     }
 
     @Override

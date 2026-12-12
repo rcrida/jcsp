@@ -7,6 +7,8 @@ import io.github.rcrida.jcsp.domains.IntervalDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -80,5 +82,43 @@ class ForcedAssignmentTest {
 
         assertThat(ForcedAssignment.extend(csp, assignment)).isEmpty();
         assertThat(assignment.getStatistics().getBacktracks()).isEqualTo(1);
+    }
+
+    @Test
+    void fromAParent_looksOnlyAtDomainsChangedSinceItAndReportsWhatItForces() {
+        Variable<Integer> x = VF.create("px");
+        Variable<Integer> y = VF.create("py");
+        Variable<Integer> z = VF.create("pz");
+        ConstraintSatisfactionProblem parent = ConstraintSatisfactionProblem.builder()
+                .variableDomain(x, IntRangeDomain.of(1, 1))
+                .variableDomain(y, IntRangeDomain.of(1, 3))
+                .variableDomain(z, IntRangeDomain.of(1, 3))
+                .notEqualsConstraint(y, z)
+                .build();
+        ConstraintSatisfactionProblem child = parent.withDomain(y, IntRangeDomain.of(2, 2));
+        List<Variable<?>> forced = new ArrayList<>();
+
+        // x was a singleton in the parent too, so the parent's extension assigned it: not looked at.
+        Optional<Assignment> extended = ForcedAssignment.extend(child, Assignment.empty(), parent, forced);
+
+        assertThat(extended).hasValueSatisfying(a -> {
+            assertThat(a.getValueOrNull(y)).isEqualTo(2);
+            assertThat(a.isAssigned(x)).isFalse();
+        });
+        assertThat(forced).containsExactly(y);
+    }
+
+    @Test
+    void fromAParent_reportsNothingWhenNothingIsForced() {
+        Variable<Integer> x = VF.create("qx");
+        ConstraintSatisfactionProblem parent = ConstraintSatisfactionProblem.builder()
+                .variableDomain(x, IntRangeDomain.of(1, 3))
+                .build();
+        ConstraintSatisfactionProblem child = parent.withDomain(x, IntRangeDomain.of(1, 2));
+        List<Variable<?>> forced = new ArrayList<>();
+        Assignment assignment = Assignment.empty();
+
+        assertThat(ForcedAssignment.extend(child, assignment, parent, forced)).containsSame(assignment);
+        assertThat(forced).isEmpty();
     }
 }

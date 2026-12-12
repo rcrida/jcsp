@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.solver.backtrackingsearch.selector;
 
+import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.constraints.Constraint;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.DomWdegLubySearch;
@@ -7,6 +8,7 @@ import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Collection;
 import java.util.Random;
 import java.util.Set;
 
@@ -58,6 +60,17 @@ public interface AdaptiveVariableSelector extends UnassignedVariableSelector {
         }
 
         AdaptiveVariableSelector createSelector(@NonNull Set<Constraint> constraints);
+    }
+
+    /**
+     * {@link #select(ConstraintSatisfactionProblem, Assignment)} at a node whose {@code assignment}
+     * is {@code parent}, the assignment of the node it was branched from, plus exactly {@code
+     * assignedSinceParent}. A selector that keeps state per assignment can update it by the change
+     * rather than by looking at the whole assignment. The default ignores the hint.
+     */
+    default Variable<?> select(@NonNull ConstraintSatisfactionProblem csp, @NonNull Assignment assignment,
+                               @NonNull Assignment parent, @NonNull Collection<Variable<?>> assignedSinceParent) {
+        return select(csp, assignment);
     }
 
     /**
