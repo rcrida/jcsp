@@ -38,6 +38,13 @@ final class LinearBoundPropagation {
 
     private LinearBoundPropagation() {}
 
+    /**
+     * A constraint's variables in scope order with their integer coefficients at the same positions:
+     * fixed for the constraint's life, so built once rather than on every {@link #propagateInt}.
+     * Neither is ever written after construction.
+     */
+    record IntTerms<N extends Number>(List<Variable<N>> vars, int[] coeffs) {}
+
     /** Whether {@link #propagateInt} does anything for {@code operator}. */
     static boolean propagatesInt(Operator operator) {
         return BOUNDS_OPERATORS.contains(operator) || operator == Operator.NEQ;
@@ -108,10 +115,13 @@ final class LinearBoundPropagation {
         int[] maxContribs = new int[n];
         int[] domMins = new int[n];
         int[] domMaxs = new int[n];
+        @SuppressWarnings("unchecked")
+        DiscreteDomain<N>[] doms = new DiscreteDomain[n];
 
         for (int i = 0; i < n; i++) {
             @SuppressWarnings("unchecked")
             DiscreteDomain<N> dom = (DiscreteDomain<N>) domains.get(vars.get(i));
+            doms[i] = dom;
             int domMin = intMin(dom);
             int domMax = intMax(dom);
             domMins[i] = domMin;
@@ -130,18 +140,17 @@ final class LinearBoundPropagation {
         Map<Variable<?>, Domain<?>> updated = new HashMap<>();
         for (int i = 0; i < n; i++) {
             if (coeffs[i] == 0) continue;
-            @SuppressWarnings("unchecked")
-            DiscreteDomain<N> dom = (DiscreteDomain<N>) domains.get(vars.get(i));
+            DiscreteDomain<N> dom = doms[i];
             int restMin = totalMin - minContribs[i];
             int restMax = totalMax - maxContribs[i];
 
             int newMin, newMax;
             if (coeffs[i] > 0) {
-                newMax = (operator != Operator.GEQ) ? Math.floorDiv(bound - restMin, coeffs[i]) : Integer.MAX_VALUE;
-                newMin = (operator != Operator.LEQ) ? Math.ceilDiv(bound - restMax, coeffs[i])  : Integer.MIN_VALUE;
+                newMax = (operator != Operator.GEQ) ? floorDiv(bound - restMin, coeffs[i]) : Integer.MAX_VALUE;
+                newMin = (operator != Operator.LEQ) ? ceilDiv(bound - restMax, coeffs[i])  : Integer.MIN_VALUE;
             } else {
-                newMin = (operator != Operator.GEQ) ? Math.ceilDiv(bound - restMin, coeffs[i])  : Integer.MIN_VALUE;
-                newMax = (operator != Operator.LEQ) ? Math.floorDiv(bound - restMax, coeffs[i]) : Integer.MAX_VALUE;
+                newMin = (operator != Operator.GEQ) ? ceilDiv(bound - restMin, coeffs[i])  : Integer.MIN_VALUE;
+                newMax = (operator != Operator.LEQ) ? floorDiv(bound - restMax, coeffs[i]) : Integer.MAX_VALUE;
             }
 
             // Nothing lies outside the new bounds if they already contain the domain's own, which is most
@@ -165,6 +174,19 @@ final class LinearBoundPropagation {
         }
 
         return Optional.of(updated);
+    }
+
+    /**
+     * {@link Math#floorDiv(int, int)}, without dividing by a coefficient of {@code ±1}, as nearly
+     * every one is; the same results, {@code Integer.MIN_VALUE / -1}'s overflow included.
+     */
+    private static int floorDiv(int x, int coefficient) {
+        return coefficient == 1 ? x : coefficient == -1 ? -x : Math.floorDiv(x, coefficient);
+    }
+
+    /** As {@link #floorDiv}, for {@link Math#ceilDiv(int, int)}. */
+    private static int ceilDiv(int x, int coefficient) {
+        return coefficient == 1 ? x : coefficient == -1 ? -x : Math.ceilDiv(x, coefficient);
     }
 
     /**

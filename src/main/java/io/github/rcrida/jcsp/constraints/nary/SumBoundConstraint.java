@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 /**
@@ -30,6 +31,9 @@ import java.util.stream.Collectors;
 public class SumBoundConstraint<N extends Number> extends UniformNaryConstraint<N> implements Propagatable {
     @Getter @NonNull private final N bound;
     @Getter @NonNull private final Operator operator;
+    /** The scope and its unit coefficients for {@link LinearBoundPropagation#propagateInt}, built on first use. */
+    @EqualsAndHashCode.Exclude
+    private final AtomicReference<LinearBoundPropagation.IntTerms<N>> intTerms = new AtomicReference<>();
 
     public static <N extends Number> SumBoundConstraint<N> of(@NonNull Set<Variable<N>> variables,
                                                          @NonNull Operator operator,
@@ -84,10 +88,15 @@ public class SumBoundConstraint<N extends Number> extends UniformNaryConstraint<
 
     @SuppressWarnings({"unchecked"})
     private Optional<Map<Variable<?>, Domain<?>>> propagateInt(@NonNull Map<Variable<?>, Domain<?>> domains) {
-        List<Variable<N>> vars = new ArrayList<>((Collection<Variable<N>>) (Collection<?>) getVariables());
-        int[] coeffs = new int[vars.size()];
-        Arrays.fill(coeffs, 1);
-        return LinearBoundPropagation.propagateInt(vars, coeffs, bound.intValue(), operator, domains);
+        LinearBoundPropagation.IntTerms<N> terms = intTerms.get();
+        if (terms == null) {
+            List<Variable<N>> vars = List.copyOf((Collection<Variable<N>>) (Collection<?>) getVariables());
+            int[] coeffs = new int[vars.size()];
+            Arrays.fill(coeffs, 1);
+            terms = new LinearBoundPropagation.IntTerms<>(vars, coeffs);
+            intTerms.set(terms);
+        }
+        return LinearBoundPropagation.propagateInt(terms.vars(), terms.coeffs(), bound.intValue(), operator, domains);
     }
 
     @SuppressWarnings({"unchecked"})

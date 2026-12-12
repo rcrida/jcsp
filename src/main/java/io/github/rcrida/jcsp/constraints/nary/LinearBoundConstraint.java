@@ -17,6 +17,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 /**
@@ -34,6 +35,9 @@ public class LinearBoundConstraint<N extends Number> extends NaryConstraint impl
     @Getter @NonNull private final Map<Variable<N>, N> coefficients;
     @Getter @NonNull private final Operator operator;
     @Getter @NonNull private final N bound;
+    /** The scope and its coefficients for {@link LinearBoundPropagation#propagateInt}, built on first use. */
+    @EqualsAndHashCode.Exclude
+    private final AtomicReference<LinearBoundPropagation.IntTerms<N>> intTerms = new AtomicReference<>();
 
     public static <N extends Number> LinearBoundConstraint<N> of(@NonNull Map<Variable<N>, N> coefficients,
                                                             @NonNull Operator operator,
@@ -69,10 +73,15 @@ public class LinearBoundConstraint<N extends Number> extends NaryConstraint impl
 
     @SuppressWarnings("unchecked")
     private Optional<Map<Variable<?>, Domain<?>>> propagateInt(@NonNull Map<Variable<?>, Domain<?>> domains) {
-        List<Variable<N>> vars = new ArrayList<>((Collection<Variable<N>>) (Collection<?>) getVariables());
-        int[] coeffs = new int[vars.size()];
-        for (int i = 0; i < vars.size(); i++) coeffs[i] = coefficients.get(vars.get(i)).intValue();
-        return LinearBoundPropagation.propagateInt(vars, coeffs, bound.intValue(), operator, domains);
+        LinearBoundPropagation.IntTerms<N> terms = intTerms.get();
+        if (terms == null) {
+            List<Variable<N>> vars = List.copyOf((Collection<Variable<N>>) (Collection<?>) getVariables());
+            int[] coeffs = new int[vars.size()];
+            for (int i = 0; i < vars.size(); i++) coeffs[i] = coefficients.get(vars.get(i)).intValue();
+            terms = new LinearBoundPropagation.IntTerms<>(vars, coeffs);
+            intTerms.set(terms);
+        }
+        return LinearBoundPropagation.propagateInt(terms.vars(), terms.coeffs(), bound.intValue(), operator, domains);
     }
 
     @SuppressWarnings("unchecked")
