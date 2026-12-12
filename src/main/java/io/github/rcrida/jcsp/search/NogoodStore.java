@@ -167,18 +167,19 @@ public class NogoodStore {
 
     /**
      * Evicts the largest-arity nogoods first once {@link #maxNogoods} is exceeded, the oldest first
-     * among equal arity (see the class javadoc for why arity rather than a fixed size threshold). {@link #nogoods} is weakly
-     * consistent under concurrent {@link #record} calls from parallel independent-subproblem
-     * solves, so the excess computed here may be slightly stale by the time eviction finishes —
-     * harmless, since a later call re-checks and corrects it.
+     * among equal arity (see the class javadoc for why arity rather than a fixed size threshold).
+     * Sorts {@link #recordedAt}'s entries, which carry each nogood's recording order with it, so no
+     * comparison hashes a nogood.
      */
     private void evictIfOverCap() {
         int excess = nogoods.size() - maxNogoods;
         if (excess <= 0) return;
-        List<NogoodConstraint> toEvict = nogoods.stream()
-                .sorted(Comparator.comparingInt((NogoodConstraint n) -> n.getVariables().size()).reversed()
-                        .thenComparingLong(n -> recordedAt.getOrDefault(n, Long.MAX_VALUE)))
+        List<NogoodConstraint> toEvict = recordedAt.entrySet().stream()
+                .sorted(Comparator.comparingInt((Map.Entry<NogoodConstraint, Long> e) -> e.getKey().getVariables().size())
+                        .reversed()
+                        .thenComparingLong(Map.Entry::getValue))
                 .limit(excess)
+                .map(Map.Entry::getKey)
                 .toList();
         for (NogoodConstraint n : toEvict) {
             nogoods.remove(n);

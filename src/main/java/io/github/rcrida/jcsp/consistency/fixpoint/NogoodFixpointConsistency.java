@@ -148,9 +148,14 @@ public final class NogoodFixpointConsistency implements ConstraintConsistency {
         if (changed.size() == 1) {
             return index.getOrDefault(changed.iterator().next(), Set.of());
         }
-        Set<NogoodConstraint> result = Collections.newSetFromMap(new IdentityHashMap<>());
+        // Checked in the order found, not the identity set's: the first nogood to wipe a domain out
+        // is the one cited, and identity hashes differ from run to run.
+        Set<NogoodConstraint> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        List<NogoodConstraint> result = new ArrayList<>();
         for (Variable<?> v : changed) {
-            result.addAll(index.getOrDefault(v, Set.of()));
+            for (NogoodConstraint nogood : index.getOrDefault(v, Set.of())) {
+                if (seen.add(nogood)) result.add(nogood);
+            }
         }
         return result;
     }

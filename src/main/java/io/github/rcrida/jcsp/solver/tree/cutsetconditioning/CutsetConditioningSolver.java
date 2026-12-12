@@ -245,7 +245,9 @@ public class CutsetConditioningSolver extends SolverDecorator {
                 val unvisited = neighbours.get(node).stream()
                         .filter(Predicate.not(unsplittableVariables::contains))
                         .filter(v -> csp.getVariableDomains().containsKey(v))
-                        .sorted(Comparator.comparing(constraintCounts::get))
+                        // Ties go to the lowest index: neighbour sets iterate in hash order.
+                        .sorted(Comparator.comparing((Variable<?> v) -> constraintCounts.get(v))
+                                .thenComparingInt(Variable::getIndex))
                         .filter(v -> !visited.contains(v))
                         .toList();
                 queue.addAll(unvisited);

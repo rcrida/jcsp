@@ -10,6 +10,9 @@ import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import io.github.rcrida.jcsp.assignments.Valuation;
+
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -36,6 +39,23 @@ public class AssignmentDomainTest {
     void setUp() {
         assignmentDomain = new AssignmentDomain(
                 Map.<Variable<?>, Domain<?>>of(variable1, domain1, variable2, domain2, variable3, domain3), csp);
+    }
+
+    @Test
+    void valuesComeInTheGivenOrder_theFirstVariableVaryingSlowest() {
+        var unconstrained = ConstraintSatisfactionProblem.builder()
+                .variableDomain(variable1, domain1)
+                .variableDomain(variable2, domain2)
+                .build();
+        var domains = new LinkedHashMap<Variable<?>, Domain<?>>();
+        domains.put(variable2, domain2);
+        domains.put(variable1, domain1);
+
+        assertThat(new AssignmentDomain(domains, unconstrained).toList()).containsExactly(
+                Valuation.of(Map.of(variable2, "a", variable1, 1)),
+                Valuation.of(Map.of(variable2, "a", variable1, 2)),
+                Valuation.of(Map.of(variable2, "b", variable1, 1)),
+                Valuation.of(Map.of(variable2, "b", variable1, 2)));
     }
 
     @Test

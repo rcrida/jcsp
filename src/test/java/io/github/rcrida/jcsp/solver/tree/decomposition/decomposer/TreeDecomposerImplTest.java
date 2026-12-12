@@ -129,6 +129,26 @@ public class TreeDecomposerImplTest {
     }
 
     @Test
+    void decompose_breaksEliminationTiesByLowestIndex() {
+        // Every vertex ties under the arbitrary selector, so the lowest index goes first: V0, whose
+        // bag is [V0, V1, V3]. Taking V1 first would give [V0, V1, V2] and [V0, V2, V3] instead.
+        val cycle = ConstraintSatisfactionProblem.builder()
+                .variableDomain(V0, DOMAIN)
+                .variableDomain(V1, DOMAIN)
+                .variableDomain(V2, DOMAIN)
+                .variableDomain(V3, DOMAIN)
+                .notEqualsConstraint(V0, V1)
+                .notEqualsConstraint(V1, V2)
+                .notEqualsConstraint(V2, V3)
+                .notEqualsConstraint(V3, V0)
+                .build();
+
+        assertThat(treeDecomposer.decompose(cycle, 1024).get().getVariableDomains().keySet())
+                .extracting(Variable::getName)
+                .containsExactly("[V0, V1, V3]", "[V1, V2, V3]");
+    }
+
+    @Test
     void decompose_emptyCsp_returnsEmpty() {
         assertThat(treeDecomposer.decompose(ConstraintSatisfactionProblem.builder().build(), 1024)).isEmpty();
     }
