@@ -7,6 +7,7 @@ import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -129,6 +130,21 @@ class NogoodStoreTest {
         assertThat(constraints).doesNotContain(nogood(Map.of(X, 1, Y, 1, Z, 1)));
         assertThat(constraints).contains(nogood(Map.of(X, 2)));
         assertThat(constraints).contains(nogood(Map.of(Y, 2)));
+    }
+
+    @Test
+    void amongEqualArityEvictionTakesTheOldestFirst() {
+        // Every order of recording: whichever came first goes, whatever the nogoods' hash order.
+        List<NogoodConstraint> three = List.of(nogood(Map.of(X, 1)), nogood(Map.of(Y, 1)), nogood(Map.of(Z, 1)));
+        for (List<Integer> order : List.of(List.of(0, 1, 2), List.of(1, 2, 0), List.of(2, 0, 1),
+                List.of(2, 1, 0), List.of(0, 2, 1), List.of(1, 0, 2))) {
+            NogoodStore store = new NogoodStore(2);
+            order.forEach(i -> store.record(three.get(i)));
+
+            assertThat(store.apply(csp()).getConstraints()).as("order %s", order)
+                    .doesNotContain(three.get(order.get(0)))
+                    .contains(three.get(order.get(1)), three.get(order.get(2)));
+        }
     }
 
     @Test

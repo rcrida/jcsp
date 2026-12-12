@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -57,8 +58,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * mean the whole pipeline collapses to a couple of reference checks between nogood-learning events.
  * <p>
  * <b>Forgetting policy.</b> The set is deduplicated and capped at {@link #maxNogoods}: once
- * {@link #record} pushes the size over the cap, the largest-arity nogoods are evicted first
- * (ties broken arbitrarily). Arity is used as a proxy for reusability rather than a fixed "too
+ * {@link #record} pushes the size over the cap, the largest-arity nogoods are evicted first,
+ * the oldest first among equal arity. Arity is used as a proxy for reusability rather than a fixed "too
  * big" cutoff, because there is no size threshold that's meaningful across problems of different
  * scale — a nogood's largest source, {@link Inference#applyWithReason}'s
  * full-assignment fallback, is bounded by search depth, not a constant. Evicting is always safe:
@@ -74,10 +75,24 @@ public class NogoodStore {
 
     int maxNogoods;
 
+    /**
+     * Each recorded nogood's place in recording order, which breaks {@link #evictIfOverCap}'s ties: a
+     * hashed set's iteration order would otherwise decide which equal-arity nogoods survive.
+     */
     @EqualsAndHashCode.Exclude
     @ToString.Exclude
     @Getter(AccessLevel.NONE)
-    Set<NogoodConstraint> nogoods = ConcurrentHashMap.newKeySet();
+    Map<NogoodConstraint, Long> recordedAt = new ConcurrentHashMap<>();
+
+    @EqualsAndHashCode.Exclude
+    @ToString.Exclude
+    @Getter(AccessLevel.NONE)
+    AtomicLong recordings = new AtomicLong();
+
+    @EqualsAndHashCode.Exclude
+    @ToString.Exclude
+    @Getter(AccessLevel.NONE)
+    Set<NogoodConstraint> nogoods = recordedAt.keySet();
 
     /**
      * A {@code Variable -> nogoods referencing it} index, maintained incrementally: {@link #record}
@@ -141,7 +156,7 @@ public class NogoodStore {
      * non-empty by construction (see e.g. {@link io.github.rcrida.jcsp.constraints.nary.GroundNogoodConstraint#of}).
      */
     public void record(NogoodConstraint nogood) {
-        if (nogoods.add(nogood)) {
+        if (recordedAt.putIfAbsent(nogood, recordings.getAndIncrement()) == null) {
             for (Variable<?> v : nogood.getVariables()) {
                 byVariable.computeIfAbsent(v, k -> ConcurrentHashMap.newKeySet()).add(nogood);
             }
@@ -151,8 +166,8 @@ public class NogoodStore {
     }
 
     /**
-     * Evicts the largest-arity nogoods first once {@link #maxNogoods} is exceeded (see the class
-     * javadoc for why arity rather than a fixed size threshold). {@link #nogoods} is weakly
+     * Evicts the largest-arity nogoods first once {@link #maxNogoods} is exceeded, the oldest first
+     * among equal arity (see the class javadoc for why arity rather than a fixed size threshold). {@link #nogoods} is weakly
      * consistent under concurrent {@link #record} calls from parallel independent-subproblem
      * solves, so the excess computed here may be slightly stale by the time eviction finishes —
      * harmless, since a later call re-checks and corrects it.
@@ -161,7 +176,8 @@ public class NogoodStore {
         int excess = nogoods.size() - maxNogoods;
         if (excess <= 0) return;
         List<NogoodConstraint> toEvict = nogoods.stream()
-                .sorted(Comparator.comparingInt((NogoodConstraint n) -> n.getVariables().size()).reversed())
+                .sorted(Comparator.comparingInt((NogoodConstraint n) -> n.getVariables().size()).reversed()
+                        .thenComparingLong(n -> recordedAt.getOrDefault(n, Long.MAX_VALUE)))
                 .limit(excess)
                 .toList();
         for (NogoodConstraint n : toEvict) {
