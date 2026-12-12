@@ -148,6 +148,52 @@ class ConstraintGraph {
         return !isCyclic && isFullyConnected;
     }
 
+    /** Key for {@link #isConnected()}'s memoized value in {@link #auxiliaryCache}. */
+    private static final Object CONNECTED = new Object();
+
+    /**
+     * Whether every variable is reached from every other through constraints, found by joining each
+     * constraint's scope rather than reading {@link #neighbours}, which can be built on every read.
+     * Unlike {@link #isFullyConnected}, it is exact on a cyclic graph too.
+     */
+    boolean isConnected() {
+        return computeAuxiliaryCacheIfAbsent(CONNECTED, ConstraintGraph::computeConnected);
+    }
+
+    private static boolean computeConnected(ConstraintGraph graph) {
+        Set<Variable<?>> variables = graph.neighbours.keySet();
+        int size = 0;
+        for (Variable<?> variable : variables) {
+            size = Math.max(size, variable.getIndex() + 1);
+        }
+        int[] parent = new int[size];
+        for (int i = 0; i < size; i++) {
+            parent[i] = i;
+        }
+        int components = variables.size();
+        for (Constraint constraint : graph.constraints) {
+            int joined = -1;
+            for (Variable<?> variable : constraint.getVariables()) {
+                int root = root(parent, variable.getIndex());
+                if (joined < 0) {
+                    joined = root;
+                } else if (root != joined) {
+                    parent[root] = joined;
+                    components--;
+                }
+            }
+        }
+        return components <= 1;
+    }
+
+    private static int root(int[] parent, int index) {
+        while (parent[index] != index) {
+            parent[index] = parent[parent[index]];
+            index = parent[index];
+        }
+        return index;
+    }
+
     /** Key for {@link #getAllBinaryConstraints()}'s memoized value in {@link #auxiliaryCache}. */
     private static final Object ALL_BINARY_CONSTRAINTS = new Object();
 

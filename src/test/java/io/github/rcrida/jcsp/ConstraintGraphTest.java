@@ -67,7 +67,54 @@ class ConstraintGraphTest {
             }
             assertThat(lazy.isCyclic()).isEqualTo(built.isCyclic());
             assertThat(lazy.isFullyConnected()).isEqualTo(built.isFullyConnected());
+            assertThat(lazy.isConnected()).isEqualTo(reachesEveryVariable(built.getNeighbours()));
         }
+    }
+
+    /** Whether a breadth-first search over {@code neighbours} from its first variable reaches every one. */
+    private static boolean reachesEveryVariable(Map<Variable<?>, Set<Variable<?>>> neighbours) {
+        Set<Variable<?>> reached = new HashSet<>();
+        List<Variable<?>> queue = new ArrayList<>(List.of(neighbours.keySet().iterator().next()));
+        reached.addAll(queue);
+        for (int i = 0; i < queue.size(); i++) {
+            for (Variable<?> neighbour : neighbours.get(queue.get(i))) {
+                if (reached.add(neighbour)) queue.add(neighbour);
+            }
+        }
+        return reached.size() == neighbours.size();
+    }
+
+    @Test
+    void aConnectedGraphWithACycleIsConnected() {
+        // The cycle search can stop at the triangle before reaching d, so isFullyConnected can't answer this.
+        Variable<Integer> a = VF.create("cycA");
+        Variable<Integer> b = VF.create("cycB");
+        Variable<Integer> c = VF.create("cycC");
+        Variable<Integer> d = VF.create("cycD");
+        var builder = ConstraintSatisfactionProblem.builder();
+        for (Variable<Integer> v : List.of(a, b, c, d)) builder.variableDomain(v, IntRangeDomain.of(0, 2));
+        var csp = builder.notEqualsConstraint(a, b).notEqualsConstraint(b, c).notEqualsConstraint(c, a)
+                .notEqualsConstraint(c, d).build();
+        var graph = new ConstraintGraph(csp.getConstraints(), csp.getVariableDomains());
+
+        assertThat(graph.isConnected()).isTrue();
+        assertThat(csp.decomposeSubproblems()).isEmpty();
+    }
+
+    @Test
+    void aGraphOfTwoPartsIsNotConnected() {
+        Variable<Integer> a = VF.create("partA");
+        Variable<Integer> b = VF.create("partB");
+        Variable<Integer> c = VF.create("partC");
+        var csp = ConstraintSatisfactionProblem.builder()
+                .variableDomain(a, IntRangeDomain.of(0, 1))
+                .variableDomain(b, IntRangeDomain.of(0, 1))
+                .variableDomain(c, IntRangeDomain.of(0, 1))
+                .notEqualsConstraint(a, b)
+                .build();
+
+        assertThat(new ConstraintGraph(csp.getConstraints(), csp.getVariableDomains()).isConnected()).isFalse();
+        assertThat(csp.decomposeSubproblems()).hasValueSatisfying(parts -> assertThat(parts).hasSize(2));
     }
 
     /** The restricted adjacency exactly as it was built before it could be lazy. */

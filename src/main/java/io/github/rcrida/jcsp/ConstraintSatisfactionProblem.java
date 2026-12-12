@@ -791,6 +791,7 @@ public class ConstraintSatisfactionProblem {
      */
     @NonNull
     public Optional<Set<ConstraintSatisfactionProblem>> decomposeSubproblems() {
+        if (constraintGraph.isConnected()) return Optional.empty();
         val neighbours = getNeighbours();
         return decomposeSubproblems(neighbours.keySet(), neighbours);
     }

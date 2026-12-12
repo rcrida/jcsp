@@ -3,6 +3,7 @@ package io.github.rcrida.jcsp;
 import io.github.rcrida.jcsp.variables.Variable;
 
 import java.util.AbstractSet;
+import java.util.BitSet;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
@@ -18,8 +19,9 @@ import java.util.Set;
  * so holding every set costs {@code k²} entries; see {@link ConstraintGraph}. Every read here builds
  * the set afresh with exactly the operations the held one is built with ({@link #build}), so
  * iteration order is the same as the {@link HashSet} it stands in for, and nothing downstream that
- * depends on that order can tell the two apart. {@link #size} is remembered; the rest are answered
- * from the scopes where that is cheaper than building.
+ * depends on that order can tell the two apart. {@link #size} counts distinct variable indices
+ * without building, and is remembered; the rest are answered from the scopes where that is cheaper
+ * than building.
  */
 final class LazyNeighbours extends AbstractSet<Variable<?>> {
     private final Variable<?> self;
@@ -77,7 +79,18 @@ final class LazyNeighbours extends AbstractSet<Variable<?>> {
     @Override
     public int size() {
         if (size < 0) {
-            size = build(self, scopes, skipSelfWhenAdding).size();
+            BitSet seen = new BitSet();
+            int count = 0;
+            for (Collection<Variable<?>> scope : scopes) {
+                for (Variable<?> other : scope) {
+                    int index = other.getIndex();
+                    if (index != self.getIndex() && !seen.get(index)) {
+                        seen.set(index);
+                        count++;
+                    }
+                }
+            }
+            size = count;
         }
         return size;
     }

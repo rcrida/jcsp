@@ -305,8 +305,9 @@ public class CutsetConditioningSolver extends SolverDecorator {
             maxCutset++;
         }
         val neighbours = csp.getNeighbours();
+        // A neighbour shares a constraint with the variable, so it is one of the problem's own.
         int[] degrees = variables.stream()
-                .mapToInt(v -> (int) neighbours.getOrDefault(v, Set.of()).stream().filter(variables::contains).count())
+                .mapToInt(v -> neighbours.getOrDefault(v, Set.of()).size())
                 .sorted()
                 .toArray();
         long edges = Arrays.stream(degrees).asLongStream().sum() / 2;
