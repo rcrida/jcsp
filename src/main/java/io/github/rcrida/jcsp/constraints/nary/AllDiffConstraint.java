@@ -166,6 +166,38 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
         }
     }
 
+    /**
+     * Régin's residual graph of a matching that covers every variable, read from the matching rather
+     * than built. Nodes are the {@code n} variables, then the {@code m} values, then one free node. A
+     * variable points to its values except the one it is matched to ({@code matchedAt} is that
+     * value's position in its row), a value to the variable matched to it or else to the free node,
+     * and the free node to every value when any value is free.
+     */
+    private record ResidualGraph(int n, int m, int[][] varAdj, int[] matchVal, int[] matchedAt,
+                                 boolean hasFreeValues) implements TarjanSCC.Graph {
+        @Override
+        public int nodeCount() {
+            return n + m + 1;
+        }
+
+        @Override
+        public int degree(int node) {
+            if (node < n) return varAdj[node].length - 1;
+            if (node < n + m) return 1;
+            return hasFreeValues ? m : 0;
+        }
+
+        @Override
+        public int successor(int node, int index) {
+            if (node < n) return n + varAdj[node][index < matchedAt[node] ? index : index + 1];
+            if (node < n + m) {
+                int variable = matchVal[node - n];
+                return variable == -1 ? n + m : variable;
+            }
+            return n + index;
+        }
+    }
+
     /** The scope's variables and, at the same positions, their domains, fetched once per call. */
     private record ScopeDomains<T>(List<Variable<T>> vars, DiscreteDomain<T>[] doms) {}
 
@@ -266,28 +298,17 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
 
         if (matching.matchingSize() < n) return Optional.empty();
 
-        int freeNode = n + m;
-        int totalNodes = freeNode + 1;
-        IntDigraph graph = new IntDigraph(totalNodes);
+        int[] matchedAt = new int[n];
         for (int i = 0; i < n; i++) {
-            int mv = matchVar[i];
-            graph.add(n + mv, i);
-            for (int vj : varAdj[i]) {
-                if (vj != mv) graph.add(i, n + vj);
-            }
+            int[] adjacent = varAdj[i];
+            int k = 0;
+            while (adjacent[k] != matchVar[i]) k++;
+            matchedAt[i] = k;
         }
         boolean hasFreeValues = false;
-        for (int j = 0; j < m; j++) {
-            if (matchVal[j] == -1) {
-                graph.add(n + j, freeNode);
-                hasFreeValues = true;
-            }
-        }
-        if (hasFreeValues) {
-            for (int j = 0; j < m; j++) graph.add(freeNode, n + j);
-        }
+        for (int j = 0; j < m && !hasFreeValues; j++) hasFreeValues = matchVal[j] == -1;
 
-        int[] scc = TarjanSCC.compute(graph);
+        int[] scc = TarjanSCC.compute(new ResidualGraph(n, m, varAdj, matchVal, matchedAt, hasFreeValues));
 
         Map<Variable<?>, Domain<?>> updates = new HashMap<>();
         for (int i = 0; i < n; i++) {

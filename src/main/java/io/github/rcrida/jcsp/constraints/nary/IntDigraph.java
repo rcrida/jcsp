@@ -6,7 +6,7 @@ import java.util.Arrays;
  * A directed graph over nodes {@code [0, n)}, each node's successors held in an {@code int} row in
  * the order they were added, so that a residual graph rebuilt on every propagation boxes nothing.
  */
-final class IntDigraph {
+final class IntDigraph implements TarjanSCC.Graph {
     private final int[][] rows;
     private final int[] degrees;
 
@@ -15,7 +15,8 @@ final class IntDigraph {
         degrees = new int[nodeCount];
     }
 
-    int nodeCount() {
+    @Override
+    public int nodeCount() {
         return rows.length;
     }
 
@@ -31,12 +32,14 @@ final class IntDigraph {
         row[degrees[from]++] = to;
     }
 
-    int degree(int node) {
+    @Override
+    public int degree(int node) {
         return degrees[node];
     }
 
     /** The {@code index}-th successor added to {@code node}. */
-    int successor(int node, int index) {
+    @Override
+    public int successor(int node, int index) {
         return rows[node][index];
     }
 }

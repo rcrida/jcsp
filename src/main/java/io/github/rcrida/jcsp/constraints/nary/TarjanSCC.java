@@ -12,8 +12,21 @@ import java.util.Arrays;
 final class TarjanSCC {
     private TarjanSCC() {}
 
+    /**
+     * A directed graph over nodes {@code [0, nodeCount())} as the search reads it, so a graph that
+     * can answer from structures it already holds need not be copied into an {@link IntDigraph}.
+     */
+    interface Graph {
+        int nodeCount();
+
+        int degree(int node);
+
+        /** The {@code index}-th successor of {@code node}, for {@code index} below its {@link #degree}. */
+        int successor(int node, int index);
+    }
+
     /** @return each of {@code graph}'s nodes' component index, positioned by node index */
-    static int[] compute(IntDigraph graph) {
+    static int[] compute(Graph graph) {
         int n = graph.nodeCount();
         int[] disc = new int[n];
         int[] low = new int[n];
