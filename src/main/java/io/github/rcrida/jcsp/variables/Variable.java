@@ -38,9 +38,11 @@ public interface Variable<T> {
      * issued with the same name are different variables. It hashes to its index spread across the
      * whole 32-bit range, which agrees with that and, unlike the identity hash, is the same on every
      * run, so the iteration order of a hash set or map of variables does not change from one run to
-     * the next. The spreading matters: {@code Valuations#hash} sums a variable's hash code with its
-     * value's across entries, and bare small indices collapse that sum into a few distinct values.
-     * Multiplying by an odd constant is a bijection, so two indices never share a hash code.
+     * the next. The spreading matters: a set's hash code, and {@code Valuations#hash}, sum their
+     * variables' hash codes, and a sum of linear images of the indices depends only on the indices'
+     * sum, so two scopes of equal index sum would always collide (DiamondFree-60: 489,525 constraints
+     * on 16,513 hash codes). MurmurHash3's finaliser mixes non-linearly and is a bijection, so two
+     * indices never share a hash code.
      */
     @Getter
     @RequiredArgsConstructor
@@ -51,7 +53,12 @@ public interface Variable<T> {
 
         @Override
         public int hashCode() {
-            return index * 0x9E3779B1;
+            int h = index * 0x9E3779B1;
+            h ^= h >>> 16;
+            h *= 0x85EBCA6B;
+            h ^= h >>> 13;
+            h *= 0xC2B2AE35;
+            return h ^ h >>> 16;
         }
 
         @Override

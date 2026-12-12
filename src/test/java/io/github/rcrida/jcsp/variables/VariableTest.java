@@ -4,6 +4,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -128,6 +132,29 @@ public class VariableTest {
         var a = factory.create("a");
         var b = factory.create("b");
         assertThat(Math.abs((long) b.hashCode() - a.hashCode())).isGreaterThan(1L << 20);
+    }
+
+    @Test
+    void setsOfVariablesWithEqualIndexSumsHashApart() {
+        // A set's hash code is the sum of its elements', so a hash linear in the index would give
+        // every three-variable scope with the same index sum the same hash code.
+        var factory = new Variable.Factory();
+        List<Variable<Object>> variables = new ArrayList<>();
+        for (int i = 0; i < 30; i++) {
+            variables.add(factory.create("v" + i));
+        }
+        Set<Integer> hashes = new HashSet<>();
+        int scopes = 0;
+        for (int i = 0; i < 30; i++) {
+            for (int j = i + 1; j < 30; j++) {
+                for (int k = j + 1; k < 30; k++) {
+                    hashes.add(Set.of(variables.get(i), variables.get(j), variables.get(k)).hashCode());
+                    scopes++;
+                }
+            }
+        }
+        // 4,060 scopes over only 82 distinct index sums.
+        assertThat(hashes).hasSize(scopes);
     }
 
     @Test
