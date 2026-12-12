@@ -80,8 +80,7 @@ public interface NumericDiscreteDomain<N extends Number> extends NumericDomain<N
         static <N extends Number> NumericDiscreteDomainBuilder<N> narrowing(
                 Set<N> values, @Nullable N min, @Nullable N max) {
             if (!(values instanceof OrderedValueSet<N> ordered)) return new NumericDiscreteDomainBuilder<>(values);
-            NumericDiscreteDomainBuilder<N> builder = new NumericDiscreteDomainBuilder<>(0);
-            builder.mutableValues = null;
+            NumericDiscreteDomainBuilder<N> builder = new NumericDiscreteDomainBuilder<>();
             builder.source = ordered;
             builder.min = min;
             builder.max = max;
@@ -91,6 +90,10 @@ public interface NumericDiscreteDomain<N extends Number> extends NumericDomain<N
         /** Sized for a caller that will add {@code expectedValues} of them, so growing the backing set never rehashes. */
         private NumericDiscreteDomainBuilder(int expectedValues) {
             mutableValues = LinkedHashSet.newLinkedHashSet(expectedValues);
+        }
+
+        /** For {@link #narrowing}: the values stay in {@link #source} until a change needs a set. */
+        private NumericDiscreteDomainBuilder() {
         }
 
         /**
