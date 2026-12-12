@@ -128,6 +128,7 @@ import java.util.Optional;
 import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -439,6 +440,17 @@ public class ConstraintSatisfactionProblem {
      */
     public Map<Variable<?>, Domain<?>> getVariableDomains() {
         return variableDomains;
+    }
+
+    /**
+     * Calls {@code action} with each variable and domain, in {@link #getVariableDomains()}' order,
+     * whose domain may differ from {@code base}'s: those that are not the very domain object {@code
+     * base} holds, when this problem's domains were derived from {@code base}'s, and otherwise all of
+     * them. A comparison of references, so much cheaper than looking at every domain.
+     */
+    public void forEachDomainChangedFrom(@NonNull ConstraintSatisfactionProblem base,
+                                         @NonNull BiConsumer<? super Variable<?>, ? super Domain<?>> action) {
+        variableDomains.forEachChangedFrom(base.variableDomains, action);
     }
 
     private static void validateConstraints(Map<Variable<?>, Domain<?>> variableDomains, Set<Constraint> constraints) {

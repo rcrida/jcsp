@@ -8,6 +8,7 @@ import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Collections;
 import java.util.HashMap;
@@ -15,6 +16,7 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiConsumer;
 
 /**
  * Assigns, in one step, every unassigned variable that propagation has already left with a single
@@ -43,18 +45,46 @@ public final class ForcedAssignment {
      * {@link Optional#empty()} when the extension violates a constraint touching a newly assigned
      * variable, after counting that as a backtrack.
      */
-    @SuppressWarnings("unchecked")
     public static @NonNull Optional<Assignment> extend(@NonNull ConstraintSatisfactionProblem csp,
                                                        @NonNull Assignment assignment) {
-        Map<Variable<?>, Object> forced = null;
-        Set<Constraint> touched = null;
-        Variable<?> last = null;
-        for (Map.Entry<Variable<?>, Domain<?>> entry : csp.getVariableDomains().entrySet()) {
-            if (!(entry.getValue() instanceof DiscreteDomain<?> domain) || !domain.isSingleton()
-                    || assignment.isAssigned(entry.getKey())) {
-                continue;
+        Forcing forcing = new Forcing(csp, assignment);
+        csp.getVariableDomains().forEach(forcing);
+        return forcing.finish();
+    }
+
+    /**
+     * {@link #extend(ConstraintSatisfactionProblem, Assignment)} for a node entered from {@code
+     * parent}, whose own unassigned singletons {@code assignment} already holds: only a domain
+     * {@code csp} changed since {@code parent} can be a new one, so only those are looked at
+     * (Takuzu-mini-120: 14,400 domains per node, a few changed).
+     */
+    public static @NonNull Optional<Assignment> extend(@NonNull ConstraintSatisfactionProblem csp,
+                                                       @NonNull Assignment assignment,
+                                                       @NonNull ConstraintSatisfactionProblem parent) {
+        Forcing forcing = new Forcing(csp, assignment);
+        csp.forEachDomainChangedFrom(parent, forcing);
+        return forcing.finish();
+    }
+
+    /** Collects the unassigned singleton discrete variables it is shown, in the order shown. */
+    private static final class Forcing implements BiConsumer<Variable<?>, Domain<?>> {
+        private final ConstraintSatisfactionProblem csp;
+        private final Assignment assignment;
+        private @Nullable Map<Variable<?>, Object> forced;
+        private @Nullable Set<Constraint> touched;
+        private @Nullable Variable<?> last;
+
+        Forcing(ConstraintSatisfactionProblem csp, Assignment assignment) {
+            this.csp = csp;
+            this.assignment = assignment;
+        }
+
+        @Override
+        public void accept(Variable<?> variable, Domain<?> value) {
+            if (!(value instanceof DiscreteDomain<?> domain) || !domain.isSingleton()
+                    || assignment.isAssigned(variable)) {
+                return;
             }
-            Variable<Object> variable = (Variable<Object>) entry.getKey();
             if (touched == null) {
                 forced = new HashMap<>();
                 touched = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -63,15 +93,18 @@ public final class ForcedAssignment {
             touched.addAll(csp.getConstraintsTouching(variable));
             last = variable;
         }
-        if (touched == null) {
-            return Optional.of(assignment);
+
+        Optional<Assignment> finish() {
+            if (touched == null) {
+                return Optional.of(assignment);
+            }
+            Assignment extended = assignment.withValues(forced);
+            if (extended.isConsistentAmong(touched)) {
+                return Optional.of(extended);
+            }
+            extended.getStatistics().incrementBacktracks();
+            extended.listener().onBacktrack(last, extended);
+            return Optional.empty();
         }
-        Assignment extended = assignment.withValues(forced);
-        if (extended.isConsistentAmong(touched)) {
-            return Optional.of(extended);
-        }
-        extended.getStatistics().incrementBacktracks();
-        extended.listener().onBacktrack(last, extended);
-        return Optional.empty();
     }
 }

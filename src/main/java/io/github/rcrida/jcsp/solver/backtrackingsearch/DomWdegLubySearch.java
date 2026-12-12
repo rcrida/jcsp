@@ -406,10 +406,13 @@ public class DomWdegLubySearch implements Solver {
         Deque<Frame> stack = new ArrayDeque<>();
         ConstraintSatisfactionProblem enterCsp = csp;
         Assignment enterFrom = assignment;
+        // The node the entered one was branched from, whose forced values enterFrom already holds.
+        ConstraintSatisfactionProblem enterParent = null;
         double enterWeight = weight;
         while (true) {
             if (enterCsp != null) {
-                Optional<Assignment> forced = ForcedAssignment.extend(enterCsp, enterFrom);
+                Optional<Assignment> forced = enterParent == null ? ForcedAssignment.extend(enterCsp, enterFrom)
+                        : ForcedAssignment.extend(enterCsp, enterFrom, enterParent);
                 if (forced.isPresent()) {
                     Assignment current = forced.get();
                     if (current.isComplete(enterCsp)) {
@@ -475,6 +478,7 @@ public class DomWdegLubySearch implements Solver {
             phaseMemory.recordIfDeepest(next);
             enterCsp = inferred.get();
             enterFrom = next;
+            enterParent = frame.csp;
             enterWeight = frame.childWeight;
         }
     }

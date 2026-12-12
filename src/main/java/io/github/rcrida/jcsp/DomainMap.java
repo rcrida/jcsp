@@ -273,6 +273,23 @@ final class DomainMap extends AbstractMap<Variable<?>, Domain<?>> {
         }
     }
 
+    /**
+     * {@link #forEach}, skipping each entry whose domain is the very object {@code base} holds for
+     * it, when {@code base} is one of these over the same variables; otherwise every entry.
+     */
+    void forEachChangedFrom(@NonNull Map<Variable<?>, Domain<?>> base,
+                            @NonNull BiConsumer<? super Variable<?>, ? super Domain<?>> action) {
+        if (!(base instanceof DomainMap that) || that.variables != variables) {
+            forEach(action);
+            return;
+        }
+        for (int index = 0; index < domains.length; index++) {
+            if (domains[index] != that.domains[index]) {
+                action.accept(variables[index], domains[index]);
+            }
+        }
+    }
+
     /** Equal to any map with the same entries; two of these over the same variables compare their arrays. */
     @Override
     public boolean equals(Object other) {

@@ -118,6 +118,34 @@ class DomainMapTest {
     }
 
     @Test
+    void forEachChangedFrom_aMapItWasDerivedFrom_visitsOnlyReplacedDomains() {
+        Variable<Integer> a = VF.create("changedA");
+        Variable<Integer> b = VF.create("changedB");
+        Variable<Integer> c = VF.create("changedC");
+        DomainMap original = DomainMap.of(byIndex(Map.of(a, domain(5), b, domain(5), c, domain(5))));
+        DomainMap derived = original.withAll(byIndex(Map.of(a, domain(1), c, domain(2))));
+
+        List<Variable<?>> visited = new ArrayList<>();
+        derived.forEachChangedFrom(original, (variable, domain) -> visited.add(variable));
+
+        assertThat(visited).containsExactly(a, c);
+    }
+
+    @Test
+    void forEachChangedFrom_anUnrelatedMap_visitsEveryEntry() {
+        Variable<Integer> a = VF.create("unrelatedA");
+        Variable<Integer> b = VF.create("unrelatedB");
+        Map<Variable<?>, Domain<?>> entries = byIndex(Map.of(a, domain(5), b, domain(5)));
+        DomainMap map = DomainMap.of(entries);
+
+        for (Map<Variable<?>, Domain<?>> base : List.of(entries, DomainMap.of(new LinkedHashMap<>(entries)))) {
+            List<Variable<?>> visited = new ArrayList<>();
+            map.forEachChangedFrom(base, (variable, domain) -> visited.add(variable));
+            assertThat(visited).containsExactly(a, b);
+        }
+    }
+
+    @Test
     void aVariableNoFactoryIssuedIsRejected() {
         Variable<Integer> unindexed = () -> "unindexed";
 
