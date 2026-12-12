@@ -33,6 +33,32 @@ so a rerun of the same build on the same machine explores the same search, but t
 few percent between runs, and a sub-second time by much more. Compare releases on the same
 machine; "Answered" counts a solution, an optimum or a proof of unsatisfiability.
 
+## 6.6.0
+
+Apple M5 (10 cores, 32 GB), JDK 25.0.2.
+
+| Folder | Instances | Answered | Solve time (s) |
+|---|---:|---:|---:|
+| heldout/gap | 16 | 13 | 684.3 |
+| heldout/perf | 19 | 19 | 128.5 |
+| heldout/quick | 26 | 26 | 27.5 |
+| measured/gap | 7 | 5 | 218.3 |
+| measured/perf | 13 | 13 | 101.8 |
+| measured/quick | 16 | 16 | 15.7 |
+| **Total** | 97 | 92 | 1176.1 |
+
+The same 92 instances were answered with the same results and objectives as 6.5.0, and 24 of the
+37 optimization instances were proven optimal, as before. Total solve time fell 3.6% against
+6.5.0's 1219.8s. Almost all of that is the two perf folders, 266.6s → 230.3s: the gap folders'
+instances stop at 60s either way.
+
+Most of the gain is per-node work that now follows a node's change rather than the problem's size
+([ADR-0089](adr/0089-per-node-work-follows-the-change-not-the-problem.md)), with the search unchanged:
+Takuzu-mini-120 15.9s → 7.3s, Fischer-05-06 33.4s → 26.7s, AztecDiamond-150 8.7s → 3.6s and
+DiamondFree-60 14.7s → 11.9s. FRB-40-19-2 (15.4s → 4.7s) and CalvinPuzzle-table-07 (5.0s → 6.1s)
+search differently, because ties that followed hash order are now broken by variable index; that
+is luck, in either direction, not a gain in kind.
+
 ## 6.5.0
 
 Apple M5 (10 cores, 32 GB), JDK 25.0.2.

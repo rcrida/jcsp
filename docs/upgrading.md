@@ -2,6 +2,16 @@
 
 What changes for a caller in each release that changed anything visible. Newest first.
 
+## Upgrading from 6.5.0
+
+Nothing is removed or changed incompatibly, and no solution set changes. Search order changes on some instances:
+
+- **`Variable.hashCode()` is spread across the whole 32-bit range.** It was linear in the variable's index, so a set's hash code, which sums its elements', collided for any two scopes with the same index sum. Hash sets and maps of variables or of constraints now iterate in a different order.
+- **Search no longer depends on hash order.** Ties in the tree decomposition's elimination order, its clique order, nogood eviction, the cutset and tree searches' breadth-first orders, and which nogood is cited for a wipeout are now broken by variable index or by order found. Node counts, and which solution comes first, can therefore differ from 6.5.0 on some instances.
+- **`AdaptiveVariableSelector.select(csp, assignment, parent, assignedSinceParent)`** is new: the search tells the selector each node's parent assignment and what the node assigned beyond it. Its default ignores the hint, so a custom selector needs no change; one that keeps state per assignment can update it by the change instead of the whole assignment ([ADR-0089](adr/0089-per-node-work-follows-the-change-not-the-problem.md)).
+- **`ForcedAssignment.extend(csp, assignment, parent, forced)`** looks only at the domains `csp` changed since `parent`, whose singletons `assignment` must already hold, and reports what it forces.
+- **`ConstraintSatisfactionProblem.forEachDomainChangedFrom(base, action)`** and **`hasSameVariablesAs(other)`** are new; both are immediate when one problem's domains were derived from the other's.
+
 ## Upgrading from 6.4.0
 
 Nothing is removed or changed incompatibly, and no solution set changes. Branch and bound with a `LinearObjective` searches differently:
