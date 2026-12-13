@@ -35,6 +35,7 @@ import lombok.val;
 import org.jspecify.annotations.NonNull;
 
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -114,10 +115,18 @@ public interface Solver {
                                 seed(narrowed, alsoChanged),
                                 assignment.listener(), assignment.getStatistics(), assignment.cancellation());
                     }
-                    return MAC.INSTANCE.apply(problem, variable, assignment)
-                            .flatMap(afterMac -> fixpointPropagation.applyFixpoint(afterMac,
-                                    seed(problem, afterMac, alsoChanged),
-                                    assignment.listener(), assignment.getStatistics(), assignment.cancellation()));
+                    // MAC's narrowings go to the fixpoint as updates over `problem`, not as the problem
+                    // MAC built: that one carries none of `problem`'s propagator states.
+                    return MAC.INSTANCE.apply(problem, variable, assignment).flatMap(afterMac -> {
+                        Set<Variable<?>> narrowed = FixpointPropagation.changedVariables(
+                                problem.getVariableDomains(), afterMac.getVariableDomains());
+                        Map<Variable<?>, Domain<?>> macUpdates = new LinkedHashMap<>();
+                        for (Variable<?> changed : narrowed) {
+                            macUpdates.put(changed, afterMac.getVariableDomains().get(changed));
+                        }
+                        return fixpointPropagation.applyFixpoint(problem, macUpdates, seed(narrowed, alsoChanged),
+                                assignment.listener(), assignment.getStatistics(), assignment.cancellation());
+                    });
                 }
 
                 @Override

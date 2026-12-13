@@ -56,9 +56,10 @@ Quick and perf tiers, 74 instances under `-XX:hashCode=2`: the same answer, node
 
 ## Consequences
 
-- A search node whose MAC pass narrows something hands the fixpoint a problem built by MAC, which carries no states,
-  so its count constraints read their scope afresh. The node after one where MAC revised nothing starts from the
-  parent's states.
+- A search node hands the fixpoint its parent problem, with MAC's narrowings as updates over it rather than as the
+  problem MAC built, which carries no states; so every node starts from the parent's states. Until 2026-12-13 a node
+  whose MAC pass narrowed something read every state afresh (`CountConstraint.initialState` was 12% of
+  RotatingRostering).
 - Another constraint becomes incremental by implementing `IncrementalPropagatable`; nothing else changes.
 - `PropagatorStates` drops a propagator's states filed under an older key once a run files any under a newer one, so
   replacing branch-and-bound's objective cut does not accumulate stale states.
