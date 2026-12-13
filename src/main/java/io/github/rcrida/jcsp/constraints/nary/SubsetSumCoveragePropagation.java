@@ -1,11 +1,8 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * Value-level generalized-arc-consistency narrowing for {@code Σ coeffs[i]*vars[i] == bound} over
@@ -76,13 +73,13 @@ final class SubsetSumCoveragePropagation {
      * on to keep every bitset index non-negative).
      *
      * @return {@link Optional#empty()} if no combination reaches {@code bound} at all (a case
-     *         bounds consistency alone can miss for gapped domains); otherwise the exact retained
-     *         value set for every term, parallel to {@code values} — a term whose retained set
+     *         bounds consistency alone can miss for gapped domains); otherwise, for every term and
+     *         parallel to its {@code values}, whether each value is retained — a term whose retained set
      *         comes back empty also signals infeasibility, since that term's own values were
      *         tested against a bound-consistent, in-range {@code bound}, so an empty result there
      *         is real, not an artifact of the initial range check
      */
-    static Optional<List<Set<Integer>>> computeSubsetSumCoverage(
+    static Optional<boolean[][]> computeSubsetSumCoverage(
             List<int[]> values, int[] coeffs, int[] minContribs, int[] maxContribs, int bound) {
         int n = coeffs.length;
 
@@ -116,8 +113,7 @@ final class SubsetSumCoveragePropagation {
             backward[i] = shiftedUnion(backward[i + 1], deltas[i], Math.abs(coeffs[i]), sufMax[i] - sufMin[i] + 1);
         }
 
-        List<Set<Integer>> kept = new ArrayList<>(n);
-        boolean anyEmpty = false;
+        boolean[][] kept = new boolean[n][];
         for (int i = 0; i < n; i++) {
             // v is supported when some a in forward[i] and b in backward[i + 1] have a + b = target,
             // the sum v leaves to the other terms. With backward[i + 1] reversed (bit last - b for b),
@@ -127,19 +123,21 @@ final class SubsetSumCoveragePropagation {
             long[] reversed = reversed(backward[i + 1], last + 1);
             int offset = cumMin[i] + sufMin[i + 1];
 
-            Set<Integer> keptForTerm = new HashSet<>();
-            for (int v : values.get(i)) {
-                int shift = last - (bound - coeffs[i] * v - offset);
-                boolean supported = shift >= 0
+            int[] termValues = values.get(i);
+            boolean[] keptForTerm = new boolean[termValues.length];
+            boolean anyKept = false;
+            for (int k = 0; k < termValues.length; k++) {
+                int shift = last - (bound - coeffs[i] * termValues[k] - offset);
+                keptForTerm[k] = shift >= 0
                         ? meetsShifted(forward[i], reversed, shift)
                         : meetsShifted(reversed, forward[i], -shift);
-                if (supported) keptForTerm.add(v);
+                anyKept |= keptForTerm[k];
             }
-            if (keptForTerm.isEmpty()) anyEmpty = true;
-            kept.add(keptForTerm);
+            if (!anyKept) return Optional.empty();
+            kept[i] = keptForTerm;
         }
 
-        return anyEmpty ? Optional.empty() : Optional.of(kept);
+        return Optional.of(kept);
     }
 
     /**

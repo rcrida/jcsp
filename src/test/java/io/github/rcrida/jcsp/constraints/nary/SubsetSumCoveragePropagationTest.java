@@ -17,10 +17,11 @@ class SubsetSumCoveragePropagationTest {
     @Test
     void keepsExactlyTheValuesSomeCombinationOfTheOthersSupports() {
         // x1 ∈ {0,3}, x2 ∈ {0,5}, x1 + x2 == 5: only x1 = 0 with x2 = 5.
+        List<int[]> values = List.of(new int[] {0, 3}, new int[] {0, 5});
         var kept = SubsetSumCoveragePropagation.computeSubsetSumCoverage(
-                List.of(new int[] {0, 3}, new int[] {0, 5}), new int[] {1, 1}, new int[] {0, 0}, new int[] {3, 5}, 5);
+                values, new int[] {1, 1}, new int[] {0, 0}, new int[] {3, 5}, 5);
 
-        assertThat(kept).contains(List.of(Set.of(0), Set.of(5)));
+        assertThat(asSets(values, kept)).contains(List.of(Set.of(0), Set.of(5)));
     }
 
     @Test
@@ -40,7 +41,7 @@ class SubsetSumCoveragePropagationTest {
         var kept = SubsetSumCoveragePropagation.computeSubsetSumCoverage(
                 values, coeffs, new int[] {0, 2}, new int[] {0, 5}, 5);
 
-        assertThat(kept).contains(List.of(Set.of(1, 4, 9), Set.of(5))).isEqualTo(expected(values, coeffs, 5));
+        assertThat(asSets(values, kept)).contains(List.of(Set.of(1, 4, 9), Set.of(5))).isEqualTo(expected(values, coeffs, 5));
     }
 
     @Test
@@ -69,8 +70,23 @@ class SubsetSumCoveragePropagationTest {
 
             var actual = SubsetSumCoveragePropagation.computeSubsetSumCoverage(values, coeffs, minContribs, maxContribs, bound);
 
-            assertThat(actual).as("trial %d", trial).isEqualTo(expected(values, coeffs, bound));
+            assertThat(asSets(values, actual)).as("trial %d", trial).isEqualTo(expected(values, coeffs, bound));
         }
+    }
+
+    /** The retained values each term's flags mark, as sets to compare with {@link #expected}. */
+    private static Optional<List<Set<Integer>>> asSets(List<int[]> values, Optional<boolean[][]> kept) {
+        return kept.map(flags -> {
+            List<Set<Integer>> sets = new ArrayList<>();
+            for (int i = 0; i < flags.length; i++) {
+                Set<Integer> set = new HashSet<>();
+                for (int k = 0; k < flags[i].length; k++) {
+                    if (flags[i][k]) set.add(values.get(i)[k]);
+                }
+                sets.add(set);
+            }
+            return sets;
+        });
     }
 
     /** Either a contiguous range (sometimes wider than a word) or a few gapped values. */

@@ -234,7 +234,8 @@ final class LinearBoundPropagation {
                                                            Map<Variable<?>, Domain<?>> boundsNarrowed) {
         for (int i = 0; i < vars.size(); i++) {
             if (Math.abs(coeffs[i]) != 1) return false;
-            DiscreteDomain<N> dom = (DiscreteDomain<N>) boundsNarrowed.getOrDefault(vars.get(i), domains.get(vars.get(i)));
+            Domain<?> narrowed = boundsNarrowed.get(vars.get(i));
+            DiscreteDomain<N> dom = (DiscreteDomain<N>) (narrowed != null ? narrowed : domains.get(vars.get(i)));
             if ((long) intMax(dom) - intMin(dom) + 1 != dom.size()) return false;
         }
         return true;
@@ -246,15 +247,18 @@ final class LinearBoundPropagation {
             Map<Variable<?>, Domain<?>> domains, Map<Variable<?>, Domain<?>> boundsNarrowed) {
         int n = vars.size();
         List<int[]> values = new ArrayList<>(n);
+        DiscreteDomain<N>[] doms = new DiscreteDomain[n];
         for (int i = 0; i < n; i++) {
-            DiscreteDomain<N> dom = (DiscreteDomain<N>) boundsNarrowed.getOrDefault(vars.get(i), domains.get(vars.get(i)));
+            Domain<?> narrowed = boundsNarrowed.get(vars.get(i));
+            DiscreteDomain<N> dom = (DiscreteDomain<N>) (narrowed != null ? narrowed : domains.get(vars.get(i)));
+            doms[i] = dom;
             int[] ints = new int[dom.size()];
             int k = 0;
             for (N value : dom.asCollection()) ints[k++] = value.intValue();
             values.add(ints);
         }
 
-        Optional<List<Set<Integer>>> kept =
+        Optional<boolean[][]> kept =
                 SubsetSumCoveragePropagation.computeSubsetSumCoverage(values, coeffs, minContribs, maxContribs, bound);
         if (kept.isEmpty()) return Optional.empty();
 
@@ -265,11 +269,13 @@ final class LinearBoundPropagation {
         // calls, and why no separate infeasibility check is needed in this loop.
         Map<Variable<?>, Domain<?>> updated = new HashMap<>();
         for (int i = 0; i < n; i++) {
-            DiscreteDomain<N> dom = (DiscreteDomain<N>) boundsNarrowed.getOrDefault(vars.get(i), domains.get(vars.get(i)));
-            Set<Integer> keepValues = kept.get().get(i);
+            DiscreteDomain<N> dom = doms[i];
+            // The flags are parallel to values.get(i), collected from this domain in this same order.
+            boolean[] keep = kept.get()[i];
             DiscreteDomain.Builder<N> builder = null;
-            for (N val : dom.toList()) {
-                if (!keepValues.contains(val.intValue())) {
+            int k = 0;
+            for (N val : dom.asCollection()) {
+                if (!keep[k++]) {
                     if (builder == null) builder = dom.toBuilder();
                     builder.delete(val);
                 }
