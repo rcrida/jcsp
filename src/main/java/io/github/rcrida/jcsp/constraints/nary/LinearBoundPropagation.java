@@ -269,20 +269,18 @@ final class LinearBoundPropagation {
         // calls, and why no separate infeasibility check is needed in this loop.
         Map<Variable<?>, Domain<?>> updated = new HashMap<>();
         for (int i = 0; i < n; i++) {
-            DiscreteDomain<N> dom = doms[i];
-            // The flags are parallel to values.get(i), collected from this domain in this same order.
+            // The flags are parallel to values.get(i), collected from this domain in this same order;
+            // none means the term keeps every value, so there is nothing to walk.
             boolean[] keep = kept.get()[i];
-            DiscreteDomain.Builder<N> builder = null;
+            if (keep == null) continue;
+            // Flags at all mean at least one value goes.
+            DiscreteDomain<N> dom = doms[i];
+            DiscreteDomain.Builder<N> builder = dom.toBuilder();
             int k = 0;
             for (N val : dom.asCollection()) {
-                if (!keep[k++]) {
-                    if (builder == null) builder = dom.toBuilder();
-                    builder.delete(val);
-                }
+                if (!keep[k++]) builder.delete(val);
             }
-            if (builder != null) {
-                updated.put(vars.get(i), builder.build());
-            }
+            updated.put(vars.get(i), builder.build());
         }
         return Optional.of(updated);
     }

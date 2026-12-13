@@ -74,14 +74,15 @@ class SubsetSumCoveragePropagationTest {
         }
     }
 
-    /** The retained values each term's flags mark, as sets to compare with {@link #expected}. */
+    /** The retained values each term's flags mark, as sets to compare with {@link #expected}; no flags keep all. */
     private static Optional<List<Set<Integer>>> asSets(List<int[]> values, Optional<boolean[][]> kept) {
         return kept.map(flags -> {
             List<Set<Integer>> sets = new ArrayList<>();
             for (int i = 0; i < flags.length; i++) {
                 Set<Integer> set = new HashSet<>();
-                for (int k = 0; k < flags[i].length; k++) {
-                    if (flags[i][k]) set.add(values.get(i)[k]);
+                int[] termValues = values.get(i);
+                for (int k = 0; k < termValues.length; k++) {
+                    if (flags[i] == null || flags[i][k]) set.add(termValues[k]);
                 }
                 sets.add(set);
             }

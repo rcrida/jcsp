@@ -74,7 +74,8 @@ final class SubsetSumCoveragePropagation {
      *
      * @return {@link Optional#empty()} if no combination reaches {@code bound} at all (a case
      *         bounds consistency alone can miss for gapped domains); otherwise, for every term and
-     *         parallel to its {@code values}, whether each value is retained — a term whose retained set
+     *         parallel to its {@code values}, whether each value is retained, or {@code null} for a
+     *         term that retains them all, so a caller can skip it — a term whose retained set
      *         comes back empty also signals infeasibility, since that term's own values were
      *         tested against a bound-consistent, in-range {@code bound}, so an empty result there
      *         is real, not an artifact of the initial range check
@@ -125,16 +126,16 @@ final class SubsetSumCoveragePropagation {
 
             int[] termValues = values.get(i);
             boolean[] keptForTerm = new boolean[termValues.length];
-            boolean anyKept = false;
+            int keptCount = 0;
             for (int k = 0; k < termValues.length; k++) {
                 int shift = last - (bound - coeffs[i] * termValues[k] - offset);
                 keptForTerm[k] = shift >= 0
                         ? meetsShifted(forward[i], reversed, shift)
                         : meetsShifted(reversed, forward[i], -shift);
-                anyKept |= keptForTerm[k];
+                if (keptForTerm[k]) keptCount++;
             }
-            if (!anyKept) return Optional.empty();
-            kept[i] = keptForTerm;
+            if (keptCount == 0) return Optional.empty();
+            kept[i] = keptCount == termValues.length ? null : keptForTerm;
         }
 
         return Optional.of(kept);
