@@ -108,11 +108,13 @@ saves. Each is opt-in per type, so a type that declares nothing behaves exactly 
 
 Every domain change raises a set of events, as an `int` bit mask: `REMOVE` (always), `MIN` (a
 numeric lower bound rose), `MAX` (a numeric upper bound fell) and `INSTANTIATE` (the domain became
-a single value). Non-numeric domains raise only `REMOVE` and `INSTANTIATE`. The events are computed
+a single value). A change to a non-numeric domain raises `MIN` and `MAX` as well, whether or not
+a bound moved: an ordering over strings or enums still reads the domain's extremes, and finding
+them here would cost a scan on every change. The events are computed
 from `isSingleton`, `getMin` and `getMax` on the domains before and after.
 
 `Propagatable` gains `int wakeEvents(Variable<?> variable)`, which defaults to `ANY`, every event.
-The overrides, built in two increments:
+The overrides, built in three increments:
 
 | Type | Wake events |
 |---|---|
@@ -122,7 +124,7 @@ The overrides, built in two increments:
 | the same with `EQ` | `ANY`: subset-sum coverage reads interior values |
 | `BinaryComparatorConstraint` `x < y` / `x ≤ y` | `MIN` on `x`, `MAX` on `y` (mirrored for `>`); both for `=` |
 | `BinaryOffsetConstraint` | as the comparator, plus `INSTANTIATE`, after which a single value forward checks the other side |
-| `RelationLogicConstraint` | `MIN \| MAX` on an ordering literal's variables; `REMOVE` on an `EQ`/`NEQ` value literal's |
+| `RelationLogicConstraint` | `MIN \| MAX` on an ordering literal's variables; `ANY` on an `EQ`/`NEQ` literal's, value or variable |
 
 The mask is fixed per constraint and variable. `FixpointConsistency`'s filter cache stores it per
 variable, aligned with the incidence index's positions, and `ConstraintQueue.wake(variable, events)`
@@ -358,6 +360,27 @@ for either would be checked against the mask.
 
 Across the finished (83) and tree (10) sweeps, every instance's result, solution check and node
 count was identical to the first increment's.
+
+### Step 2: layer 1, `RelationLogicConstraint`
+
+The third increment masks `RelationLogicConstraint`. An ordering literal reads only its sides'
+bounds, but it also orders non-numeric values, which no event described. So the increment also made
+a non-numeric change raise `MIN | MAX`. The A/B (3 interleaved runs, seed fixed), with identical node
+counts:
+
+| Instance | Before | After | Change |
+|---|---|---|---|
+| RoomMate-sr0700 | 16.99 s | 15.41 s | −9.3% |
+| RoomMate-sr0400 | 5.40 s | 5.09 s | −5.8% |
+| RotatingRostering-044 | 14.40 s | 14.46 s | noise |
+| Wordpress-04-06-500 | 2.78 s | 2.62 s | noise; the probe put 0.1% of its time in skippable calls |
+
+RoomMate gained 1.6 s, more than the probe's estimate of 362 ms. Why was not investigated: the
+probe timed each call with its own overhead, and a call it skipped may also have avoided work the
+probe never attributed to it.
+
+Across the finished (83) and tree (10) sweeps, every instance's result, solution check and node
+count was identical to the comparator increment's.
 
 ## Rejected alternatives
 

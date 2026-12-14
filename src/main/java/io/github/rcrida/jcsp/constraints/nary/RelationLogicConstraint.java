@@ -7,6 +7,7 @@ import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.constraints.binary.BinaryLogicConstraint;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.domains.DomainEvent;
 import io.github.rcrida.jcsp.domains.NumericDomain;
 import io.github.rcrida.jcsp.variables.Scope;
 import io.github.rcrida.jcsp.variables.Variable;
@@ -58,6 +59,9 @@ public class RelationLogicConstraint extends NaryConstraint implements Propagata
     /** A single operand of a {@link RelationLogicConstraint}: a relation with a boolean truth value. */
     public sealed interface Literal permits ValueLiteral, VariableLiteral {
         Set<Variable<?>> variables();
+
+        /** How the literal compares its sides. */
+        Operator operator();
 
         boolean holds(Valuation assignment);
 
@@ -271,6 +275,23 @@ public class RelationLogicConstraint extends NaryConstraint implements Propagata
             if (larger.contains(value)) return false;
         }
         return true;
+    }
+
+    /**
+     * The changes to {@code variable} that can alter what this constraint reads of each literal holding
+     * it: an ordering literal reads only its sides' bounds, so {@link DomainEvent#MIN} and
+     * {@link DomainEvent#MAX}; an equality or disequality reads which values remain, so any change.
+     */
+    @Override
+    public int wakeEvents(@NonNull Variable<?> variable) {
+        return wakeEvents(left, variable) | wakeEvents(right, variable);
+    }
+
+    private static int wakeEvents(Literal literal, Variable<?> variable) {
+        if (!literal.variables().contains(variable)) return 0;
+        Operator operator = literal.operator();
+        return operator == Operator.EQ || operator == Operator.NEQ ? DomainEvent.ANY
+                : DomainEvent.MIN | DomainEvent.MAX;
     }
 
     /**

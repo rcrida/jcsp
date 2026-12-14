@@ -10,9 +10,9 @@ import org.jspecify.annotations.NonNull;
 public final class DomainEvent {
     /** Some value was removed. Raised by every change. */
     public static final int REMOVE = 1;
-    /** A numeric domain's lower bound rose. */
+    /** The lower bound rose: exact for a {@link NumericDomain}, assumed on any change to another domain. */
     public static final int MIN = 2;
-    /** A numeric domain's upper bound fell. */
+    /** The upper bound fell: exact for a {@link NumericDomain}, assumed on any change to another domain. */
     public static final int MAX = 4;
     /** The domain became a single value. */
     public static final int INSTANTIATE = 8;
@@ -24,18 +24,19 @@ public final class DomainEvent {
     /**
      * The events raised by narrowing {@code before} to {@code after}: none when they are the same
      * object. A different but equal object raises {@link #REMOVE}, which over-reports and never
-     * under-reports.
+     * under-reports. So does a domain that isn't a {@link NumericDomain}, which raises both
+     * {@link #MIN} and {@link #MAX}: its values may still be ordered, by a propagator that scans for
+     * them, but finding its bounds here would cost that scan on every change.
      */
     public static int between(@NonNull Domain<?> before, @NonNull Domain<?> after) {
         if (before == after) return 0;
         if (after.isEmpty()) return ANY;
         int events = REMOVE;
         if (after.isSingleton() && !before.isSingleton()) events |= INSTANTIATE;
-        if (after instanceof NumericDomain<?> narrowed) {
-            var wider = (NumericDomain<?>) before;   // a narrowing keeps its domain's kind
-            if (narrowed.getMin().doubleValue() > wider.getMin().doubleValue()) events |= MIN;
-            if (narrowed.getMax().doubleValue() < wider.getMax().doubleValue()) events |= MAX;
-        }
+        if (!(after instanceof NumericDomain<?> narrowed)) return events | MIN | MAX;
+        var wider = (NumericDomain<?>) before;   // a narrowing keeps its domain's kind
+        if (narrowed.getMin().doubleValue() > wider.getMin().doubleValue()) events |= MIN;
+        if (narrowed.getMax().doubleValue() < wider.getMax().doubleValue()) events |= MAX;
         return events;
     }
 }

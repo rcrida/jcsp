@@ -5,6 +5,10 @@ import io.github.rcrida.jcsp.constraints.binary.BinaryComparatorConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryNotEqualsConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryOffsetConstraint;
 import io.github.rcrida.jcsp.constraints.nary.LinearBoundConstraint;
+import io.github.rcrida.jcsp.constraints.nary.RelationLogicConstraint;
+import io.github.rcrida.jcsp.constraints.nary.RelationLogicConstraint.Literal;
+import io.github.rcrida.jcsp.constraints.nary.RelationLogicConstraint.ValueLiteral;
+import io.github.rcrida.jcsp.constraints.nary.RelationLogicConstraint.VariableLiteral;
 import io.github.rcrida.jcsp.constraints.nary.SumBoundConstraint;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
@@ -24,6 +28,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -34,6 +39,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class WakeEventsTest {
     private static final Operator[] OPERATORS = Operator.values();
+    private static final Operator[] ORDERINGS = {Operator.LT, Operator.LEQ, Operator.GT, Operator.GEQ};
     private static final int TRIALS = 4000;
 
     private Variable.Factory factory = new Variable.Factory();
@@ -74,15 +80,6 @@ class WakeEventsTest {
         }, WakeEventsTest::randomInterval);
     }
 
-    @Test
-    void binaryComparatorOverLetters() {
-        check(random -> {
-            List<Variable<String>> vars = variables(2);
-            Operator operator;
-            do operator = operator(random); while (operator == Operator.NEQ);
-            return BinaryComparatorConstraint.of(vars.get(0), operator, vars.get(1));
-        }, WakeEventsTest::randomLetters);
-    }
 
     @Test
     void binaryOffset() {
@@ -108,6 +105,46 @@ class WakeEventsTest {
                 .containsExactly(DomainEvent.MIN, DomainEvent.MAX, DomainEvent.MAX, DomainEvent.MIN,
                         DomainEvent.MIN | DomainEvent.MAX, 0);
         assertThat(BinaryOffsetConstraint.of(x, 1, Operator.NEQ, y).wakeEvents(y)).isEqualTo(DomainEvent.INSTANTIATE);
+    }
+
+    @Test
+    void relationLogic() {
+        // A third of trials end infeasible, and fewer leave an interior value to remove, so run more.
+        check(random -> relationLogic(random, () -> random.nextInt(13) - 4), WakeEventsTest::randomDomain,
+                3 * TRIALS);
+    }
+
+
+    @Test
+    void relationLogicWakeEvents_areTheBoundsForAnOrderingAndAnyChangeOtherwise() {
+        List<Variable<Integer>> vars = variables(3);
+        Variable<Integer> x = vars.get(0), y = vars.get(1), z = vars.get(2);
+        var constraint = RelationLogicConstraint.of(new VariableLiteral(x, Operator.LT, y), LogicOperator.OR,
+                new ValueLiteral(y, Operator.NEQ, 3));
+        assertThat(List.of(constraint.wakeEvents(x), constraint.wakeEvents(y)))
+                .containsExactly(DomainEvent.MIN | DomainEvent.MAX, DomainEvent.ANY);
+        var ordering = RelationLogicConstraint.of(new ValueLiteral(x, Operator.GEQ, 1), LogicOperator.AND,
+                new VariableLiteral(y, Operator.LEQ, z));
+        assertThat(List.of(ordering.wakeEvents(x), ordering.wakeEvents(y), ordering.wakeEvents(z)))
+                .containsOnly(DomainEvent.MIN | DomainEvent.MAX);
+    }
+
+    /** Two random literals over a pool of three variables, so that they often share one. */
+    private RelationLogicConstraint relationLogic(Random random, Supplier<Object> values) {
+        List<Variable<Object>> pool = variables(3);
+        LogicOperator[] connectives = LogicOperator.values();
+        return RelationLogicConstraint.of(literal(random, pool, values),
+                connectives[random.nextInt(connectives.length)], literal(random, pool, values));
+    }
+
+    /** Mostly an ordering, whose mask is the only one narrower than any change. */
+    private static Literal literal(Random random, List<Variable<Object>> pool, Supplier<Object> values) {
+        int first = random.nextInt(pool.size());
+        Operator operator = random.nextInt(4) == 0 ? (random.nextBoolean() ? Operator.EQ : Operator.NEQ)
+                : ORDERINGS[random.nextInt(ORDERINGS.length)];
+        if (random.nextBoolean()) return new ValueLiteral(pool.get(first), operator, values.get());
+        int second = (first + 1 + random.nextInt(pool.size() - 1)) % pool.size();
+        return new VariableLiteral(pool.get(first), operator, pool.get(second));
     }
 
     @Test
@@ -147,13 +184,18 @@ class WakeEventsTest {
     }
 
     private void check(Function<Random, Propagatable> constraints) {
-        check(constraints, WakeEventsTest::randomDomain);
+        check(constraints, WakeEventsTest::randomDomain, TRIALS);
     }
 
     private void check(Function<Random, Propagatable> constraints, Function<Random, Domain<?>> domainsOf) {
+        check(constraints, domainsOf, TRIALS);
+    }
+
+    private void check(Function<Random, Propagatable> constraints, Function<Random, Domain<?>> domainsOf,
+                       int trials) {
         Random random = new Random(20260830);
         int exercised = 0;
-        for (int trial = 0; trial < TRIALS; trial++) {
+        for (int trial = 0; trial < trials; trial++) {
             factory = new Variable.Factory();
             Propagatable constraint = constraints.apply(random);
             List<Variable<?>> scope = new ArrayList<>(((Constraint) constraint).getVariables());
@@ -199,7 +241,7 @@ class WakeEventsTest {
                 exercised++;
             }
         }
-        assertThat(exercised).as("trials that skipped a wake-up").isGreaterThan(TRIALS / 10);
+        assertThat(exercised).as("trials that skipped a wake-up: %d", exercised).isGreaterThan(TRIALS / 10);
     }
 
     private <T> List<Variable<T>> variables(int count) {
@@ -228,13 +270,6 @@ class WakeEventsTest {
         return random.nextInt(8) == 0 ? IntervalDomain.of(min, min) : IntervalDomain.of(min, min + random.nextInt(6) + 0.25);
     }
 
-    /** A set of letters, which a comparator orders but has no bounds for. */
-    private static Domain<?> randomLetters(Random random) {
-        List<String> letters = new ArrayList<>();
-        for (char c = 'a'; c <= 'f'; c++) if (random.nextBoolean()) letters.add(String.valueOf(c));
-        if (letters.isEmpty()) letters.add("c");
-        return DiscreteDomain.of(letters.toArray(String[]::new));
-    }
 
     /**
      * A random non-empty strict subset of {@code domain}, or {@code null} if it has none: for an

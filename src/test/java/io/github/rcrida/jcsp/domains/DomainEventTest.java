@@ -40,8 +40,14 @@ class DomainEventTest {
     void becomingASingleValue_raisesInstantiate() {
         assertThat(DomainEvent.between(IntRangeDomain.of(1, 5), IntRangeDomain.of(3, 3)))
                 .isEqualTo(REMOVE | MIN | MAX | INSTANTIATE);
+    }
+
+    @Test
+    void aDomainWithoutNumericBounds_mayHaveMovedEitherBound() {
+        assertThat(DomainEvent.between(DiscreteDomain.of("a", "b", "c"), DiscreteDomain.of("a", "c")))
+                .isEqualTo(REMOVE | MIN | MAX);
         assertThat(DomainEvent.between(DiscreteDomain.of("a", "b"), DiscreteDomain.of("a")))
-                .isEqualTo(REMOVE | INSTANTIATE);
+                .isEqualTo(ANY);
     }
 
     @Test
