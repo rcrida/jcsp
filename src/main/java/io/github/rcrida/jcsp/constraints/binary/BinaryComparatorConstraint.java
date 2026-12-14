@@ -10,6 +10,7 @@ import io.github.rcrida.jcsp.constraints.nary.ValueSetNogoodConstraint;
 import io.github.rcrida.jcsp.domains.BoundedDomain;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.domains.DomainEvent;
 import io.github.rcrida.jcsp.solver.Inference;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.DomWdegLubySearch;
 import io.github.rcrida.jcsp.solver.propagation.PropagationFixpointSolver;
@@ -85,6 +86,28 @@ public class BinaryComparatorConstraint<T extends Comparable<T>> extends BinaryC
     @Override
     public String getRelation() {
         return getLeft() + " " + operator.symbol + " " + getRight();
+    }
+
+    /** {@code variable}'s bound that the other side's bound is narrowed by; see {@link #boundsWakeEvents}. */
+    @Override
+    public int wakeEvents(@NonNull Variable<?> variable) {
+        return boundsWakeEvents(operator, getLeft(), getRight(), variable);
+    }
+
+    /**
+     * The {@linkplain DomainEvent events} on {@code variable} that can let bounds propagation of
+     * {@code left <operator> right} prune: for {@code left <= right}, a rise of the left's least value
+     * or a fall of the right's greatest; mirrored for {@code >=}; both for {@code ==}. Nothing for
+     * {@link Operator#NEQ}, which narrows no bound.
+     */
+    static int boundsWakeEvents(Operator operator, Variable<?> left, Variable<?> right, Variable<?> variable) {
+        boolean isLeft = variable.equals(left), isRight = variable.equals(right);
+        return switch (operator) {
+            case LEQ, LT -> (isLeft ? DomainEvent.MIN : 0) | (isRight ? DomainEvent.MAX : 0);
+            case GEQ, GT -> (isLeft ? DomainEvent.MAX : 0) | (isRight ? DomainEvent.MIN : 0);
+            case EQ -> DomainEvent.MIN | DomainEvent.MAX;
+            case NEQ -> 0;
+        };
     }
 
     @Override

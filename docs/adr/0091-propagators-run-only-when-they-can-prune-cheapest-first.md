@@ -112,7 +112,7 @@ a single value). Non-numeric domains raise only `REMOVE` and `INSTANTIATE`. The 
 from `isSingleton`, `getMin` and `getMax` on the domains before and after.
 
 `Propagatable` gains `int wakeEvents(Variable<?> variable)`, which defaults to `ANY`, every event.
-The overrides, the first two rows built in the first increment:
+The overrides, built in two increments:
 
 | Type | Wake events |
 |---|---|
@@ -120,7 +120,8 @@ The overrides, the first two rows built in the first increment:
 | `SumBoundConstraint` / `LinearBoundConstraint` with `LEQ`/`LT` | `MIN` on a positive term, `MAX` on a negative one, none on a zero one (mirrored for `GEQ`/`GT`) |
 | the same with `NEQ` | `INSTANTIATE`: it acts once every term but one is fixed |
 | the same with `EQ` | `ANY`: subset-sum coverage reads interior values |
-| `BinaryComparatorConstraint` `x < y` / `x ≤ y` | `MIN` on `x`, `MAX` on `y` (mirrored for `>`) |
+| `BinaryComparatorConstraint` `x < y` / `x ≤ y` | `MIN` on `x`, `MAX` on `y` (mirrored for `>`); both for `=` |
+| `BinaryOffsetConstraint` | as the comparator, plus `INSTANTIATE`, after which a single value forward checks the other side |
 | `RelationLogicConstraint` | `MIN \| MAX` on an ordering literal's variables; `REMOVE` on an `EQ`/`NEQ` value literal's |
 
 The mask is fixed per constraint and variable. `FixpointConsistency`'s filter cache stores it per
@@ -335,6 +336,28 @@ on interleaved runs, 3 each, with the seed fixed:
 
 Across the finished (83) and tree (10) sweeps, every instance's result, solution check and node
 count was identical to the parent's.
+
+### Step 2: layer 1, comparators
+
+The second increment covers `BinaryComparatorConstraint` and `BinaryOffsetConstraint`. The probe
+put the comparator time a mask could skip at 53 ms or less on any instance, against runs of 14–25 s.
+The A/B (3 interleaved runs, seed fixed) found no change beyond noise, with identical node counts:
+
+| Instance | Before | After | Change |
+|---|---|---|---|
+| Pentominoes-05-24 | 17.31 s | 17.19 s | −0.7% |
+| AlmostMagic-03-070 | 14.79 s | 14.79 s | 0 |
+| RotatingRostering-044 | 14.39 s | 14.37 s | 0 |
+| Fischer-05-06 | 25.13 s | 25.30 s | +0.7% |
+
+It was kept anyway: the masks are correct, they keep every bounds propagator on the same footing,
+and they cost nothing. The risk is that a mask becomes too narrow when `propagate` is later
+strengthened. That is small because each mask sits next to the `propagate` it describes.
+`WakeEventsTest` also generates comparators over intervals and over letters, so propagation added
+for either would be checked against the mask.
+
+Across the finished (83) and tree (10) sweeps, every instance's result, solution check and node
+count was identical to the first increment's.
 
 ## Rejected alternatives
 

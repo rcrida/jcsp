@@ -1,13 +1,16 @@
 package io.github.rcrida.jcsp.constraints;
 
 import io.github.rcrida.jcsp.constraints.binary.AbsoluteDifferenceConstraint;
+import io.github.rcrida.jcsp.constraints.binary.BinaryComparatorConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryNotEqualsConstraint;
+import io.github.rcrida.jcsp.constraints.binary.BinaryOffsetConstraint;
 import io.github.rcrida.jcsp.constraints.nary.LinearBoundConstraint;
 import io.github.rcrida.jcsp.constraints.nary.SumBoundConstraint;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.DomainEvent;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
+import io.github.rcrida.jcsp.domains.IntervalDomain;
 import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
@@ -52,8 +55,64 @@ class WakeEventsTest {
     }
 
     @Test
+    void binaryComparator() {
+        check(random -> {
+            List<Variable<Integer>> vars = variables(2);
+            Operator operator;
+            do operator = operator(random); while (operator == Operator.NEQ);
+            return BinaryComparatorConstraint.of(vars.get(0), operator, vars.get(1));
+        });
+    }
+
+    @Test
+    void binaryComparatorOverIntervals() {
+        check(random -> {
+            List<Variable<Double>> vars = variables(2);
+            Operator operator;
+            do operator = operator(random); while (operator == Operator.NEQ);
+            return BinaryComparatorConstraint.of(vars.get(0), operator, vars.get(1));
+        }, WakeEventsTest::randomInterval);
+    }
+
+    @Test
+    void binaryComparatorOverLetters() {
+        check(random -> {
+            List<Variable<String>> vars = variables(2);
+            Operator operator;
+            do operator = operator(random); while (operator == Operator.NEQ);
+            return BinaryComparatorConstraint.of(vars.get(0), operator, vars.get(1));
+        }, WakeEventsTest::randomLetters);
+    }
+
+    @Test
+    void binaryOffset() {
+        check(random -> {
+            List<Variable<Integer>> vars = variables(2);
+            // A fractional offset takes the forward check over every value rather than one point.
+            Number offset = random.nextInt(8) == 0 ? 0.5 : random.nextInt(7) - 3;
+            return BinaryOffsetConstraint.<Integer>builder().left(vars.get(0)).right(vars.get(1))
+                    .operator(operator(random)).offset(offset).build();
+        });
+    }
+
+    @Test
+    void binaryComparatorWakeEvents_followTheOperatorAndTheSide() {
+        List<Variable<Integer>> vars = variables(2);
+        Variable<Integer> x = vars.get(0), y = vars.get(1);
+        var lt = BinaryComparatorConstraint.of(x, Operator.LT, y);
+        var ge = BinaryComparatorConstraint.of(x, Operator.GEQ, y);
+        var eq = BinaryComparatorConstraint.of(x, Operator.EQ, y);
+        var ne = BinaryComparatorConstraint.<Integer>builder().left(x).operator(Operator.NEQ).right(y).build();
+        assertThat(List.of(lt.wakeEvents(x), lt.wakeEvents(y), ge.wakeEvents(x), ge.wakeEvents(y),
+                eq.wakeEvents(x), ne.wakeEvents(x)))
+                .containsExactly(DomainEvent.MIN, DomainEvent.MAX, DomainEvent.MAX, DomainEvent.MIN,
+                        DomainEvent.MIN | DomainEvent.MAX, 0);
+        assertThat(BinaryOffsetConstraint.of(x, 1, Operator.NEQ, y).wakeEvents(y)).isEqualTo(DomainEvent.INSTANTIATE);
+    }
+
+    @Test
     void sumBound() {
-        check(random -> SumBoundConstraint.of(new LinkedHashSet<>(variables(2 + random.nextInt(9))),
+        check(random -> SumBoundConstraint.of(new LinkedHashSet<>(this.<Integer>variables(2 + random.nextInt(9))),
                 operator(random), random.nextInt(40)));
     }
 
@@ -61,7 +120,7 @@ class WakeEventsTest {
     void linearBound() {
         check(random -> {
             Map<Variable<Integer>, Integer> coefficients = new LinkedHashMap<>();
-            for (Variable<Integer> variable : variables(2 + random.nextInt(9))) {
+            for (Variable<Integer> variable : this.<Integer>variables(2 + random.nextInt(9))) {
                 coefficients.put(variable, random.nextInt(7) - 3);
             }
             return LinearBoundConstraint.of(coefficients, operator(random), random.nextInt(41) - 20);
@@ -88,6 +147,10 @@ class WakeEventsTest {
     }
 
     private void check(Function<Random, Propagatable> constraints) {
+        check(constraints, WakeEventsTest::randomDomain);
+    }
+
+    private void check(Function<Random, Propagatable> constraints, Function<Random, Domain<?>> domainsOf) {
         Random random = new Random(20260830);
         int exercised = 0;
         for (int trial = 0; trial < TRIALS; trial++) {
@@ -95,7 +158,7 @@ class WakeEventsTest {
             Propagatable constraint = constraints.apply(random);
             List<Variable<?>> scope = new ArrayList<>(((Constraint) constraint).getVariables());
             Map<Variable<?>, Domain<?>> domains = new HashMap<>();
-            for (Variable<?> variable : scope) domains.put(variable, randomDomain(random));
+            for (Variable<?> variable : scope) domains.put(variable, domainsOf.apply(random));
 
             // Its own narrowing: a call whose changes raise none of its events is its last.
             Map<Variable<?>, Domain<?>> current = domains;
@@ -125,7 +188,7 @@ class WakeEventsTest {
             for (int k = 1 + random.nextInt(2); k > 0; k--) {
                 Variable<?> variable = scope.get(random.nextInt(scope.size()));
                 Domain<?> before = changed.get(variable);
-                Domain<?> after = narrow(random, (DiscreteDomain<?>) before);
+                Domain<?> after = narrow(random, before);
                 if (after == null) continue;
                 changed.put(variable, after);
                 wakes |= (constraint.wakeEvents(variable) & DomainEvent.between(current.get(variable), after)) != 0;
@@ -139,8 +202,8 @@ class WakeEventsTest {
         assertThat(exercised).as("trials that skipped a wake-up").isGreaterThan(TRIALS / 10);
     }
 
-    private List<Variable<Integer>> variables(int count) {
-        List<Variable<Integer>> vars = new ArrayList<>();
+    private <T> List<Variable<T>> variables(int count) {
+        List<Variable<T>> vars = new ArrayList<>();
         for (int i = 0; i < count; i++) vars.add(factory.create("x" + i));
         return vars;
     }
@@ -159,9 +222,33 @@ class WakeEventsTest {
         return NumericDiscreteDomain.of(values.toArray(Integer[]::new));
     }
 
-    /** A random non-empty strict subset of {@code domain}, or {@code null} if it has none. */
+    /** A sub-interval of [-4, 8], or a point. */
+    private static Domain<?> randomInterval(Random random) {
+        double min = random.nextInt(13) - 4 + (random.nextBoolean() ? 0.5 : 0);
+        return random.nextInt(8) == 0 ? IntervalDomain.of(min, min) : IntervalDomain.of(min, min + random.nextInt(6) + 0.25);
+    }
+
+    /** A set of letters, which a comparator orders but has no bounds for. */
+    private static Domain<?> randomLetters(Random random) {
+        List<String> letters = new ArrayList<>();
+        for (char c = 'a'; c <= 'f'; c++) if (random.nextBoolean()) letters.add(String.valueOf(c));
+        if (letters.isEmpty()) letters.add("c");
+        return DiscreteDomain.of(letters.toArray(String[]::new));
+    }
+
+    /**
+     * A random non-empty strict subset of {@code domain}, or {@code null} if it has none: for an
+     * interval, one bound moved in by a random fraction of its width.
+     */
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static Domain<?> narrow(Random random, DiscreteDomain<?> domain) {
+    private static Domain<?> narrow(Random random, Domain<?> narrowed) {
+        if (narrowed instanceof IntervalDomain interval) {
+            if (interval.isSingleton()) return null;
+            double cut = (interval.max() - interval.min()) * random.nextDouble();
+            return random.nextBoolean() ? IntervalDomain.of(interval.min() + cut, interval.max())
+                    : IntervalDomain.of(interval.min(), interval.max() - cut);
+        }
+        DiscreteDomain<?> domain = (DiscreteDomain<?>) narrowed;
         if (domain.size() < 2) return null;
         List<?> values = domain.toList();
         DiscreteDomain.Builder builder = domain.toBuilder();

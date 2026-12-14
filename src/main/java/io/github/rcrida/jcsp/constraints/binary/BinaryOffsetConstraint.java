@@ -9,6 +9,7 @@ import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
 import io.github.rcrida.jcsp.constraints.nary.ValueSetNogoodConstraint;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.domains.DomainEvent;
 import io.github.rcrida.jcsp.domains.NumericDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
@@ -96,6 +97,16 @@ public class BinaryOffsetConstraint<N extends Number> extends BinaryConstraint<N
             case Double d -> d + offset.doubleValue();
             default -> throw new IllegalStateException("Unsupported value type: " + value.getClass());
         };
+    }
+
+    /**
+     * The bound that narrows the other side's, as for {@link BinaryComparatorConstraint}, and
+     * {@link DomainEvent#INSTANTIATE}, after which a single value forward checks the other side.
+     */
+    @Override
+    public int wakeEvents(@NonNull Variable<?> variable) {
+        return BinaryComparatorConstraint.boundsWakeEvents(operator, getLeft(), getRight(), variable)
+                | DomainEvent.INSTANTIATE;
     }
 
     /**
