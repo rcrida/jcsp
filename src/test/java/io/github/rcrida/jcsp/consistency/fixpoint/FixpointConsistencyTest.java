@@ -5,9 +5,11 @@ import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.constraints.binary.BinaryOffsetConstraint;
 import io.github.rcrida.jcsp.constraints.nary.CountConstraint;
 import io.github.rcrida.jcsp.constraints.nary.SumBoundConstraint;
+import io.github.rcrida.jcsp.constraints.unary.UnaryComparatorConstraint;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.DomainOverlay;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
+import io.github.rcrida.jcsp.domains.IntervalDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
 
@@ -43,6 +45,21 @@ public class FixpointConsistencyTest {
         assertThat(count.narrow(csp, otherView, otherUpdates, Set.of(a))).isPresent();
         assertThat(otherUpdates).isEqualTo(expected);
         assertThat(otherView.collectedStates()).isNull();
+    }
+
+    @Test
+    void unaryType_leavesOutOnlyTheConstraintsNodeConsistencyEntails() {
+        Variable<Integer> discrete = variableFactory.create("discrete");
+        Variable<Double> continuous = variableFactory.create("continuous");
+        var csp = ConstraintSatisfactionProblem.builder()
+                .variableDomain(discrete, IntRangeDomain.of(0, 9))
+                .variableDomain(continuous, IntervalDomain.of(0.0, 9.0))
+                .comparatorConstraint(discrete, Operator.LT, 5)
+                .comparatorConstraint(continuous, Operator.LT, 5.0)
+                .build();
+
+        assertThat(FixpointConsistency.of(UnaryComparatorConstraint.class).variablesCovered(csp))
+                .containsExactly(continuous);
     }
 
     @Test

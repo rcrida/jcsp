@@ -88,6 +88,7 @@ Every domain is a record except `ObjectEmptyDomain`/`NumericEmptyDomain` (final 
 
 `SolverDecorator.getSolutions()` short-circuits when preprocessing reduces every domain to a singleton.
 
+- **`NodeConsistency`** — applies every top-level unary constraint once, before search. `FixpointConsistency` assumes it ran and leaves out every unary constraint it entailed, which is all of them except those over a continuous domain ([ADR-0090](docs/adr/0090-unary-constraints-are-applied-once-before-search.md)).
 - **`PropagationFixpointSolver`** — one-time preprocessing via `FixpointPropagation`. `snap=true` snaps leftover intervals to their midpoint; `snap=false` leaves them open for B&B.
 - **`FixpointPropagation`** — runs a list of `ConstraintConsistency` propagators to a combined fixpoint using a **propagator worklist** ([ADR-0024](docs/adr/0024-propagator-worklist.md)). `PROPAGATORS` is the full catalog; add a propagator with one `FixpointConsistency.of(MyConstraint.class)` entry. `Factory.INSTANCE.forProblem(csp, learning)` filters it once per solve, and that one instance is threaded through every phase of the solve ([ADR-0012](docs/adr/0012-per-csp-propagator-filtering.md)).
 - **`SetBranchingSolver`** — branches element-in / element-out on undetermined set variables in both chains, repropagating after each branch ([ADR-0004](docs/adr/0004-set-cp-as-a-parallel-stack.md)).

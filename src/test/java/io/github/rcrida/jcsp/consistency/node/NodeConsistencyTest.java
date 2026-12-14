@@ -5,12 +5,17 @@ import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.EnumDomain;
+import io.github.rcrida.jcsp.constraints.unary.SetMembershipConstraint;
+import io.github.rcrida.jcsp.constraints.unary.UnaryPredicateConstraint;
+import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.domains.IntervalDomain;
+import io.github.rcrida.jcsp.domains.SetIntervalDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
 
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -110,9 +115,7 @@ public class NodeConsistencyTest {
     }
 
     @Test
-    void intervalDomain_skippedByNodeConsistency() {
-        // UnaryComparatorConstraint on an IntervalDomain variable: NodeConsistency skips it
-        // (leaves it to FixpointConsistency); the domain should be unchanged.
+    void intervalDomain_narrowedByTheConstraintsOwnPropagation() {
         Variable<Double> x = variableFactory.create("x_nc");
         var csp = ConstraintSatisfactionProblem.builder()
                 .variableDomain(x, IntervalDomain.of(0.0, 10.0))
@@ -120,7 +123,60 @@ public class NodeConsistencyTest {
                 .build();
         var result = NodeConsistency.INSTANCE.apply(csp);
         assertThat(result).isPresent();
+        assertThat(result.get().getDomain(x)).isEqualTo(IntervalDomain.of(3.0, 10.0));
+    }
+
+    @Test
+    void intervalDomain_alreadyWithinTheConstraint_unchanged() {
+        Variable<Double> x = variableFactory.create("x_in");
+        var csp = ConstraintSatisfactionProblem.builder()
+                .variableDomain(x, IntervalDomain.of(4.0, 10.0))
+                .comparatorConstraint(x, Operator.GEQ, 3.0)
+                .build();
+        var result = NodeConsistency.INSTANCE.apply(csp);
+        assertThat(result).isPresent();
+        assertThat(result.get().getDomain(x)).isEqualTo(IntervalDomain.of(4.0, 10.0));
+    }
+
+    @Test
+    void intervalDomain_constraintInfeasible_isInconsistent() {
+        Variable<Double> x = variableFactory.create("x_inf");
+        var csp = ConstraintSatisfactionProblem.builder()
+                .variableDomain(x, IntervalDomain.of(0.0, 2.0))
+                .comparatorConstraint(x, Operator.GEQ, 3.0)
+                .build();
+        assertThat(NodeConsistency.INSTANCE.apply(csp)).isEmpty();
+    }
+
+    @Test
+    void intervalDomain_constraintWithoutPropagation_skipped() {
+        Variable<Double> x = variableFactory.create("x_pred");
+        var csp = ConstraintSatisfactionProblem.builder()
+                .variableDomain(x, IntervalDomain.of(0.0, 10.0))
+                .constraint(UnaryPredicateConstraint.of(x, v -> v > 5.0))
+                .build();
+        var result = NodeConsistency.INSTANCE.apply(csp);
+        assertThat(result).isPresent();
         assertThat(result.get().getDomain(x)).isEqualTo(IntervalDomain.of(0.0, 10.0));
+    }
+
+    @Test
+    void setDomain_narrowedByTheConstraintsOwnPropagation() {
+        Variable<Set<Integer>> s = variableFactory.create("s_nc");
+        var csp = ConstraintSatisfactionProblem.builder()
+                .variableDomain(s, SetIntervalDomain.of(Set.of(1, 2, 3)))
+                .constraint(SetMembershipConstraint.of(s, 2))
+                .build();
+        var result = NodeConsistency.INSTANCE.apply(csp);
+        assertThat(result).isPresent();
+        assertThat(((SetIntervalDomain<?>) result.get().getDomain(s)).getLowerBound()).isEqualTo(Set.of(2));
+    }
+
+    @Test
+    void entailsUnaryConstraintsOver_everyDomainButAContinuousOne() {
+        assertThat(NodeConsistency.entailsUnaryConstraintsOver(IntRangeDomain.of(1, 2))).isTrue();
+        assertThat(NodeConsistency.entailsUnaryConstraintsOver(SetIntervalDomain.of(Set.of(1, 2)))).isTrue();
+        assertThat(NodeConsistency.entailsUnaryConstraintsOver(IntervalDomain.of(0.0, 1.0))).isFalse();
     }
 
     @Test

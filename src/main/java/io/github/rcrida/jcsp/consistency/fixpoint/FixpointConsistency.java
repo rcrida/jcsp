@@ -3,6 +3,8 @@ package io.github.rcrida.jcsp.consistency.fixpoint;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.consistency.ConsistencyResult;
 import io.github.rcrida.jcsp.consistency.ConstraintConsistency;
+import io.github.rcrida.jcsp.consistency.node.NodeConsistency;
+import io.github.rcrida.jcsp.constraints.unary.UnaryConstraint;
 import io.github.rcrida.jcsp.domains.DomainOverlay;
 import io.github.rcrida.jcsp.domains.PropagatorState;
 import io.github.rcrida.jcsp.domains.PropagatorStates;
@@ -42,6 +44,11 @@ import java.util.concurrent.atomic.AtomicReference;
  * chains ({@link FixpointPropagation#PROPAGATORS}, {@code
  * LocalSolver.Factory.PREPROCESSORS})
  * requires only a single {@code FixpointConsistency.of(MyConstraint.class)} entry.
+ *
+ * <p>Assumes {@link NodeConsistency} has been applied to the problem first, as every solver chain
+ * does: a {@link UnaryConstraint} it {@linkplain NodeConsistency#entailsUnaryConstraintsOver
+ * entailed} can never prune again, so it is left out. A caller that skips {@link NodeConsistency}
+ * loses only that pruning, since search still checks every constraint on its assigned variables.
  */
 @Slf4j
 @Value
@@ -116,6 +123,12 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
             return cached;
         }
         List<C> filtered = ConstraintsByClass.of(csp).instancesOf(constraintType);
+        if (UnaryConstraint.class.isAssignableFrom(constraintType)) {
+            Map<Variable<?>, Domain<?>> declared = csp.getDeclaredDomains();
+            filtered = filtered.stream()
+                    .filter(c -> !NodeConsistency.entailsUnaryConstraintsOver(declared.get(((UnaryConstraint<?>) c).getVariable())))
+                    .toList();
+        }
         IncidenceIndex indicesByVariable = IncidenceIndex.of(
                 filtered.stream().map(Constraint::getVariables).toList());
         // Positions are this list's, so a new list is filed under a new key; none if no constraint keeps a state.

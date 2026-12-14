@@ -4,18 +4,25 @@ import lombok.extern.slf4j.Slf4j;
 import io.github.rcrida.jcsp.consistency.ConstraintConsistency;
 import lombok.val;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
+import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.unary.UnaryConstraint;
+import io.github.rcrida.jcsp.domains.BoundedDomain;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
+import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.variables.Variable;
 
 import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Represents a utility class for applying node consistency algorithms to
- * constraint satisfaction problems. This class ensures that all unary
- * constraints in a problem are satisfied by constraining the domains of variables
- * accordingly.
+ * Applies every top-level unary constraint of a problem to its variable's domain, once, before
+ * search: a discrete domain loses each value the constraint rejects, and any other domain is
+ * narrowed by the constraint's own {@link Propagatable#propagate}, if it has one.
+ * <p>
+ * Domains only narrow after this, so a constraint it has {@linkplain #entailsUnaryConstraintsOver entailed} can never
+ * prune again, and the solver chains do not propagate it during search.
  */
 @Slf4j
 public class NodeConsistency implements ConstraintConsistency {
@@ -39,10 +46,21 @@ public class NodeConsistency implements ConstraintConsistency {
         val variableDomains = new HashMap<>(problem.getVariableDomains());
         for (UnaryConstraint<?> constraint : unaryConstraints) {
             val variable = constraint.getVariable();
-            if (!(variableDomains.get(variable) instanceof DiscreteDomain<?> domain)) continue;
-            val optionalRevisedDomain = revise(domain, constraint);
+            Optional<? extends Domain<?>> optionalRevisedDomain;
+            if (variableDomains.get(variable) instanceof DiscreteDomain<?> domain) {
+                optionalRevisedDomain = revise(domain, constraint);
+            } else if (constraint instanceof Propagatable propagatable) {
+                Optional<Map<Variable<?>, Domain<?>>> propagated = propagatable.propagate(variableDomains);
+                if (propagated.isEmpty()) {
+                    log.warn("Unary constraint {} is infeasible on its variable's domain", constraint);
+                    return Optional.empty();
+                }
+                optionalRevisedDomain = Optional.ofNullable(propagated.get().get(variable));
+            } else {
+                continue;
+            }
             if (optionalRevisedDomain.isPresent()) {
-                val revisedDomain = optionalRevisedDomain.get();
+                Domain<?> revisedDomain = optionalRevisedDomain.get();
                 if (revisedDomain.isEmpty()) {
                     log.warn("Domain of variable {} is empty after Node consistency", variable);
                     return Optional.empty();
@@ -54,6 +72,16 @@ public class NodeConsistency implements ConstraintConsistency {
         val nodeConsistentProblem = builder.build();
         log.debug("Node consistent problem {}", nodeConsistentProblem);
         return Optional.of(nodeConsistentProblem);
+    }
+
+    /**
+     * Whether {@link #apply} leaves a unary constraint necessarily satisfied by every domain its
+     * variable can later have, given the domain it was {@code declared} with: true unless that is a
+     * continuous {@link BoundedDomain}, which one pass cannot always narrow to the constraint (an
+     * interval keeps the boundary of {@code x < c}, and cannot leave out a value or a middle band).
+     */
+    public static boolean entailsUnaryConstraintsOver(Domain<?> declared) {
+        return !(declared instanceof BoundedDomain<?>);
     }
 
     private Optional<DiscreteDomain<?>> revise(DiscreteDomain<?> domain, UnaryConstraint<?> constraint) {

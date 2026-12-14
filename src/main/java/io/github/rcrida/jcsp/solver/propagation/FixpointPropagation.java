@@ -178,6 +178,8 @@ public class FixpointPropagation {
     Object coverageCacheKey = new Object();
 
     public static final List<ConstraintConsistency> PROPAGATORS = List.of(
+            // Both chains apply NodeConsistency first, which entails every unary constraint but those over
+            // a continuous domain; only those are propagated again here.
             FixpointConsistency.of(UnaryComparatorConstraint.class),
             FixpointConsistency.of(UnaryInSetConstraint.class),
             FixpointConsistency.of(BinaryComparatorConstraint.class),

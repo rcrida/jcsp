@@ -151,3 +151,4 @@ section instead.
 | [0087](0087-reduced-cost-filtering-with-a-self-certified-dual-bound.md) | Reduced-cost filtering with a self-certified dual bound | Accepted |
 | [0088](0088-a-sparse-lp-schedule-backed-by-stale-dual-certificates.md) | A sparse LP schedule, backed by stale dual certificates | Accepted |
 | [0089](0089-per-node-work-follows-the-change-not-the-problem.md) | Per-node work follows the change, not the problem | Accepted |
+| [0090](0090-unary-constraints-are-applied-once-before-search.md) | Unary constraints are applied once, before search | Accepted |
