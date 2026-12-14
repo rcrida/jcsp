@@ -1,0 +1,301 @@
+# 0091. Propagators run only when they can prune, cheapest first
+
+**Status**: Proposed
+
+## Context
+
+A propagator is woken whenever any variable in its scope changes, whatever the change was. The
+fixpoint passes only *which* variables changed: as `changedSinceLastRun` between passes (ADR-0024),
+as `narrowed.keySet()` within `FixpointConsistency.narrow`, and as the seed a search node hands its
+fixpoint (ADR-0089). A propagator that can prune only after some kinds of change, or not at all
+because it is already entailed, is still called, and returns nothing.
+
+A wake-up probe over the 6.6.0 profile set sorted each wake-up by the change that caused it:
+
+- **none**: no domain in the scope changed since the constraint's last call;
+- **interior only**: values were removed, but no bound moved;
+- **wrong direction only**: a bound moved, but only in a direction the constraint can't use. This
+  was classified for sums and linears only;
+- **relevant bound**: anything else.
+
+It also recorded whether each call pruned. These were the largest unproductive wakers:
+
+| Instance | Constraint | Calls | Pruned | Interior only | Wrong direction only |
+|---|---|---|---|---|---|
+| BlockedQueens-50 | `AbsoluteDifferenceConstraint` (`≠`) | 149.8M | 1.1% | 33.5% | — |
+| Coloring-lei450-15a | `BinaryNotEqualsConstraint` | 41.9M | 0.0% | 58.1% | — |
+| RoomMate-sr0700 | `RelationLogicConstraint` | 57.4M | 0.4% | 69.5% | — |
+| RotatingRostering-044 | `CountConstraint` | 22.1M | 0.1% | 12.0% | — |
+| AlmostMagic-03-070 | `SumVariableConstraint` | 20.7M | 19.5% | 28.8% | — |
+| AlmostMagic-03-070 | `BinaryComparatorConstraint` | 1.8M | 26.5% | 43.6% | — |
+| WarOrPeace-or-09 | `LinearBoundConstraint` | 1.0M | 28.1% | 0% | 47.2% |
+| Wordpress-04-06-500 | `SumBoundConstraint` | 0.2M | 17.1% | 0% | 59.3% |
+| Takuzu-mini-120 | `SumBoundConstraint` | 0.2M | 2.7% | 0% | 0% |
+
+Four kinds of waste show up. The probe measured the first three; the fourth comes from how the
+worklist schedules calls:
+
+1. **The kind of change.** A bounds propagator can't prune after an interior removal, or after a
+   bound moves in the wrong direction. A `≠` propagator prunes only once a side is a single value.
+   The probe didn't record instantiations, so for `≠` the interior-only column is a lower bound.
+2. **The size of the change, given the constraint's current state.** A sum can't prune while the
+   rise in its least total stays within its slack, whichever way a bound moved. Takuzu's sums are
+   unproductive on 97% of calls, nearly all of them after relevant bound changes. RotatingRostering's
+   counts are unproductive on 99.9%.
+3. **Entailment.** A constraint that holds for every remaining combination of values can never prune
+   again in that subtree. ADR-0090 removed the extreme case of unary constraints, which are entailed
+   for the whole solve, but not the general one.
+4. **The order of calls.** Most search nodes fail. At a failing node, every expensive call made
+   before the cheap call that detects the failure is wasted, and so is every expensive call that
+   re-derives what a cheap one would have pruned anyway. Two things in jcsp's scheduling make this
+   likely:
+   - **Priority is per type.** `PROPAGATORS` orders constraint types by a hand-judged cost, but cost
+     varies widely within a type. The probe's average scope sizes run from 28 to 1,332 variables for
+     `AllDiffConstraint`, 6 to 811 terms for `LinearBoundConstraint`, and 2 to 120 for
+     `SumBoundConstraint`. No single position suits both ends of a type.
+   - **A type runs to its own fixpoint before another type runs.** `FixpointConsistency.narrow`
+     empties its type's queue in one pass. An expensive global can be re-run many times inside that
+     pass while a cheap propagator of a later type, which might fail the node at once, waits.
+
+   Neither has been measured. ADR-0024 kept the existing order of `PROPAGATORS` without evaluating
+   it, and ADR-0064 measured one entry's position. Because every propagator only prunes, the order
+   can't change the fixpoint when nogood learning is off. So any scheduling change can be checked by
+   identical node counts, and its effect is pure speed.
+
+### The reference design, and where it stops
+
+Event-based propagation engines in trail-based CP solvers share a common design. Choco's engine is
+one well-documented example. The design has five parts, and each addresses one of the four kinds
+of waste above or makes the remaining calls cheaper:
+
+| Part of the reference design | Purpose |
+|---|---|
+| **Propagation conditions**: each propagator declares, per variable, which domain events wake it (instantiation, lower bound raised, upper bound lowered, any value removed) | waste 1 |
+| **Fine-grained events**: the propagator is told about each change as it happens, besides its full filtering call | incremental state, per change |
+| **Deltas**: the propagator can read which values were removed since it last looked | incremental state, per value |
+| **Priority classes**: each propagator is queued by its own cost class (unary, binary, … linear, quadratic, …), and after every call the cheapest pending propagator runs next | waste 4 |
+| **Passivation**: a propagator found entailed is silenced for the current subtree and reactivated on backtrack | waste 3 |
+
+The design has four limits that jcsp doesn't have to share:
+
+- **The conditions are static.** They are event kinds per variable, fixed for the propagator's life.
+  Nothing lets a propagator say "wake me when `x` loses the value 3", or "when `x`'s minimum passes
+  12". Waste 2 is therefore always paid by calling the propagator.
+- **Passivation is trailed.** It is recorded on the solver's trail and undone on backtrack, like
+  every other piece of reversible state.
+- **Deltas are buffered.** The removed values are kept in per-variable buffers that each propagator
+  must consume, because a trailed domain doesn't remember its earlier states.
+- **Priority classes are coarse and fixed.** There is a short list of classes, each chosen when the
+  propagator is created. A propagator whose real cost falls as search narrows it, such as a table
+  whose live tuples shrink, keeps the class it started with.
+
+The first three limits come from mutable, trailed domains. jcsp's domains are immutable, and its
+per-node state is handed over with the domains rather than trailed (ADR-0085). Undoing node state
+on backtrack therefore costs nothing: the parent's states simply never had the child's changes. A
+last-seen domain is a single reference, from which any delta can be computed when it is needed.
+The fourth limit is a choice rather than a consequence. A class can be computed from a constraint's
+actual size, and held in node state if it should follow the constraint as search narrows it.
+
+The decision below takes the reference design's five parts in turn. It keeps each part's purpose,
+and lifts the limits wherever jcsp's state model allows.
+
+## Decision
+
+Waking has three layers, and scheduling is a fourth part. Each layer is cheaper than the call it
+saves. Each is opt-in per type, so a type that declares nothing behaves exactly as today.
+
+### Layer 1: domain events and static masks (propagation conditions)
+
+Every domain change raises a set of events, as an `int` bit mask: `REMOVE` (always), `MIN` (a
+numeric lower bound rose), `MAX` (a numeric upper bound fell) and `INSTANTIATE` (the domain became
+a single value). Non-numeric domains raise only `REMOVE` and `INSTANTIATE`. The events are computed
+from `isSingleton`, `getMin` and `getMax` on the domains before and after.
+
+`Propagatable` gains `int wakeEvents(Variable<?> variable)`, which defaults to `REMOVE`, meaning any
+change. The initial overrides:
+
+| Type | Wake events |
+|---|---|
+| `BinaryNotEqualsConstraint`; `AbsoluteDifferenceConstraint` with `NEQ` | `INSTANTIATE` |
+| `BinaryComparatorConstraint` `x < y` / `x ≤ y` | `MIN` on `x`, `MAX` on `y` (mirrored for `>`) |
+| `SumBoundConstraint` / `LinearBoundConstraint` with `LEQ`/`LT` | `MIN` on a positive term, `MAX` on a negative one (mirrored for `GEQ`/`GT`) |
+| the same with `EQ` | `REMOVE`: subset-sum coverage reads interior values |
+| `RelationLogicConstraint` | `MIN \| MAX` on an ordering literal's variables; `REMOVE` on an `EQ`/`NEQ` value literal's |
+
+The mask is fixed per constraint and variable. `FixpointConsistency`'s incidence index stores it
+next to the constraint's position, and `ConstraintQueue.wake(variable, events)` queues a constraint
+only if `mask & events` is non-zero. The check is one `AND`.
+
+### Layer 2: dynamic conditions held in node state (beyond the reference design)
+
+An `IncrementalPropagatable` may also decide from its state whether a change can let it prune:
+
+```java
+default boolean wakes(S state, int position, int events, Domain<?> now) { return true; }
+```
+
+It is called only after the static mask has passed. It runs after `update` has brought the state up
+to date with the change. It may read the changed variable's new domain and the state, and nothing
+else. Because the state belongs to the node, any condition it holds is undone on backtrack for free.
+That makes conditions possible that static propagation conditions can't express:
+
+- **Thresholds.** A `LEQ` sum wakes only once the rise in its least total brings the slack below its
+  largest span. `LinearBoundState` already holds both numbers (ADR-0085). Today it is called and
+  returns at once; with this layer it isn't called at all. `BinaryComparatorConstraint` `x < y`
+  wakes on `y`'s `MAX` only once that falls to `x`'s maximum or below.
+- **Watched values.** A propagator can name the values it watches in each variable's domain, as SAT
+  solvers do with watched literals. `ValueDisjunctionConstraint` (a clause) wakes only when one of
+  its two watched literals is lost. A count needs to look only at the values that change its counts
+  (`ValueCount` already tracks them). Table supports work the same way.
+
+This layer turns eager what is lazy today. Currently pending changes are applied in `takePending`
+when the constraint is next called. Under this layer `update` runs at wake time, because `wakes`
+has to read an up-to-date state. The work is the same, except that repeated changes to one variable
+are no longer merged into one update. The `update` contract already handles each change
+incrementally.
+
+### Layer 3: passivity held in node state (passivation, without a trail)
+
+A constraint found to be entailed at a node becomes *passive* for that node's subtree. Its wakes are
+skipped until search backtracks above the node.
+
+- **Where the bit lives.** It is kept per position, alongside the states in `PropagatorStates`, and
+  handed over to child nodes like them (ADR-0085). Backtracking returns to a parent whose states
+  never had the bit, so nothing is undone. A type without incremental state gets a bit set, but no
+  state.
+- **When it is set.** Entailment is tested only where it is free or cheap:
+  - inside `propagateFrom`, from state the type already keeps (a sum knows both its totals);
+  - otherwise through `isNecessarilySatisfied`, for types that opt in with a cheap implementation.
+
+  It is never tested on every call by default.
+- **What it generalises.** ADR-0090's static filter is the special case of a constraint that is
+  passive from the root. It can be folded into this layer once the layer exists.
+
+### Fine-grained events (already present)
+
+`IncrementalPropagatable.update` is jcsp's fine-grained event: the state is told about each changed
+variable before the filtering call, `propagateFrom`, runs (ADR-0085). Layer 2 adds the event mask to
+what `update` is told, and calls it at wake time rather than when the constraint is next called.
+
+### Delta access (deltas, without buffers)
+
+A state may keep a reference to each variable's domain at its last update. Domains are immutable, so
+this costs a pointer, and the state can compute the values removed since then when it needs them.
+No buffer is kept or consumed. That is the whole mechanism: it needs no engine support beyond
+passing `update` the new domain, which it already gets.
+
+### Part 4: priority per constraint (priority classes, by size and not fixed)
+
+Today the worklist runs the lowest-indexed pending entry of `PROPAGATORS` (ADR-0024), so priority is
+per type. This part gives each constraint its own priority, in two stages.
+
+- **Cost classes from size.** `Propagatable` gains `int costClass()`. A type overrides it with its
+  own complexity applied to the constraint's size: scope, domain sizes or tuple count, whichever its
+  `propagate` scales with. The estimate is bucketed by powers of two, so the number of classes follows
+  the problem rather than a fixed list. The default puts every constraint in its type's place in
+  today's order, so a type that declares nothing is scheduled as now.
+- **Stage A: classes as worklist entries.** When the filtered list is built, a type's constraints
+  are split by class. Each (type, class) pair becomes its own entry in `FixpointPropagation`'s
+  worklist, with its own filter cache, state key and queue. Entries are ordered by class, then by
+  today's type order. AC3 and the nogood pass keep their places at the end (ADR-0024). Each entry
+  still runs to its own fixpoint, so the per-type machinery is unchanged.
+- **Stage B: yield to a cheaper entry.** This stage goes ahead only if stage A's measurement shows
+  that cost is lost while a type drains its own queue. An entry then stops after each call when a
+  cheaper entry is pending, and leaves its remaining constraints queued. That is the reference
+  design's "cheapest pending next". An entry that yields no longer `convergesInternally`, so the
+  worklist must wake it again for its own changes.
+- **Beyond the reference design: a class that follows the node.** A class held in an incremental
+  state could follow a constraint's shrinking cost: a table's live tuples, or a sum's unfixed terms.
+  This isn't proposed until fixed per-constraint classes have been measured, because re-sorting
+  mid-run has a cost of its own.
+
+The order can't change the fixpoint when learning is off, but with learning on it changes which
+nogoods are learned (ADR-0024). Each stage is therefore accepted on identical node counts with
+learning off, the default, and its learning-on results are reported rather than required to match.
+
+### Where the events come from
+
+Neither source needs a new parameter threaded through the code:
+
+- **Within a run.** When a constraint narrows `v`, `view.get(v)` still holds the old domain until
+  `updates.putAll`, so the events are exact.
+- **When a run is seeded.** The run starts from `changedSinceLastRun`. Its events are computed by
+  comparing each variable's domain in `csp`, which is where the fixpoint started, with its domain in
+  `view`.
+  - Domains only narrow, so this gives a *superset* of the events since the propagator last ran.
+    It can wake a constraint needlessly, but never miss one.
+  - A layer-2 state that keeps its last-seen domain gets exact events whatever the seed says.
+
+### Invariants
+
+1. **A skipped wake still reaches the constraint's state.** An incremental type's state is updated
+   for every changed variable in its scope, whether or not the change wakes the constraint, and
+   whether or not the constraint is passive. Otherwise the state would be stale when the constraint
+   is next called. This includes calls after a backtrack, which inherit a state from before the
+   passivity.
+2. **A declared change wakes everything.** A variable named in `Inference`'s `alsoChanged`
+   (ADR-0047), such as an objective cut's scope, may have no domain change at all, so it raises no
+   events. It is seeded with every event, and it clears passivity for the constraints it names.
+   `changedSinceLastRun == null` already means "wake everything". So does any run without node
+   state, which is any view that isn't an overlay over `csp`, including the learning path's
+   `applyWithReason`.
+3. **A condition is never narrower than the pruning.** If a constraint is at its fixpoint, and a
+   change neither raises one of its events nor passes its `wakes` test, then propagating it must
+   narrow nothing. Equally, a passive constraint must narrow nothing and never fail. Each override
+   gets a randomised test of exactly that:
+   - start from random domains propagated to a fixpoint;
+   - apply random changes that the override says not to wake for;
+   - check that `propagate` returns no narrowing.
+
+   A condition that is too narrow doesn't produce wrong solutions, because assignments are still
+   checked, but it weakens the fixpoint. That shows up as changed node counts, which the corpus
+   sweep checks.
+
+## Plan and evidence needed
+
+Each layer is accepted on its own measurement, one type per increment. Every increment needs
+identical node counts across the finished and tree sweeps, and an interleaved A/B improvement on
+the instances it targets.
+
+1. **Extend the probe.** For each wake-up, record its events (including `INSTANTIATE`), whether a
+   proposed static mask would skip it, whether a proposed threshold would skip it, and whether
+   `isNecessarilySatisfied` already held. For priority, record:
+   - each call's time against its constraint's size, per type, to set the cost classes;
+   - at every failing fixpoint, the time spent before the failing call by constraints in a dearer
+     class than the one that failed. This is what stage A could save.
+
+   Calls are not a cost, so also take each type's share of the run from JFR.
+2. **Layer 1**, starting with the `≠` masks (BlockedQueens, Coloring), then comparators, sums,
+   linears and `RelationLogic`.
+3. **Layer 2**, starting with sum thresholds (Takuzu, MagicHexagon, WarOrPeace), then watched values
+   for clauses and counts (RotatingRostering).
+4. **Layer 3**, only if step 1 shows enough wakes to entailed constraints. Then fold ADR-0090 into
+   it.
+5. **Part 4, stage A**, if step 1 shows time lost to the order at failing fixpoints. Start with the
+   types whose sizes vary most: `AllDiffConstraint`, `LinearBoundConstraint`, `SumBoundConstraint`
+   and the tables. Then **stage B**, only if stage A's runs still show cost lost inside one entry's
+   drain.
+
+The steps are independent. Each can be accepted or dropped on its own measurement.
+
+## Rejected alternatives
+
+- **Passing exact events through every change set.** Every `Set<Variable<?>>` of changed variables
+  would become a map from variable to events: between passes, out of `narrow`, and from search into
+  the fixpoint. That is a broad change to signatures. Comparing with the start of the fixpoint is
+  equally sound, and a state that needs exact events keeps its last-seen domain.
+- **Dynamic conditions as a `mayPrune` call on every constraint.** Stateless types would have to
+  re-read their scope to decide, which is most of what `propagate` costs. Conditions belong where the
+  numbers they test are already kept: in the incremental state.
+- **Trailed passivation, as in the reference design.** jcsp has no trail; per-node state is
+  handed over (ADR-0085). A trail would be a second state mechanism, kept beside the one that
+  already undoes for free.
+- **One queue across every constraint from the start.** This gives the reference design's order
+  directly. But it discards the per-type batching: one filter cache, state key and queue per type,
+  and the worklist skipping types that nothing in their scope woke. Stage B reaches the same order
+  through an early yield, and only if stage A shows it is needed.
+- **Keeping priority per type.** This is today's order, and it can't separate a 2-term sum from an
+  811-term one. The sizes the probe recorded vary by two orders of magnitude within a type.
+- **Filtering at the type level only.** This would skip waking a whole type unless some event
+  matched. It saves one queue seeding per type, but the cost is in the calls per constraint, and
+  those are filtered anyway. It can be added if a profile shows types woken with empty queues.
