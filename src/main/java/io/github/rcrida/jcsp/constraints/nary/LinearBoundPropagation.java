@@ -8,6 +8,7 @@ import io.github.rcrida.jcsp.domains.NumericDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -36,14 +37,50 @@ final class LinearBoundPropagation {
     /** Orders numbers as {@code int}s, as the bounds derivation below reads them. */
     private static final Comparator<Number> BY_INT_VALUE = Comparator.comparingInt(Number::intValue);
 
+    /**
+     * The fewest terms a constraint keeps a {@link LinearBoundState} for: provisional, from too few
+     * sizes to place the crossover. See ADR-0085.
+     */
+    static final int MIN_STATEFUL_TERMS = 8;
+
     private LinearBoundPropagation() {}
 
     /**
-     * A constraint's variables in scope order with their integer coefficients at the same positions:
-     * fixed for the constraint's life, so built once rather than on every {@link #propagateInt}.
-     * Neither is ever written after construction.
+     * A constraint's variables in scope order with their integer coefficients and variable indices at
+     * the same positions: fixed for the constraint's life, so built once rather than on every {@link
+     * #propagateInt}. None is ever written after construction.
      */
-    record IntTerms<N extends Number>(List<Variable<N>> vars, int[] coeffs) {}
+    record IntTerms<N extends Number>(List<Variable<N>> vars, int[] coeffs, int[] indices) {
+        IntTerms {
+            assert coeffs.length == vars.size() : "a coefficient per variable";
+            assert ascending(indices) : "variables in ascending index order, as a scope is";
+        }
+
+        /** {@code vars}, which must be in ascending {@link Variable#getIndex()} order, as a scope is. */
+        IntTerms(List<Variable<N>> vars, int[] coeffs) {
+            this(vars, coeffs, vars.stream().mapToInt(Variable::getIndex).toArray());
+        }
+
+        private static boolean ascending(int[] indices) {
+            for (int i = 1; i < indices.length; i++) {
+                if (indices[i - 1] >= indices[i]) return false;
+            }
+            return true;
+        }
+
+        /** {@code variable}'s position, found by its index. */
+        int position(Variable<?> variable) {
+            return Arrays.binarySearch(indices, variable.getIndex());
+        }
+    }
+
+    /**
+     * Whether {@code operator} propagates from a {@link LinearBoundState}: those the bounds
+     * derivation serves. A disequality reads its scope only to find the last open term.
+     */
+    static boolean propagatesFromState(Operator operator) {
+        return BOUNDS_OPERATORS.contains(operator);
+    }
 
     /** Whether {@link #propagateInt} does anything for {@code operator}. */
     static boolean propagatesInt(Operator operator) {
@@ -105,70 +142,113 @@ final class LinearBoundPropagation {
     }
 
     static <N extends Number> Optional<Map<Variable<?>, Domain<?>>> propagateInt(
-            List<Variable<N>> vars, int[] coeffs, int bound, Operator operator,
-            Map<Variable<?>, Domain<?>> domains) {
+            IntTerms<N> terms, int bound, Operator operator, Map<Variable<?>, Domain<?>> domains) {
         if (operator == Operator.NEQ) {
-            return propagateNotEqual(vars, coeffs, bound, domains);
+            return propagateNotEqual(terms.vars(), terms.coeffs(), bound, domains);
         }
-        int n = vars.size();
-        int[] minContribs = new int[n];
-        int[] maxContribs = new int[n];
-        int[] domMins = new int[n];
-        int[] domMaxs = new int[n];
-        @SuppressWarnings("unchecked")
-        DiscreteDomain<N>[] doms = new DiscreteDomain[n];
+        return propagateFrom(terms, bound, operator, domains, initialState(terms, domains));
+    }
 
+    /** The state for {@code domains}, read from every term. */
+    @SuppressWarnings("unchecked")
+    static LinearBoundState initialState(IntTerms<?> terms, Map<Variable<?>, Domain<?>> domains) {
+        int n = terms.vars().size();
+        LinearBoundState state = new LinearBoundState(n);
         for (int i = 0; i < n; i++) {
-            @SuppressWarnings("unchecked")
-            DiscreteDomain<N> dom = (DiscreteDomain<N>) domains.get(vars.get(i));
-            doms[i] = dom;
-            int domMin = intMin(dom);
-            int domMax = intMax(dom);
-            domMins[i] = domMin;
-            domMaxs[i] = domMax;
-            minContribs[i] = coeffs[i] >= 0 ? coeffs[i] * domMin : coeffs[i] * domMax;
-            maxContribs[i] = coeffs[i] >= 0 ? coeffs[i] * domMax : coeffs[i] * domMin;
+            read(state, terms.coeffs()[i], i, (DiscreteDomain<? extends Number>) domains.get(terms.vars().get(i)));
+            state.totalMin += state.minContribs[i];
+            state.totalMax += state.maxContribs[i];
+            state.maxSpan = Math.max(state.maxSpan, span(state, i));
+            if (state.irregularTerms[i]) state.irregular++;
         }
+        return state;
+    }
 
-        int totalMin = 0, totalMax = 0;
-        for (int i = 0; i < n; i++) { totalMin += minContribs[i]; totalMax += maxContribs[i]; }
+    /** Brings {@code state} up to date with {@code variable}'s domain in {@code domains}. */
+    @SuppressWarnings("unchecked")
+    static void update(LinearBoundState state, IntTerms<?> terms, Variable<?> variable,
+                       Map<Variable<?>, Domain<?>> domains) {
+        int i = terms.position(variable);
+        int oldMin = state.minContribs[i];
+        int oldMax = state.maxContribs[i];
+        boolean wasIrregular = state.irregularTerms[i];
+        read(state, terms.coeffs()[i], i, (DiscreteDomain<? extends Number>) domains.get(variable));
+        state.totalMin += state.minContribs[i] - (long) oldMin;
+        state.totalMax += state.maxContribs[i] - (long) oldMax;
+        state.maxSpan = Math.max(state.maxSpan, span(state, i));
+        if (state.irregularTerms[i] != wasIrregular) state.irregular += wasIrregular ? -1 : 1;
+    }
 
+    /** Reads term {@code i}, with coefficient {@code coeff}, from {@code dom} into {@code state}. */
+    private static void read(LinearBoundState state, int coeff, int i, DiscreteDomain<? extends Number> dom) {
+        int domMin = intMin(dom);
+        int domMax = intMax(dom);
+        state.minContribs[i] = coeff >= 0 ? coeff * domMin : coeff * domMax;
+        state.maxContribs[i] = coeff >= 0 ? coeff * domMax : coeff * domMin;
+        state.irregularTerms[i] = Math.abs(coeff) != 1 || (long) domMax - domMin + 1 != dom.size();
+    }
+
+    private static long span(LinearBoundState state, int i) {
+        return (long) state.maxContribs[i] - state.minContribs[i];
+    }
+
+    /**
+     * {@link #propagateInt}, from a {@code state} that describes {@code domains}. A term's bounds
+     * narrow only if its span exceeds the slack between the bound and the sum's least (or greatest)
+     * total, so while {@link LinearBoundState#maxSpan} does not, no term is read at all; most calls
+     * are like that.
+     */
+    @SuppressWarnings("unchecked")
+    static <N extends Number> Optional<Map<Variable<?>, Domain<?>>> propagateFrom(
+            IntTerms<N> terms, int bound, Operator operator, Map<Variable<?>, Domain<?>> domains,
+            LinearBoundState state) {
+        long totalMin = state.totalMin;
+        long totalMax = state.totalMax;
         if ((operator == Operator.EQ  && (bound < totalMin || bound > totalMax)) ||
             (operator == Operator.LEQ && bound < totalMin) ||
             (operator == Operator.GEQ && bound > totalMax)) return Optional.empty();
 
+        // How far each term's contribution may rise above its least, and fall below its greatest.
+        long upSlack = operator != Operator.GEQ ? bound - totalMin : Long.MAX_VALUE;
+        long downSlack = operator != Operator.LEQ ? totalMax - bound : Long.MAX_VALUE;
+        long slack = Math.min(upSlack, downSlack);
+
+        List<Variable<N>> vars = terms.vars();
+        int[] coeffs = terms.coeffs();
         Map<Variable<?>, Domain<?>> updated = new HashMap<>();
-        for (int i = 0; i < n; i++) {
-            if (coeffs[i] == 0) continue;
-            DiscreteDomain<N> dom = doms[i];
-            int restMin = totalMin - minContribs[i];
-            int restMax = totalMax - maxContribs[i];
+        if (state.maxSpan > slack) {
+            long maxSpan = 0;
+            for (int i = 0; i < vars.size(); i++) {
+                long span = span(state, i);
+                maxSpan = Math.max(maxSpan, span);
+                if (span <= slack) continue;
+                long restMin = totalMin - state.minContribs[i];
+                long restMax = totalMax - state.maxContribs[i];
 
-            int newMin, newMax;
-            if (coeffs[i] > 0) {
-                newMax = (operator != Operator.GEQ) ? floorDiv(bound - restMin, coeffs[i]) : Integer.MAX_VALUE;
-                newMin = (operator != Operator.LEQ) ? ceilDiv(bound - restMax, coeffs[i])  : Integer.MIN_VALUE;
-            } else {
-                newMin = (operator != Operator.GEQ) ? ceilDiv(bound - restMin, coeffs[i])  : Integer.MIN_VALUE;
-                newMax = (operator != Operator.LEQ) ? floorDiv(bound - restMax, coeffs[i]) : Integer.MAX_VALUE;
+                long newMin, newMax;
+                if (coeffs[i] > 0) {
+                    newMax = (operator != Operator.GEQ) ? Math.floorDiv(bound - restMin, coeffs[i]) : Long.MAX_VALUE;
+                    newMin = (operator != Operator.LEQ) ? Math.ceilDiv(bound - restMax, coeffs[i])  : Long.MIN_VALUE;
+                } else {
+                    newMin = (operator != Operator.GEQ) ? Math.ceilDiv(bound - restMin, coeffs[i])  : Long.MIN_VALUE;
+                    newMax = (operator != Operator.LEQ) ? Math.floorDiv(bound - restMax, coeffs[i]) : Long.MAX_VALUE;
+                }
+
+                // A span over the slack puts a new bound strictly inside the domain's own, so a value goes.
+                DiscreteDomain<N> dom = (DiscreteDomain<N>) domains.get(vars.get(i));
+                DiscreteDomain<N> pruned = dom instanceof NumericDomain<?> numeric
+                        ? (DiscreteDomain<N>) numeric.withBounds(newMin, newMax)
+                        : deleteOutside(dom, newMin, newMax);
+                if (pruned.isEmpty()) return Optional.empty();
+                updated.put(vars.get(i), pruned);
             }
-
-            // Nothing lies outside the new bounds if they already contain the domain's own, which is most
-            // calls; skipping the scan below then saves boxing the whole domain into a list for no change.
-            if (newMin <= domMins[i] && newMax >= domMaxs[i]) continue;
-
-            // Past that guard the domain's own min or max is outside the new bounds, so at least one value goes.
-            DiscreteDomain<N> pruned = dom instanceof NumericDomain<?> numeric
-                    ? (DiscreteDomain<N>) numeric.withBounds(newMin, newMax)
-                    : deleteOutside(dom, newMin, newMax);
-            if (pruned.isEmpty()) return Optional.empty();
-            updated.put(vars.get(i), pruned);
+            state.maxSpan = maxSpan;
         }
 
         if (operator == Operator.EQ && SubsetSumCoveragePropagation.eligible(totalMin, totalMax)
-                && !boundsAreGac(vars, coeffs, domains, updated)) {
-            Optional<Map<Variable<?>, Domain<?>>> coverage =
-                    propagateSubsetSumCoverage(vars, coeffs, bound, minContribs, maxContribs, domains, updated);
+                && !(updated.isEmpty() ? state.irregular == 0 : boundsAreGac(vars, coeffs, domains, updated))) {
+            Optional<Map<Variable<?>, Domain<?>>> coverage = propagateSubsetSumCoverage(
+                    vars, coeffs, bound, state.minContribs, state.maxContribs, domains, updated);
             if (coverage.isEmpty()) return Optional.empty();
             updated.putAll(coverage.get());
         }
@@ -177,32 +257,19 @@ final class LinearBoundPropagation {
     }
 
     /**
-     * {@link Math#floorDiv(int, int)}, without dividing by a coefficient of {@code ±1}, as nearly
-     * every one is; the same results, {@code Integer.MIN_VALUE / -1}'s overflow included.
-     */
-    private static int floorDiv(int x, int coefficient) {
-        return coefficient == 1 ? x : coefficient == -1 ? -x : Math.floorDiv(x, coefficient);
-    }
-
-    /** As {@link #floorDiv}, for {@link Math#ceilDiv(int, int)}. */
-    private static int ceilDiv(int x, int coefficient) {
-        return coefficient == 1 ? x : coefficient == -1 ? -x : Math.ceilDiv(x, coefficient);
-    }
-
-    /**
      * {@code dom}'s smallest value as an {@code int}: the bound a {@link NumericDomain} already holds,
      * else one pass over its values. Streaming them costs a pipeline per call, which on a propagator run
      * this often was a third of the time on a linear-heavy problem.
      */
-    private static <N extends Number> int intMin(DiscreteDomain<N> dom) {
-        return dom instanceof NumericDomain<N> numeric
+    private static int intMin(DiscreteDomain<? extends Number> dom) {
+        return dom instanceof NumericDomain<?> numeric
                 ? numeric.getMin().intValue()
                 : Collections.min(dom.asCollection(), BY_INT_VALUE).intValue();
     }
 
     /** As {@link #intMin}, for the largest value. */
-    private static <N extends Number> int intMax(DiscreteDomain<N> dom) {
-        return dom instanceof NumericDomain<N> numeric
+    private static int intMax(DiscreteDomain<? extends Number> dom) {
+        return dom instanceof NumericDomain<?> numeric
                 ? numeric.getMax().intValue()
                 : Collections.max(dom.asCollection(), BY_INT_VALUE).intValue();
     }
@@ -212,7 +279,7 @@ final class LinearBoundPropagation {
      * domain that is not a {@link NumericDomain}, which {@link NumericDomain#withBounds} would narrow
      * without copying.
      */
-    private static <N extends Number> DiscreteDomain<N> deleteOutside(DiscreteDomain<N> dom, int min, int max) {
+    private static <N extends Number> DiscreteDomain<N> deleteOutside(DiscreteDomain<N> dom, long min, long max) {
         DiscreteDomain.Builder<N> builder = dom.toBuilder();
         for (N val : dom.toList()) {
             int v = val.intValue();

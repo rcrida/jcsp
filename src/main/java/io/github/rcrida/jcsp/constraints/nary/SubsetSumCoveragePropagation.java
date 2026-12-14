@@ -57,8 +57,8 @@ final class SubsetSumCoveragePropagation {
      *                  LinearBoundPropagation} already computes for its bounds pass)
      * @param totalMax the constraint's own achievable maximum sum
      */
-    static boolean eligible(int totalMin, int totalMax) {
-        long range = (long) totalMax - totalMin + 1;
+    static boolean eligible(long totalMin, long totalMax) {
+        long range = totalMax - totalMin + 1;
         return range <= MAX_REACHABLE_RANGE;
     }
 

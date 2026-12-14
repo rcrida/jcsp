@@ -75,3 +75,25 @@ instance decline, tables do below four variables, and a type none of whose insta
 runs exactly as before. Alternating builds, two runs each: `WarOrPeace-or-09` 4.8s → 3.5s, `CrosswordDesign-04-4-rom`
 3.5s → 2.6s, `Spot5-mini-0054` +3%, the rest within 2%; node counts unchanged on 73 of the 74 quick and perf instances
 and the other, `DiamondFree-60_mc22`, stops at the time limit.
+
+## Later: integer sums and linears
+
+`SumBoundConstraint` and `LinearBoundConstraint` with an integral bound under `EQ`, `LEQ` or `GEQ` keep each term's
+least and greatest contribution, their totals, and an upper bound on the largest span (`LinearBoundState`).
+Infeasibility then reads only the totals, and while no span can exceed the slack between the bound and a total, no term
+is read at all. Wide sums change few terms between calls: Takuzu 2.4 of 120, BlockModeling 28 of 650, Spot5 17 of 67,
+WarOrPeace 7 of 36.
+
+A sum keeps a state only from eight terms (`LinearBoundPropagation.MIN_STATEFUL_TERMS`). Alternating builds over
+main, three runs each, identical nodes throughout: `Takuzu-mini-120` 7.09s → 6.44s, `BlockModeling-transatlantic-02`
+7.42s → 6.61s, `Spot5-mini-0054` 14.82s → 13.99s, `WarOrPeace-or-09` 3.66s → 3.50s, `DiamondFree-60_mc22` unchanged
+and `MagicHexagon-05-0006` 9.64s → 10.00s (+1.6% without one slow run).
+
+The threshold is provisional. Keeping a state for every sum made `DiamondFree-60_mc22`, whose ~490,000 six-term sums
+never prune, 11.0s → 21.3s; nothing between seven and 36 terms was measured. Scope size is a proxy: a constraint's
+state is copied on its first call at each node, 1.1-3 calls per copy on these instances, so it pays where a scope is
+wide and few of its terms change. `MagicHexagon` is the case it misses: its sums of about eight terms run the
+subset-sum coverage pass, which reads every term anyway, on 95% of their calls. A gate on whether coverage can run would
+have to come from the domains, and its domains (`6..66`, unit coefficients) only open the gaps coverage needs during
+search, so the root domains would not tell. Placing the threshold properly would need call-weighted scope sizes and
+calls per node across the corpora, and a sweep of it on instances whose time is in sums of 8-35 terms.

@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.constraints.IncrementalPropagatable;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.domains.Domain;
@@ -28,7 +29,8 @@ import java.util.stream.Collectors;
  */
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true)
-public class SumBoundConstraint<N extends Number> extends UniformNaryConstraint<N> implements Propagatable {
+public class SumBoundConstraint<N extends Number> extends UniformNaryConstraint<N>
+        implements IncrementalPropagatable<LinearBoundState> {
     @Getter @NonNull private final N bound;
     @Getter @NonNull private final Operator operator;
     /** The scope and its unit coefficients for {@link LinearBoundPropagation#propagateInt}, built on first use. */
@@ -86,8 +88,12 @@ public class SumBoundConstraint<N extends Number> extends UniformNaryConstraint<
         return LinearBoundPropagation.propagatesInt(operator) ? propagateInt(domains) : Optional.of(Map.of());
     }
 
-    @SuppressWarnings({"unchecked"})
     private Optional<Map<Variable<?>, Domain<?>>> propagateInt(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        return LinearBoundPropagation.propagateInt(intTerms(), bound.intValue(), operator, domains);
+    }
+
+    @SuppressWarnings({"unchecked"})
+    private LinearBoundPropagation.IntTerms<N> intTerms() {
         LinearBoundPropagation.IntTerms<N> terms = intTerms.get();
         if (terms == null) {
             List<Variable<N>> vars = List.copyOf((Collection<Variable<N>>) (Collection<?>) getVariables());
@@ -96,7 +102,35 @@ public class SumBoundConstraint<N extends Number> extends UniformNaryConstraint<
             terms = new LinearBoundPropagation.IntTerms<>(vars, coeffs);
             intTerms.set(terms);
         }
-        return LinearBoundPropagation.propagateInt(terms.vars(), terms.coeffs(), bound.intValue(), operator, domains);
+        return terms;
+    }
+
+    /** An integral bound under {@link Operator#EQ}, {@link Operator#LEQ} or {@link Operator#GEQ}, over enough terms to pay. */
+    @Override
+    public boolean keepsState() {
+        return !(bound instanceof Double || bound instanceof Float)
+                && LinearBoundPropagation.propagatesFromState(operator)
+                && getVariables().size() >= LinearBoundPropagation.MIN_STATEFUL_TERMS;
+    }
+
+    @Override
+    public LinearBoundState initialState(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        return LinearBoundPropagation.initialState(intTerms(), domains);
+    }
+
+    @Override
+    public void update(@NonNull LinearBoundState state, @NonNull Variable<?> variable,
+                       @NonNull Map<Variable<?>, Domain<?>> domains) {
+        LinearBoundPropagation.update(state, intTerms(), variable, domains);
+    }
+
+    /** {@link #propagate}, from {@code state} when this constraint {@linkplain #keepsState keeps one}. */
+    @Override
+    public Optional<Map<Variable<?>, Domain<?>>> propagateFrom(@NonNull Map<Variable<?>, Domain<?>> domains,
+                                                                @NonNull LinearBoundState state) {
+        return keepsState()
+                ? LinearBoundPropagation.propagateFrom(intTerms(), bound.intValue(), operator, domains, state)
+                : propagate(domains);
     }
 
     @SuppressWarnings({"unchecked"})
