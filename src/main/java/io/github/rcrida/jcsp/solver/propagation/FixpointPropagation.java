@@ -411,10 +411,29 @@ public class FixpointPropagation {
             @NonNull ConstraintSatisfactionProblem csp, @NonNull Map<Variable<?>, Domain<?>> initialUpdates,
             @Nullable Set<Variable<?>> initialSeed, @NonNull SolverListener listener,
             @NonNull Statistics statistics, @NonNull Cancellation cancellation) {
+        // Without a seed every propagator runs, so the run can track events with nothing declared.
+        // With one, nothing says the propagators are at their fixpoint on csp, so it can't.
+        return applyFixpoint(csp, initialUpdates, initialSeed, initialSeed == null ? Set.of() : null,
+                listener, statistics, cancellation);
+    }
+
+    /**
+     * As {@link #applyFixpoint(ConstraintSatisfactionProblem, Map, Set, SolverListener, Statistics,
+     * Cancellation)}, for a caller that knows every propagator is at its fixpoint on {@code csp}'s
+     * domains, except over {@code declared}. The run then wakes a constraint only for a change that
+     * raises one of its {@linkplain io.github.rcrida.jcsp.constraints.Propagatable#wakeEvents wake
+     * events} (ADR-0091). {@code declared} must name every seed variable whose change a diff of
+     * {@code csp}'s domains doesn't show: one the caller narrowed in {@code csp} itself, or one in
+     * the scope of a constraint new to {@code csp}. Each wakes everything that watches it.
+     */
+    public Optional<ConstraintSatisfactionProblem> applyFixpoint(
+            @NonNull ConstraintSatisfactionProblem csp, @NonNull Map<Variable<?>, Domain<?>> initialUpdates,
+            @Nullable Set<Variable<?>> initialSeed, @Nullable Set<Variable<?>> declared,
+            @NonNull SolverListener listener, @NonNull Statistics statistics, @NonNull Cancellation cancellation) {
         log.debug("applyFixpoint");
         checkCancelled(statistics, cancellation);
         var worklist = new Worklist(propagators, coverageFor(csp), initialSeed);
-        return applyInPlace(csp, initialUpdates, worklist, observed(log.isDebugEnabled(), listener),
+        return applyInPlace(csp, initialUpdates, declared, worklist, observed(log.isDebugEnabled(), listener),
                 statistics, cancellation);
     }
 
@@ -437,10 +456,12 @@ public class FixpointPropagation {
      * a listener that cancels stops the fixpoint at once.
      */
     private Optional<ConstraintSatisfactionProblem> applyInPlace(
-            ConstraintSatisfactionProblem csp, Map<Variable<?>, Domain<?>> initialUpdates, Worklist worklist,
+            ConstraintSatisfactionProblem csp, Map<Variable<?>, Domain<?>> initialUpdates,
+            @Nullable Set<Variable<?>> declared, Worklist worklist,
             @Nullable SolverListener listener, Statistics statistics, Cancellation cancellation) {
         Map<Variable<?>, Domain<?>> updates = new VariableMap<>(initialUpdates);
-        var view = DomainOverlay.of(csp.getVariableDomains(), updates);
+        var view = declared == null ? DomainOverlay.of(csp.getVariableDomains(), updates)
+                : DomainOverlay.of(csp.getVariableDomains(), updates, declared);
         // applyFixpoint has checked the cancellation already, so checking after each pass, which a
         // cancellation may cut short with an incomplete narrowing, covers the pass that follows too.
         for (int i = worklist.next(); i >= 0; i = worklist.next()) {

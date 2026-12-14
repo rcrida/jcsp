@@ -2,6 +2,9 @@ package io.github.rcrida.jcsp.consistency.fixpoint;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.constraints.Operator;
+import io.github.rcrida.jcsp.constraints.Propagatable;
+import io.github.rcrida.jcsp.constraints.binary.AbsoluteDifferenceConstraint;
+import io.github.rcrida.jcsp.constraints.binary.BinaryNotEqualsConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryOffsetConstraint;
 import io.github.rcrida.jcsp.constraints.nary.CountConstraint;
 import io.github.rcrida.jcsp.constraints.nary.SumBoundConstraint;
@@ -11,14 +14,18 @@ import io.github.rcrida.jcsp.domains.DomainOverlay;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.domains.IntervalDomain;
 import io.github.rcrida.jcsp.variables.Variable;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mockingDetails;
+import static org.mockito.Mockito.spy;
 
 public class FixpointConsistencyTest {
     private final Variable.Factory variableFactory = new Variable.Factory();
@@ -218,5 +225,96 @@ public class FixpointConsistencyTest {
                 .build();
         var result = FixpointConsistency.of(SumBoundConstraint.class).applyWithReason(csp, Set.of(x));
         assertThat(result.isInfeasible()).isTrue();
+    }
+
+    @Test
+    void narrow_trackingEvents_wakesAConstraintOnlyForItsEvents() {
+        Variable<Integer> a = variableFactory.create("a"), b = variableFactory.create("b");
+        var notEquals = spy(BinaryNotEqualsConstraint.of(a, b));
+        var csp = ConstraintSatisfactionProblem.builder()
+                .variableDomain(a, IntRangeDomain.of(1, 3))
+                .variableDomain(b, IntRangeDomain.of(1, 3))
+                .constraint(notEquals)
+                .build();
+        var type = FixpointConsistency.of(BinaryNotEqualsConstraint.class);
+
+        // a lost a value but is not yet a single value, which is all that lets != prune.
+        assertThat(propagateCalls(type, csp, notEquals, a, IntRangeDomain.of(1, 2), Set.of())).isZero();
+        assertThat(propagateCalls(type, csp, notEquals, a, IntRangeDomain.of(1, 2), Set.of(a))).isOne();
+        assertThat(propagateCalls(type, csp, notEquals, a, IntRangeDomain.of(1, 2), null)).isOne();
+        assertThat(propagateCalls(type, csp, notEquals, a, IntRangeDomain.of(1, 1), Set.of())).isOne();
+
+        // A view that is no overlay over the problem's domains says nothing about where the run began.
+        long before = propagations(notEquals);
+        Map<Variable<?>, Domain<?>> plain = new HashMap<>(csp.getVariableDomains());
+        plain.put(a, IntRangeDomain.of(1, 2));
+        assertThat(type.narrow(csp, plain, plain, Set.of(a))).isPresent();
+        Map<Variable<?>, Domain<?>> updates = new HashMap<>(Map.of(a, IntRangeDomain.of(1, 2)));
+        DomainOverlay elsewhere = DomainOverlay.of(new HashMap<>(csp.getVariableDomains()), updates, Set.of());
+        assertThat(type.narrow(csp, elsewhere, updates, Set.of(a))).isPresent();
+        assertThat(propagations(notEquals) - before).isEqualTo(2);
+    }
+
+    @Test
+    void narrow_trackingEvents_wakesEachConstraintOverAVariableByItsOwnEvents() {
+        Variable<Integer> a = variableFactory.create("a"), b = variableFactory.create("b"),
+                c = variableFactory.create("c");
+        var apart = spy(AbsoluteDifferenceConstraint.of(a, b, Operator.NEQ, 1));
+        var near = spy(AbsoluteDifferenceConstraint.of(a, c, Operator.LEQ, 5));
+        var csp = ConstraintSatisfactionProblem.builder()
+                .variableDomain(a, IntRangeDomain.of(1, 3))
+                .variableDomain(b, IntRangeDomain.of(1, 3))
+                .variableDomain(c, IntRangeDomain.of(1, 3))
+                .constraint(apart)
+                .constraint(near)
+                .build();
+        var type = FixpointConsistency.of(AbsoluteDifferenceConstraint.class);
+
+        assertThat(propagateCalls(type, csp, apart, a, IntRangeDomain.of(1, 2), Set.of())).isZero();
+        assertThat(propagateCalls(type, csp, near, a, IntRangeDomain.of(1, 2), Set.of())).isOne();
+    }
+
+
+    @Test
+    void narrow_trackingEvents_stillUpdatesTheStateOfAConstraintItDidNotWake() {
+        Set<Variable<Integer>> terms = new LinkedHashSet<>();
+        var builder = ConstraintSatisfactionProblem.builder();
+        for (int i = 0; i < 8; i++) {
+            Variable<Integer> term = variableFactory.create("t" + i);
+            terms.add(term);
+            builder.variableDomain(term, IntRangeDomain.of(0, 9));
+        }
+        var sum = spy(SumBoundConstraint.of(terms, Operator.LEQ, 70));
+        var csp = builder.constraint(sum).build();
+        Variable<Integer> first = terms.iterator().next();
+
+        // Lowering a term's upper bound can't tighten a <= sum, so it isn't woken, but its state hears of it.
+        assertThat(propagateCalls(FixpointConsistency.of(SumBoundConstraint.class), csp, sum, first,
+                IntRangeDomain.of(0, 5), Set.of())).isZero();
+        assertThat(mockingDetails(sum).getInvocations().stream()
+                .filter(invocation -> invocation.getMethod().getName().equals("update"))
+                .map(invocation -> invocation.getArgument(1)))
+                .containsExactly(first);
+    }
+    /**
+     * How often {@code spied} propagates in one {@link FixpointConsistency#narrow} run after
+     * {@code variable} narrowed to {@code domain}: through a view that tracks events with
+     * {@code declared}, or one that doesn't when it is {@code null}.
+     */
+    private static long propagateCalls(FixpointConsistency<?> type, ConstraintSatisfactionProblem csp,
+                                       Propagatable spied, Variable<?> variable, Domain<?> domain,
+                                       @Nullable Set<Variable<?>> declared) {
+        Map<Variable<?>, Domain<?>> updates = new HashMap<>(Map.of(variable, domain));
+        DomainOverlay view = declared == null ? DomainOverlay.of(csp.getVariableDomains(), updates)
+                : DomainOverlay.of(csp.getVariableDomains(), updates, declared);
+        long before = propagations(spied);
+        assertThat(type.narrow(csp, view, updates, Set.of(variable))).isPresent();
+        return propagations(spied) - before;
+    }
+
+    private static long propagations(Propagatable spied) {
+        return mockingDetails(spied).getInvocations().stream()
+                .filter(invocation -> invocation.getMethod().getName().startsWith("propagate"))
+                .count();
     }
 }

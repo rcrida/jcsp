@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -89,5 +90,29 @@ class DomainOverlayTest {
         assertThat(overlay).containsOnly(
                 Map.entry(x, IntRangeDomain.of(2, 3)),
                 Map.entry(y, IntRangeDomain.of(4, 6)));
+    }
+
+    @Test
+    void eventsSinceBase_areAnyUnlessTracked() {
+        Variable<Integer> x = F.create("x"), y = F.create("y");
+        Map<Variable<?>, Domain<?>> updates = new HashMap<>(Map.of(x, IntRangeDomain.of(2, 5)));
+        DomainOverlay untracked = DomainOverlay.of(base(x, IntRangeDomain.of(1, 5), y, IntRangeDomain.of(1, 5)), updates);
+        assertThat(untracked.tracksEvents()).isFalse();
+        assertThat(untracked.eventsSinceBase(x)).isEqualTo(DomainEvent.ANY);
+    }
+
+    @Test
+    void eventsSinceBase_areTheDiffsExceptForDeclaredOrUnchangedVariables() {
+        Variable<Integer> x = F.create("x"), y = F.create("y"), z = F.create("z");
+        Map<Variable<?>, Domain<?>> base = base(x, IntRangeDomain.of(1, 5), y, IntRangeDomain.of(1, 5));
+        base.put(z, IntRangeDomain.of(1, 5));
+        Map<Variable<?>, Domain<?>> updates = new HashMap<>();
+        updates.put(x, IntRangeDomain.of(2, 5));
+        updates.put(y, IntRangeDomain.of(1, 4));
+        DomainOverlay overlay = DomainOverlay.of(base, updates, Set.of(y));
+        assertThat(overlay.tracksEvents()).isTrue();
+        assertThat(overlay.eventsSinceBase(x)).isEqualTo(DomainEvent.REMOVE | DomainEvent.MIN);
+        assertThat(overlay.eventsSinceBase(y)).isEqualTo(DomainEvent.ANY);
+        assertThat(overlay.eventsSinceBase(z)).isEqualTo(DomainEvent.ANY);
     }
 }

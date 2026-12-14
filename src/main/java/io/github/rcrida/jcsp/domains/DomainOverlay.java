@@ -26,16 +26,47 @@ public final class DomainOverlay extends AbstractMap<Variable<?>, Domain<?>> {
     private final Map<Variable<?>, Domain<?>> base;
     private final Map<Variable<?>, Domain<?>> updates;
     private @Nullable PropagatorStates runStates;
+    /** The variables whose change a diff against {@link #base} may not show, or {@code null} if unknown. */
+    private final @Nullable Set<Variable<?>> declared;
 
-    private DomainOverlay(Map<Variable<?>, Domain<?>> base, Map<Variable<?>, Domain<?>> updates) {
+    private DomainOverlay(Map<Variable<?>, Domain<?>> base, Map<Variable<?>, Domain<?>> updates,
+                          @Nullable Set<Variable<?>> declared) {
         this.base = base;
         this.updates = updates;
+        this.declared = declared;
     }
 
     /** View of {@code base} with {@code updates} layered over it; neither map is copied. */
     public static DomainOverlay of(@NonNull Map<Variable<?>, Domain<?>> base,
                                    @NonNull Map<Variable<?>, Domain<?>> updates) {
-        return new DomainOverlay(base, updates);
+        return new DomainOverlay(base, updates, null);
+    }
+
+    /**
+     * As {@link #of(Map, Map)}, for a fixpoint run that {@linkplain #tracksEvents tracks events}:
+     * every propagator is at its fixpoint on {@code base}, except over {@code declared}, the variables
+     * whose change a diff against {@code base} may not show.
+     */
+    public static DomainOverlay of(@NonNull Map<Variable<?>, Domain<?>> base,
+                                   @NonNull Map<Variable<?>, Domain<?>> updates,
+                                   @NonNull Set<Variable<?>> declared) {
+        return new DomainOverlay(base, updates, declared);
+    }
+
+    /** Whether {@link #eventsSinceBase} can be told apart from {@link DomainEvent#ANY}. */
+    public boolean tracksEvents() {
+        return declared != null;
+    }
+
+    /**
+     * The events a change to {@code variable} raised since {@code base}: {@link DomainEvent#ANY} when
+     * that can't be told, because this view {@linkplain #tracksEvents doesn't track events}, the
+     * variable is declared, or no change shows.
+     */
+    public int eventsSinceBase(@NonNull Variable<?> variable) {
+        if (declared == null || declared.contains(variable)) return DomainEvent.ANY;
+        int events = DomainEvent.between(base.get(variable), get(variable));
+        return events == 0 ? DomainEvent.ANY : events;
     }
 
     /** Whether this view layers its updates over exactly {@code domains}. */

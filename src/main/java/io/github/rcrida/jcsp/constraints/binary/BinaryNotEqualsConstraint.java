@@ -6,6 +6,7 @@ import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
 import io.github.rcrida.jcsp.constraints.nary.ValueSetNogoodConstraint;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.domains.DomainEvent;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.SuperBuilder;
@@ -69,6 +70,12 @@ public class BinaryNotEqualsConstraint<T> extends SymmetricBinaryConstraint<T> i
     @Override
     public String getRelation() {
         return getLeft() + " != " + getRight();
+    }
+
+    /** A side prunes the other only once it is a single value. */
+    @Override
+    public int wakeEvents(@NonNull Variable<?> variable) {
+        return DomainEvent.INSTANTIATE;
     }
 
     /**

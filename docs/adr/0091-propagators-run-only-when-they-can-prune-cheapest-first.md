@@ -1,6 +1,6 @@
 # 0091. Propagators run only when they can prune, cheapest first
 
-**Status**: Proposed
+**Status**: Accepted for layer 1; layers 2 and 3 and part 4 proposed
 
 ## Context
 
@@ -111,20 +111,22 @@ numeric lower bound rose), `MAX` (a numeric upper bound fell) and `INSTANTIATE` 
 a single value). Non-numeric domains raise only `REMOVE` and `INSTANTIATE`. The events are computed
 from `isSingleton`, `getMin` and `getMax` on the domains before and after.
 
-`Propagatable` gains `int wakeEvents(Variable<?> variable)`, which defaults to `REMOVE`, meaning any
-change. The initial overrides:
+`Propagatable` gains `int wakeEvents(Variable<?> variable)`, which defaults to `ANY`, every event.
+The overrides, the first two rows built in the first increment:
 
 | Type | Wake events |
 |---|---|
 | `BinaryNotEqualsConstraint`; `AbsoluteDifferenceConstraint` with `NEQ` | `INSTANTIATE` |
+| `SumBoundConstraint` / `LinearBoundConstraint` with `LEQ`/`LT` | `MIN` on a positive term, `MAX` on a negative one, none on a zero one (mirrored for `GEQ`/`GT`) |
+| the same with `NEQ` | `INSTANTIATE`: it acts once every term but one is fixed |
+| the same with `EQ` | `ANY`: subset-sum coverage reads interior values |
 | `BinaryComparatorConstraint` `x < y` / `x ≤ y` | `MIN` on `x`, `MAX` on `y` (mirrored for `>`) |
-| `SumBoundConstraint` / `LinearBoundConstraint` with `LEQ`/`LT` | `MIN` on a positive term, `MAX` on a negative one (mirrored for `GEQ`/`GT`) |
-| the same with `EQ` | `REMOVE`: subset-sum coverage reads interior values |
 | `RelationLogicConstraint` | `MIN \| MAX` on an ordering literal's variables; `REMOVE` on an `EQ`/`NEQ` value literal's |
 
-The mask is fixed per constraint and variable. `FixpointConsistency`'s incidence index stores it
-next to the constraint's position, and `ConstraintQueue.wake(variable, events)` queues a constraint
-only if `mask & events` is non-zero. The check is one `AND`.
+The mask is fixed per constraint and variable. `FixpointConsistency`'s filter cache stores it per
+variable, aligned with the incidence index's positions, and `ConstraintQueue.wake(variable, events)`
+queues a constraint only if `mask & events` is non-zero. The check is one `AND`. A type whose masks
+are all `ANY` stores none, and runs exactly as before.
 
 ### Layer 2: dynamic conditions held in node state (beyond the reference design)
 
@@ -221,7 +223,13 @@ Neither source needs a new parameter threaded through the code:
   `updates.putAll`, so the events are exact.
 - **When a run is seeded.** The run starts from `changedSinceLastRun`. Its events are computed by
   comparing each variable's domain in `csp`, which is where the fixpoint started, with its domain in
-  `view`.
+  `view`. That is sound only if every propagator is at its fixpoint on `csp`, which the caller must
+  say: `FixpointPropagation.applyFixpoint` takes a `declared` set, and `DomainOverlay` carries it.
+  - Only a search node's fixpoint (`Solver.propagationInference`) passes one, with `declared` set to
+    `alsoChanged`: its `csp` is the parent's converged problem.
+  - A seeded call that passes none, such as bisection's, wakes every constraint over a seed variable
+    with `ANY`, as before. A call with no seed wakes everything anyway, and tracks events only for
+    the changes made within the run.
   - Domains only narrow, so this gives a *superset* of the events since the propagator last ran.
     It can wake a constraint needlessly, but never miss one.
   - A layer-2 state that keeps its last-seen domain gets exact events whatever the seed says.
@@ -239,6 +247,11 @@ Neither source needs a new parameter threaded through the code:
    `changedSinceLastRun == null` already means "wake everything". So does any run without node
    state, which is any view that isn't an overlay over `csp`, including the learning path's
    `applyWithReason`.
+
+   The probe found that the same holds for a run that starts from a problem not at its fixpoint,
+   such as the root fixpoint after preprocessing narrowed domains outside it. MagicHexagon had 4
+   calls that pruned although a mask would have skipped them, all in such runs. Those runs pass no
+   seed, so they already wake everything.
 3. **A condition is never narrower than the pruning.** If a constraint is at its fixpoint, and a
    change neither raises one of its events nor passes its `wakes` test, then propagating it must
    narrow nothing. Equally, a passive constraint must narrow nothing and never fail. Each override
@@ -246,6 +259,11 @@ Neither source needs a new parameter threaded through the code:
    - start from random domains propagated to a fixpoint;
    - apply random changes that the override says not to wake for;
    - check that `propagate` returns no narrowing.
+
+   The same test checks the constraint's own narrowing. If its changes raise none of its events, it
+   isn't woken again, so a second `propagate` on its result must narrow nothing. A propagator that
+   isn't idempotent fails this, as `BinaryNotEqualsConstraint` would if instantiating one side did
+   not raise `INSTANTIATE`.
 
    A condition that is too narrow doesn't produce wrong solutions, because assignments are still
    checked, but it weakens the fixpoint. That shows up as changed node counts, which the corpus
@@ -277,6 +295,46 @@ the instances it targets.
    drain.
 
 The steps are independent. Each can be accepted or dropped on its own measurement.
+
+## Evidence
+
+### Step 1: the probe
+
+Two sweeps of the 6.6.0 profile set. The first timed every call a proposed condition would skip,
+summed per instance:
+
+| Instance | Skipped by a static mask | Other |
+|---|---|---|
+| BlockedQueens-50 | 2,840 ms (`AbsoluteDifferenceConstraint` `≠`) | |
+| DiamondFree-60 | 1,530 ms (sums; none of them pruned) | entailed 323 ms |
+| Coloring-lei450-15a | 809 ms (`≠`) | entailed 146 ms |
+| RoomMate-sr0700 | 362 ms | |
+| Spot5-mini-0054 | 234 ms | threshold 56 ms |
+
+- **Thresholds (layer 2):** at most 62 ms on any instance.
+- **Entailment (layer 3):** small wherever it could be measured.
+- **The order of calls (part 4):** the time spent in a dearer class before the call that failed a
+  node bounds what reordering could save. It was 35–64% of the run on many instances: Peg 63%,
+  Calvin 64%, AlmostMagic 52%, MagicHexagon 51%, Spot5 50%, Fischer 47%. That is an upper bound. The
+  second sweep replayed each failing constraint on the fixpoint's starting domains, and few failed
+  there. That gives a lower bound: BlockedQueens 4.2%, RotatingRostering 2.1%, about 0 elsewhere.
+  Only a real reorder can settle where between 0–4% and 35–64% the saving lies.
+
+The probe's timer adds its own cost to every call, which inflates the shares of 20–30 ns calls.
+
+### Step 2: layer 1, first increment
+
+The first increment covers `≠` and the sum and linear masks. It was compared with its parent commit
+on interleaved runs, 3 each, with the seed fixed:
+
+| Instance | Before | After | Change | Nodes |
+|---|---|---|---|---|
+| BlockedQueens-50 | 17.45 s | 13.32 s | −24% | 234,703, identical |
+| Coloring-lei450-15a | 7.96 s | 6.79 s | −15% | 168,620, identical |
+| DiamondFree-60 | 11.02 s | 8.82 s | −20% | 20,761, identical |
+
+Across the finished (83) and tree (10) sweeps, every instance's result, solution check and node
+count was identical to the parent's.
 
 ## Rejected alternatives
 

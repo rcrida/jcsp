@@ -8,6 +8,7 @@ import io.github.rcrida.jcsp.constraints.nary.GroundNogoodConstraint;
 import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
 import io.github.rcrida.jcsp.constraints.nary.ValueSetNogoodConstraint;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.domains.DomainEvent;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.SuperBuilder;
@@ -69,6 +70,12 @@ public class AbsoluteDifferenceConstraint<N extends Number> extends BinaryConstr
     @Override
     public String getRelation() {
         return String.format("|%s - %s| %s %s", getLeft(), getRight(), operator.symbol, bound);
+    }
+
+    /** As a disequality, a side prunes the other only once it is a single value; otherwise any change. */
+    @Override
+    public int wakeEvents(@NonNull Variable<?> variable) {
+        return operator == Operator.NEQ ? DomainEvent.INSTANTIATE : DomainEvent.ANY;
     }
 
     @Override

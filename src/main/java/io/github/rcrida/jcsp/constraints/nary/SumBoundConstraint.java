@@ -70,6 +70,12 @@ public class SumBoundConstraint<N extends Number> extends UniformNaryConstraint<
         };
     }
 
+    /** By {@code operator}, every term having coefficient 1; see {@link LinearBoundPropagation#wakeEvents}. */
+    @Override
+    public int wakeEvents(@NonNull Variable<?> variable) {
+        return LinearBoundPropagation.wakeEvents(operator, 1);
+    }
+
     /**
      * Bounds propagation: for each variable, tightens its domain to the range of values that
      * could still participate in a satisfying sum, given the current domains of all other variables.

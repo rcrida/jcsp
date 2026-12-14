@@ -112,7 +112,7 @@ public interface Solver {
                         Set<Variable<?>> narrowed = assigned.equals(problem.getVariableDomains().get(variable))
                                 ? Set.of() : Set.of(variable);
                         return fixpointPropagation.applyFixpoint(problem, Map.of(variable, assigned),
-                                seed(narrowed, alsoChanged),
+                                seed(narrowed, alsoChanged), alsoChanged,
                                 assignment.listener(), assignment.getStatistics(), assignment.cancellation());
                     }
                     // MAC's narrowings go to the fixpoint as updates over `problem`, not as the problem
@@ -125,6 +125,7 @@ public interface Solver {
                             macUpdates.put(changed, afterMac.getVariableDomains().get(changed));
                         }
                         return fixpointPropagation.applyFixpoint(problem, macUpdates, seed(narrowed, alsoChanged),
+                                alsoChanged,
                                 assignment.listener(), assignment.getStatistics(), assignment.cancellation());
                     });
                 }

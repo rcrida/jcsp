@@ -4,6 +4,7 @@ import io.github.rcrida.jcsp.constraints.NumericBounds;
 import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.domains.DomainEvent;
 import io.github.rcrida.jcsp.domains.NumericDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 
@@ -80,6 +81,21 @@ final class LinearBoundPropagation {
      */
     static boolean propagatesFromState(Operator operator) {
         return BOUNDS_OPERATORS.contains(operator);
+    }
+
+    /**
+     * The {@linkplain DomainEvent events} on a term with {@code coefficient} that can let a sum under
+     * {@code operator} prune. An inequality reads only the side of each term that bounds the sum's
+     * least (or greatest) total, so only that side moving can tighten another term; a disequality acts
+     * once every term but one is fixed. Equality reads values for its coverage pass, so any change.
+     */
+    static int wakeEvents(Operator operator, double coefficient) {
+        return switch (operator) {
+            case EQ -> DomainEvent.ANY;
+            case NEQ -> DomainEvent.INSTANTIATE;
+            case LEQ, LT -> coefficient > 0 ? DomainEvent.MIN : coefficient < 0 ? DomainEvent.MAX : 0;
+            case GEQ, GT -> coefficient > 0 ? DomainEvent.MAX : coefficient < 0 ? DomainEvent.MIN : 0;
+        };
     }
 
     /** Whether {@link #propagateInt} does anything for {@code operator}. */

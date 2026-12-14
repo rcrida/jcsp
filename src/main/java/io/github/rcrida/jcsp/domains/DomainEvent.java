@@ -1,0 +1,41 @@
+package io.github.rcrida.jcsp.domains;
+
+import org.jspecify.annotations.NonNull;
+
+/**
+ * The ways a domain can narrow, as bits of an {@code int} mask: what a change to a variable raises,
+ * and what a propagator {@linkplain io.github.rcrida.jcsp.constraints.Propagatable#wakeEvents is woken
+ * by}. Every change raises {@link #REMOVE}; the others refine it.
+ */
+public final class DomainEvent {
+    /** Some value was removed. Raised by every change. */
+    public static final int REMOVE = 1;
+    /** A numeric domain's lower bound rose. */
+    public static final int MIN = 2;
+    /** A numeric domain's upper bound fell. */
+    public static final int MAX = 4;
+    /** The domain became a single value. */
+    public static final int INSTANTIATE = 8;
+    /** Every event: what any change can raise. */
+    public static final int ANY = REMOVE | MIN | MAX | INSTANTIATE;
+
+    private DomainEvent() {}
+
+    /**
+     * The events raised by narrowing {@code before} to {@code after}: none when they are the same
+     * object. A different but equal object raises {@link #REMOVE}, which over-reports and never
+     * under-reports.
+     */
+    public static int between(@NonNull Domain<?> before, @NonNull Domain<?> after) {
+        if (before == after) return 0;
+        if (after.isEmpty()) return ANY;
+        int events = REMOVE;
+        if (after.isSingleton() && !before.isSingleton()) events |= INSTANTIATE;
+        if (after instanceof NumericDomain<?> narrowed) {
+            var wider = (NumericDomain<?>) before;   // a narrowing keeps its domain's kind
+            if (narrowed.getMin().doubleValue() > wider.getMin().doubleValue()) events |= MIN;
+            if (narrowed.getMax().doubleValue() < wider.getMax().doubleValue()) events |= MAX;
+        }
+        return events;
+    }
+}

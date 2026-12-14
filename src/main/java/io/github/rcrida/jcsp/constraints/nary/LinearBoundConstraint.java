@@ -58,6 +58,12 @@ public class LinearBoundConstraint<N extends Number> extends NaryConstraint
         return operator.compare(weightedSum(assignment), bound);
     }
 
+    /** By {@code operator} and the sign of {@code variable}'s coefficient; see {@link LinearBoundPropagation#wakeEvents}. */
+    @Override
+    public int wakeEvents(@NonNull Variable<?> variable) {
+        return LinearBoundPropagation.wakeEvents(operator, coefficients.get(variable).doubleValue());
+    }
+
     /**
      * Bounds propagation for weighted sums. For each variable {@code v_i} with coefficient {@code c_i},
      * computes the tightest domain bounds consistent with the constraint given the current domains of

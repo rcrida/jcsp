@@ -2,6 +2,7 @@ package io.github.rcrida.jcsp.constraints;
 
 import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.domains.DomainEvent;
 import io.github.rcrida.jcsp.solver.propagation.FixpointPropagation;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
@@ -71,6 +72,18 @@ public interface Propagatable {
      */
     default Optional<NogoodConstraint> explainInfeasible(Map<Variable<?>, Domain<?>> domains) {
         return Optional.empty();
+    }
+
+    /**
+     * The {@linkplain DomainEvent domain events} on {@code variable} that can let this constraint
+     * prune: from domains this constraint is at its fixpoint on, a change to {@code variable} that
+     * raises none of them must leave {@link #propagate} narrowing nothing. That includes this
+     * constraint's own narrowing: whatever it changes without raising one of its events, a second
+     * call must not narrow further. The default, {@link DomainEvent#ANY}, wakes it on every change.
+     * See ADR-0091.
+     */
+    default int wakeEvents(@NonNull Variable<?> variable) {
+        return DomainEvent.ANY;
     }
 
     /**

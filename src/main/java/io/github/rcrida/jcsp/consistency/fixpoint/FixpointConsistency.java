@@ -5,6 +5,7 @@ import io.github.rcrida.jcsp.consistency.ConsistencyResult;
 import io.github.rcrida.jcsp.consistency.ConstraintConsistency;
 import io.github.rcrida.jcsp.consistency.node.NodeConsistency;
 import io.github.rcrida.jcsp.constraints.unary.UnaryConstraint;
+import io.github.rcrida.jcsp.domains.DomainEvent;
 import io.github.rcrida.jcsp.domains.DomainOverlay;
 import io.github.rcrida.jcsp.domains.PropagatorState;
 import io.github.rcrida.jcsp.domains.PropagatorStates;
@@ -61,10 +62,14 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
      * {@link Propagatable} references, so {@link ConstraintQueue} can track membership in a {@link
      * BitSet} keyed on those positions -- see its own Javadoc for why that replaced an
      * {@link java.util.IdentityHashMap}-backed {@link Set}.
+     * <p>
+     * {@code wakeMasks}, per {@link Variable#getIndex()}, holds each position's {@linkplain
+     * Propagatable#wakeEvents wake events} for that variable, in {@code indicesByVariable}'s order;
+     * {@code null} if every one is {@link DomainEvent#ANY}.
      */
     private record FilterCache<C>(Set<Constraint> source, List<C> filtered, IncidenceIndex indicesByVariable,
                                   PropagatorStates.@Nullable Key<PropagatorState> stateKey,
-                                  boolean @Nullable [] keepsState) {}
+                                  boolean @Nullable [] keepsState, int @Nullable [][] wakeMasks) {}
 
     public static <C extends Constraint & Propagatable> FixpointConsistency<C> of(Class<C> constraintType) {
         return new FixpointConsistency<>(constraintType);
@@ -135,9 +140,38 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
         boolean[] keepsState = keepsState(filtered);
         PropagatorStates.Key<PropagatorState> stateKey = keepsState == null ? null
                 : new PropagatorStates.Key<>(csp.propagatorStatesOwner(), constraintType, filtered.size());
-        FilterCache<C> fresh = new FilterCache<>(source, filtered, indicesByVariable, stateKey, keepsState);
+        FilterCache<C> fresh = new FilterCache<>(source, filtered, indicesByVariable, stateKey, keepsState,
+                wakeMasks(filtered, indicesByVariable));
         holder.set(fresh);
         return fresh;
+    }
+
+    /**
+     * Per variable index, the wake events of each position {@code index} lists for that variable;
+     * {@code null} if every one is {@link DomainEvent#ANY}, so that a type that declares none
+     * pays nothing for them.
+     */
+    private static int @Nullable [][] wakeMasks(List<? extends Propagatable> filtered, IncidenceIndex index) {
+        int[][] masks = null;
+        for (Variable<?> variable : index.variables()) {
+            int[] positions = index.positionsOf(variable);
+            int[] events = new int[positions.length];
+            boolean narrower = false;
+            for (int i = 0; i < positions.length; i++) {
+                events[i] = filtered.get(positions[i]).wakeEvents(variable);
+                narrower |= events[i] != DomainEvent.ANY;
+            }
+            if (!narrower) continue;
+            if (masks == null) masks = new int[lastIndex(index) + 1][];
+            masks[variable.getIndex()] = events;
+        }
+        return masks;
+    }
+
+    private static int lastIndex(IncidenceIndex index) {
+        int last = -1;
+        for (Variable<?> variable : index.variables()) last = Math.max(last, variable.getIndex());
+        return last;
     }
 
     /**
@@ -252,7 +286,9 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
                 inherited = csp.getPropagatorStates();
             }
         }
-        ConstraintQueue<C> queue = new ConstraintQueue<>(cache, changedSinceLastRun, run != null);
+        DomainOverlay tracking = cache.wakeMasks() != null && view instanceof DomainOverlay overlay
+                && overlay.isOver(csp.getVariableDomains()) && overlay.tracksEvents() ? overlay : null;
+        ConstraintQueue<C> queue = new ConstraintQueue<>(cache, changedSinceLastRun, run != null, tracking);
         Set<Variable<?>> changed = new HashSet<>();
         for (int index = queue.pollIndex(); index >= 0; index = queue.pollIndex()) {
             C constraint = cache.filtered().get(index);
@@ -263,10 +299,29 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
                 return Optional.empty();
             }
             var narrowed = result.get();
-            if (!narrowed.isEmpty()) {
+            if (narrowed.isEmpty()) continue;
+            if (tracking == null) {
                 updates.putAll(narrowed);
                 changed.addAll(narrowed.keySet());
                 queue.wake(narrowed.keySet());
+            } else {
+                for (var entry : narrowed.entrySet()) {
+                    Variable<?> variable = entry.getKey();
+                    int events = DomainEvent.between(view.get(variable), entry.getValue());
+                    updates.put(variable, entry.getValue());
+                    changed.add(variable);
+                    queue.wake(variable, events);
+                }
+            }
+        }
+        // A constraint whose wake-ups were all skipped has changes it was never told of: its state goes
+        // on to the next run, so it must hear of them now (ADR-0091, invariant 1).
+        if (run != null) {
+            for (int index : queue.skippable()) {
+                List<Variable<?>> pending = queue.takePending(index);
+                if (!pending.isEmpty()) {
+                    updatedState(cache.filtered().get(index), key, index, run, inherited, pending, view);
+                }
             }
         }
         log.debug("{}: fixpoint reached", name);
@@ -283,6 +338,19 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
             Propagatable constraint, PropagatorStates.Key<PropagatorState> key, int index,
             PropagatorStates run, @Nullable PropagatorStates inherited, List<Variable<?>> pending,
             Map<Variable<?>, Domain<?>> view) {
+        PropagatorState state = updatedState(constraint, key, index, run, inherited, pending, view);
+        return ((IncrementalPropagatable<PropagatorState>) constraint).propagateFrom(view, state);
+    }
+
+    /**
+     * {@code constraint}'s state in {@code run}, begun as {@link #propagateFromState} describes and
+     * brought up to date with {@code pending}.
+     */
+    @SuppressWarnings("unchecked")   // the key exists only for an IncrementalPropagatable type
+    private static PropagatorState updatedState(
+            Propagatable constraint, PropagatorStates.Key<PropagatorState> key, int index,
+            PropagatorStates run, @Nullable PropagatorStates inherited, List<Variable<?>> pending,
+            Map<Variable<?>, Domain<?>> view) {
         var incremental = (IncrementalPropagatable<PropagatorState>) constraint;
         PropagatorState state = run.get(key, index);
         if (state == null) {
@@ -291,7 +359,7 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
             run.put(key, index, state);
         }
         for (Variable<?> variable : pending) incremental.update(state, variable, view);
-        return incremental.propagateFrom(view, state);
+        return state;
     }
 
     /**
@@ -388,8 +456,16 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
          */
         private final int[] queue;
         private final BitSet queued;
-        /** Per position, the variables that woke it since it was last polled; {@code null} when not tracked. */
+        /**
+         * Per position, the variables that changed in its scope since it was last polled, whether or not
+         * they woke it; {@code null} when not tracked.
+         */
         private final List<Variable<?>> @Nullable [] pending;
+        /**
+         * The positions whose {@link #pending} list was begun by a wake that may have skipped them: the
+         * only ones a list can be left in once the queue drains, so the flush visits only those.
+         */
+        private final List<Integer> skippable = new ArrayList<>();
         private int head;
         private int tail;
         private int size;
@@ -405,6 +481,16 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
          */
         @SuppressWarnings("unchecked")
         ConstraintQueue(FilterCache<C> cache, @Nullable Set<Variable<?>> changed, boolean trackPending) {
+            this(cache, changed, trackPending, null);
+        }
+
+        /**
+         * As {@link #ConstraintQueue(FilterCache, Set, boolean)}, waking each constraint only for the
+         * events {@code tracking} gives each variable in {@code changed}, when it isn't {@code null}.
+         */
+        @SuppressWarnings("unchecked")
+        ConstraintQueue(FilterCache<C> cache, @Nullable Set<Variable<?>> changed, boolean trackPending,
+                        @Nullable DomainOverlay tracking) {
             this.cache = cache;
             int count = cache.filtered().size();
             this.queue = new int[count];
@@ -415,7 +501,9 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
                 queued.set(0, count);
                 size = count;
             } else {
-                wake(changed);
+                for (Variable<?> variable : changed) {
+                    wake(variable, tracking == null ? DomainEvent.ANY : tracking.eventsSinceBase(variable));
+                }
             }
         }
 
@@ -446,20 +534,41 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
         }
 
         void wake(Set<Variable<?>> narrowed) {
-            for (Variable<?> variable : narrowed) {
-                for (int index : cache.indicesByVariable().positionsOf(variable)) {
-                    if (pending != null && cache.keepsState()[index]) {
-                        if (pending[index] == null) pending[index] = new ArrayList<>(4);
-                        pending[index].add(variable);
+            for (Variable<?> variable : narrowed) wake(variable, DomainEvent.ANY);
+        }
+
+        /**
+         * Queues each constraint over {@code variable} whose {@linkplain Propagatable#wakeEvents wake
+         * events} include one of {@code events}, and records the variable as pending for every one
+         * that keeps a state, queued or not.
+         */
+        void wake(Variable<?> variable, int events) {
+            int[] positions = cache.indicesByVariable().positionsOf(variable);
+            if (positions.length == 0) return;
+            // Events narrower than ANY come only from a run that tracks them, which it does only with masks.
+            int[] masks = events == DomainEvent.ANY ? null : cache.wakeMasks()[variable.getIndex()];
+            for (int k = 0; k < positions.length; k++) {
+                int index = positions[k];
+                if (pending != null && cache.keepsState()[index]) {
+                    if (pending[index] == null) {
+                        pending[index] = new ArrayList<>(4);
+                        if (masks != null) skippable.add(index);
                     }
-                    if (!queued.get(index)) {
-                        queued.set(index);
-                        queue[tail] = index;
-                        if (++tail == queue.length) tail = 0;
-                        size++;
-                    }
+                    pending[index].add(variable);
+                }
+                if (masks != null && (masks[k] & events) == 0) continue;
+                if (!queued.get(index)) {
+                    queued.set(index);
+                    queue[tail] = index;
+                    if (++tail == queue.length) tail = 0;
+                    size++;
                 }
             }
+        }
+
+        /** The positions {@link #skippable} lists, possibly repeated. */
+        List<Integer> skippable() {
+            return skippable;
         }
     }
 
