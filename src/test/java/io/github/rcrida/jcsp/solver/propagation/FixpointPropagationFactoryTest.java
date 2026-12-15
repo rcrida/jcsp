@@ -4,10 +4,12 @@ import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.control.Statistics;
 import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.constraints.binary.BinaryComparatorConstraint;
+import io.github.rcrida.jcsp.constraints.nary.AllDiffConstraint;
 import io.github.rcrida.jcsp.constraints.nary.GroundNogoodConstraint;
 import io.github.rcrida.jcsp.constraints.nary.SumBoundConstraint;
 import io.github.rcrida.jcsp.consistency.ConstraintConsistency;
 import io.github.rcrida.jcsp.consistency.arc.AC3;
+import io.github.rcrida.jcsp.consistency.fixpoint.FixpointConsistency;
 import io.github.rcrida.jcsp.consistency.fixpoint.NogoodFixpointConsistency;
 import io.github.rcrida.jcsp.control.Cancellation;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
@@ -15,6 +17,7 @@ import io.github.rcrida.jcsp.search.listener.SolverListener;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -158,5 +161,59 @@ public class FixpointPropagationFactoryTest {
         var viaFull = FixpointPropagation.FULL.applyFixpoint(csp, null, SolverListener.NONE, new Statistics(), Cancellation.NEVER);
 
         assertThat(viaFiltered).isEqualTo(viaFull);
+    }
+
+    @Test
+    void forProblem_runsALargeAllDiffAfterTheCheapPropagatorsAndASmallOneInItsPlace() {
+        var builder = ConstraintSatisfactionProblem.builder();
+        Set<Variable<Integer>> small = variables(builder, "small", 3);
+        Set<Variable<Integer>> large = variables(builder, "large", 16);
+        var csp = builder
+                .allDiffConstraint(small)
+                .allDiffConstraint(large)
+                .constraint(SumBoundConstraint.of(small, Operator.LEQ, 30))
+                .build();
+
+        assertThat(FixpointPropagation.Factory.INSTANCE.forProblem(csp, false).getPropagators())
+                .extracting(Object::toString)
+                .containsSubsequence(
+                        "FixpointConsistency(AllDiffConstraint, cost classes ..0)",
+                        "FixpointConsistency(SumBoundConstraint)",
+                        "FixpointConsistency(AllDiffConstraint, cost classes 1..)")
+                .doesNotContain("FixpointConsistency(AllDiffConstraint)");
+    }
+
+    @Test
+    void forProblem_keepsATypeInOneClassWholeButRunsItAtThatClass() {
+        var builder = ConstraintSatisfactionProblem.builder();
+        Set<Variable<Integer>> large = variables(builder, "large", 16);
+        var csp = builder
+                .allDiffConstraint(large)
+                .constraint(SumBoundConstraint.of(large, Operator.LEQ, 300))
+                .build();
+
+        assertThat(FixpointPropagation.Factory.INSTANCE.forProblem(csp, false).getPropagators())
+                .extracting(Object::toString)
+                .containsSubsequence("FixpointConsistency(SumBoundConstraint)", "FixpointConsistency(AllDiffConstraint)");
+        assertThat(FixpointConsistency.of(AllDiffConstraint.class).byCostClass(csp))
+                .containsExactly(FixpointConsistency.of(AllDiffConstraint.class));
+    }
+
+    @Test
+    void costClass_ofATypeWithNoConstraintsIsTheDefault() {
+        Variable<Integer> x = F.create("lonex");
+        var csp = ConstraintSatisfactionProblem.builder().variableDomain(x, IntRangeDomain.of(1, 5)).build();
+        assertThat(FixpointConsistency.of(AllDiffConstraint.class).costClass(csp)).isZero();
+    }
+
+    private Set<Variable<Integer>> variables(ConstraintSatisfactionProblem.ConstraintSatisfactionProblemBuilder builder,
+                                             String prefix, int count) {
+        Set<Variable<Integer>> vars = new LinkedHashSet<>();
+        for (int i = 0; i < count; i++) {
+            Variable<Integer> variable = F.create(prefix + i);
+            builder.variableDomain(variable, IntRangeDomain.of(0, 20));
+            vars.add(variable);
+        }
+        return vars;
     }
 }

@@ -36,6 +36,14 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
     private static final Object[] NO_MATCHING = new Object[0];
 
     /**
+     * The scope from which an AllDiff waits for the cheap propagators: a matching over 16 or more
+     * variables costs several microseconds a call, where a sum or table that would fail the node
+     * first costs a fraction of one. A smaller one, cheap and the first to fix an ordering others
+     * depend on, keeps its place. Provisional: 7 measured better early and 16 better late (ADR-0091).
+     */
+    static final int DEAR_SCOPE = 16;
+
+    /**
      * The value each variable had in the last maximum matching {@link #propagate} found, by
      * position in {@link #getVariables()}, or {@code null} where it had none: the next {@link
      * #propagate} starts from it, since a search node narrows only a few domains. Only a hint --
@@ -63,6 +71,12 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
     @Override
     public String getRelation() {
         return "AllDiff";
+    }
+
+    /** {@code 1} from {@link #DEAR_SCOPE} variables, so a large matching runs after the cheap propagators. */
+    @Override
+    public int costClass() {
+        return getVariables().size() >= DEAR_SCOPE ? 1 : 0;
     }
 
     @Override

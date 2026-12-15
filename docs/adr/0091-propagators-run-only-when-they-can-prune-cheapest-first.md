@@ -1,6 +1,6 @@
 # 0091. Propagators run only when they can prune, cheapest first
 
-**Status**: Accepted for layer 1; layers 2 and 3 and part 4 proposed
+**Status**: Accepted for layer 1 and part 4 stage A; layers 2 and 3 and stage B proposed
 
 ## Context
 
@@ -194,16 +194,18 @@ passing `update` the new domain, which it already gets.
 Today the worklist runs the lowest-indexed pending entry of `PROPAGATORS` (ADR-0024), so priority is
 per type. This part gives each constraint its own priority, in two stages.
 
-- **Cost classes from size.** `Propagatable` gains `int costClass()`. A type overrides it with its
-  own complexity applied to the constraint's size: scope, domain sizes or tuple count, whichever its
-  `propagate` scales with. The estimate is bucketed by powers of two, so the number of classes follows
-  the problem rather than a fixed list. The default puts every constraint in its type's place in
-  today's order, so a type that declares nothing is scheduled as now.
-- **Stage A: classes as worklist entries.** When the filtered list is built, a type's constraints
-  are split by class. Each (type, class) pair becomes its own entry in `FixpointPropagation`'s
-  worklist, with its own filter cache, state key and queue. Entries are ordered by class, then by
-  today's type order. AC3 and the nogood pass keep their places at the end (ADR-0024). Each entry
-  still runs to its own fixpoint, so the per-type machinery is unchanged.
+- **Cost classes.** `Propagatable` gains `int costClass()`, `0` by default. A type raises it for a
+  constraint dear enough to wait until the cheap ones have pruned or failed the node, judged from
+  what its `propagate` scales with: scope, domain sizes or tuple count. Classes are relative, not an
+  estimate of time: entries run by ascending class, and in today's order within one, so a type that
+  declares nothing is scheduled as now.
+- **Stage A: classes as worklist entries.** `FixpointPropagation.Factory.forProblem` splits a type
+  whose constraints fall in more than one class into one `FixpointConsistency` entry per class, each
+  with its own filter cache, state key and queue. Entries are ordered by class, then by today's type
+  order. AC3 and the nogood pass keep their places at the end (ADR-0024). Each entry still runs to
+  its own fixpoint, so the per-type machinery is unchanged. An entry covers a range of classes, and
+  the ranges cover every class, so a constraint that only a sub-problem materializes, with a class
+  the root lacked, still falls in exactly one entry.
 - **Stage B: yield to a cheaper entry.** This stage goes ahead only if stage A's measurement shows
   that cost is lost while a type drains its own queue. An entry then stops after each call when a
   cheaper entry is pending, and leaves its remaining constraints queued. That is the reference
@@ -381,6 +383,56 @@ probe never attributed to it.
 
 Across the finished (83) and tree (10) sweeps, every instance's result, solution check and node
 count was identical to the comparator increment's.
+
+### Step 5: part 4, stage A
+
+**Is the order worth changing?** The probe's 35–64% upper bound turned out to be mostly variance
+between calls of one type and size, which no static class can reorder. PegSolitaire, for instance, is
+all tables of two or three variables. So the first test was the smallest reorder the probe pointed
+at. `AllDiffConstraint` costs 5.5–7.7 µs a call and ran near the front of the catalog. In
+CalvinPuzzle, AlmostMagic and MagicHexagon, cheap tables or sums ran after it and did most of the
+failing. Moving AllDiff to just before AC3 kept node counts identical everywhere and cut the finished
+sweep's solve time by 6%. The tree sweep's apparent 25% was one fluke run of Rlfap-graph-13-w1, which
+has no AllDiff; repeated, it was unchanged. Repeated runs confirmed the largest gains, but also one
+loss:
+
+| Instance | Before | AllDiff last | Change |
+|---|---|---|---|
+| Pyramid-07-500 | 2.25 s | 1.23 s | −45% |
+| TilingRythmicCanons1-24 | 8.19 s | 5.79 s | −29% |
+| AlmostMagic-03-070 | 14.90 s | 10.79 s | −28% |
+| Pentominoes-05-24 | 17.16 s | 13.10 s | −24% |
+| CalvinPuzzle-table-07 | 5.67 s | 4.98 s | −12% |
+| MagicHexagon-05-0006 | 9.54 s | 8.94 s | −6% |
+| BlockedQueens-50 | 13.14 s | 13.18 s | flat |
+| SREFLP-mini-Cl07 | 2.39 s | 2.94 s | +23% |
+
+SREFLP's AllDiff is over 7 variables: cheap, and the first to fix the ordering its tables, products
+and sums build on. One type wanted two places, which only a per-constraint class can give it.
+
+**Stage A.** `AllDiffConstraint` is the first type to declare a class: `1` from 16 variables, `0`
+below. The threshold is provisional: 7 measured better early and 16 better late, and nothing between
+has been measured. On repeated runs, with identical node counts:
+
+| Instance | Before | Stage A | Change |
+|---|---|---|---|
+| SREFLP-mini-Cl07 | 2.39 s | 2.42 s | noise |
+| AlmostMagic-03-070 | 14.78 s | 10.82 s | −27% |
+| CalvinPuzzle-table-07 | 5.75 s | 5.00 s | −13% |
+| Pyramid-07-500 | 2.27 s | 1.22 s | −46% |
+| Pentominoes-05-24 | 17.15 s | 13.12 s | −24% |
+
+Across the finished (83) and tree (10) sweeps, every instance's result, solution check and node
+count was identical to the parent's. The finished sweep's solve time fell from 292.3 s to 278.2 s
+(−4.8%), against 274.9 s with AllDiff moved last. Four single-run slowdowns in the sweep were noise on
+repeated runs: Nonogram-125 is bimodal in both builds, and WordDesign1, CostasArray-16 and
+AircraftLanding were unchanged.
+
+**Next: a cost for every type.** A constraint's cost grows with its scope within its type, but not
+across types. At similar scopes the probe measured `SumVariableConstraint` at 0.1 µs a call, a sum at
+1.4 µs and AllDiff at 5.9 µs, and a 100-term linear at 0.5 µs. So a class for every type would be
+`log2(scope × weight)`, with the weight per type calibrated from the probe, rather than the scope
+alone.
 
 ## Rejected alternatives
 

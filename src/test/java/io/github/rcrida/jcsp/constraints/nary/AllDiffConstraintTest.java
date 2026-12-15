@@ -446,4 +446,14 @@ public class AllDiffConstraintTest {
         }
         return any;
     }
+
+    @Test
+    void costClass_isRaisedFromTheDearScope() {
+        Variable.Factory factory = new Variable.Factory();
+        Set<Variable<Integer>> variables = new java.util.LinkedHashSet<>();
+        for (int i = 0; i < AllDiffConstraint.DEAR_SCOPE - 1; i++) variables.add(factory.create("v" + i));
+        assertThat(AllDiffConstraint.<Integer>builder().variables(variables).build().costClass()).isZero();
+        variables.add(factory.create("last"));
+        assertThat(AllDiffConstraint.<Integer>builder().variables(variables).build().costClass()).isOne();
+    }
 }

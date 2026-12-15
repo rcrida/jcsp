@@ -87,6 +87,17 @@ public interface Propagatable {
     }
 
     /**
+     * When this constraint runs within a fixpoint, relative to others: the fixpoint runs its
+     * propagators by ascending cost class, and by their order in
+     * {@link FixpointPropagation#PROPAGATORS} within one. A constraint dear enough to wait until the
+     * cheap ones have pruned, or failed the node, returns more than the default {@code 0}. Fixed for
+     * the constraint. See ADR-0091, part 4.
+     */
+    default int costClass() {
+        return 0;
+    }
+
+    /**
      * Reports whether this constraint is already guaranteed satisfied by {@code domains}, even
      * though they may not yet be fully assigned — the mirror of the infeasibility {@link
      * #propagate} already signals via {@link Optional#empty()}, but for "definitely true" rather

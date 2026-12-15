@@ -20,7 +20,8 @@ import io.github.rcrida.jcsp.variables.Variable;
 import io.github.rcrida.jcsp.variables.IncidenceIndex;
 import io.github.rcrida.jcsp.variables.VariableMap;
 import lombok.AccessLevel;
-import lombok.RequiredArgsConstructor;
+import lombok.AllArgsConstructor;
+import lombok.EqualsAndHashCode;
 import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
@@ -53,9 +54,31 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 @Slf4j
 @Value
-@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
 public class FixpointConsistency<C extends Constraint & Propagatable> implements ConstraintConsistency {
     @NonNull Class<C> constraintType;
+    /** The least {@linkplain Propagatable#costClass cost class} this instance propagates. */
+    int costClassFrom;
+    /** The greatest cost class this instance propagates. */
+    int costClassTo;
+    /**
+     * What this instance's filter cache and propagator states are filed under:
+     * {@link #constraintType} for the whole type, else its {@link CostClassRange}, so that the
+     * entries one type is split into keep their own.
+     */
+    @EqualsAndHashCode.Exclude Object cacheKey;
+
+    /** The constraints of one type in one range of cost classes: a key that differs per range. */
+    private record CostClassRange(Class<?> constraintType, int from, int to) {}
+
+    private FixpointConsistency(Class<C> constraintType) {
+        this(constraintType, Integer.MIN_VALUE, Integer.MAX_VALUE, constraintType);
+    }
+
+    private FixpointConsistency(Class<C> constraintType, int costClassFrom, int costClassTo) {
+        this(constraintType, costClassFrom, costClassTo,
+                new CostClassRange(constraintType, costClassFrom, costClassTo));
+    }
 
     /**
      * {@code indicesByVariable} indexes into {@code filtered} by position rather than holding
@@ -77,7 +100,36 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
 
     @Override
     public String toString() {
-        return "FixpointConsistency(" + constraintType.getSimpleName() + ")";
+        return "FixpointConsistency(" + constraintType.getSimpleName()
+                + (cacheKey == constraintType ? "" : ", cost classes "
+                        + (costClassFrom == Integer.MIN_VALUE ? "" : costClassFrom) + ".."
+                        + (costClassTo == Integer.MAX_VALUE ? "" : costClassTo)) + ")";
+    }
+
+    /**
+     * This instance as one entry per {@linkplain Propagatable#costClass cost class} its constraints in
+     * {@code csp} fall in, cheapest first; itself alone when they fall in one. The entries' ranges
+     * cover every class this instance does, so a constraint whose class none of {@code csp}'s has --
+     * one a sub-problem materializes, say -- still has exactly one entry.
+     */
+    public List<FixpointConsistency<C>> byCostClass(ConstraintSatisfactionProblem csp) {
+        int[] classes = filteredConstraints(csp).stream().mapToInt(Propagatable::costClass).distinct().sorted().toArray();
+        if (classes.length <= 1) return List.of(this);
+        List<FixpointConsistency<C>> entries = new ArrayList<>(classes.length);
+        for (int i = 0; i < classes.length; i++) {
+            int from = i == 0 ? costClassFrom : classes[i];
+            int to = i == classes.length - 1 ? costClassTo : classes[i + 1] - 1;
+            entries.add(new FixpointConsistency<>(constraintType, from, to));
+        }
+        return entries;
+    }
+
+    /**
+     * The cost class this instance runs at for {@code csp}: the least of its constraints', or
+     * {@code 0} when it has none.
+     */
+    public int costClass(ConstraintSatisfactionProblem csp) {
+        return filteredConstraints(csp).stream().mapToInt(Propagatable::costClass).min().orElse(0);
     }
 
     /**
@@ -121,13 +173,18 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
      * is not.
      */
     private FilterCache<C> filterCache(ConstraintSatisfactionProblem csp) {
-        AtomicReference<FilterCache<C>> holder = csp.computeAuxiliaryCacheIfAbsent(constraintType, ignored -> new AtomicReference<>());
+        AtomicReference<FilterCache<C>> holder = csp.computeAuxiliaryCacheIfAbsent(cacheKey, ignored -> new AtomicReference<>());
         Set<Constraint> source = csp.getConstraints();
         FilterCache<C> cached = holder.get();
         if (cached != null && cached.source() == source) {
             return cached;
         }
         List<C> filtered = ConstraintsByClass.of(csp).instancesOf(constraintType);
+        if (cacheKey != constraintType) {
+            filtered = filtered.stream()
+                    .filter(c -> c.costClass() >= costClassFrom && c.costClass() <= costClassTo)
+                    .toList();
+        }
         if (UnaryConstraint.class.isAssignableFrom(constraintType)) {
             Map<Variable<?>, Domain<?>> declared = csp.getDeclaredDomains();
             filtered = filtered.stream()
@@ -139,7 +196,7 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
         // Positions are this list's, so a new list is filed under a new key; none if no constraint keeps a state.
         boolean[] keepsState = keepsState(filtered);
         PropagatorStates.Key<PropagatorState> stateKey = keepsState == null ? null
-                : new PropagatorStates.Key<>(csp.propagatorStatesOwner(), constraintType, filtered.size());
+                : new PropagatorStates.Key<>(csp.propagatorStatesOwner(), cacheKey, filtered.size());
         FilterCache<C> fresh = new FilterCache<>(source, filtered, indicesByVariable, stateKey, keepsState,
                 wakeMasks(filtered, indicesByVariable));
         holder.set(fresh);

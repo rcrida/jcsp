@@ -6,6 +6,7 @@ import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.binary.AbsoluteDifferenceConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryNotEqualsConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryOffsetConstraint;
+import io.github.rcrida.jcsp.constraints.nary.AllDiffConstraint;
 import io.github.rcrida.jcsp.constraints.nary.CountConstraint;
 import io.github.rcrida.jcsp.constraints.nary.SumBoundConstraint;
 import io.github.rcrida.jcsp.constraints.unary.UnaryComparatorConstraint;
@@ -13,17 +14,20 @@ import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.DomainOverlay;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.domains.IntervalDomain;
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.spy;
 
@@ -295,6 +299,30 @@ public class FixpointConsistencyTest {
                 .filter(invocation -> invocation.getMethod().getName().equals("update"))
                 .map(invocation -> invocation.getArgument(1)))
                 .containsExactly(first);
+    }
+
+    @Test
+    void byCostClass_splitsATypeIntoEntriesCoveringEveryClassThatPropagateOnlyTheirOwn() {
+        var builder = ConstraintSatisfactionProblem.builder();
+        List<Variable<Integer>> small = new ArrayList<>(), large = new ArrayList<>();
+        for (int i = 0; i < 3; i++) small.add(variableFactory.create("s" + i));
+        for (int i = 0; i < 16; i++) large.add(variableFactory.create("l" + i));   // a dear AllDiff
+        // The first of each scope is fixed to a value the others hold.
+        for (Variable<Integer> v : small) builder.variableDomain(v, v == small.get(0) ? IntRangeDomain.of(1, 1) : IntRangeDomain.of(0, 2));
+        for (Variable<Integer> v : large) builder.variableDomain(v, v == large.get(0) ? IntRangeDomain.of(0, 0) : IntRangeDomain.of(-20, 20));
+        var csp = builder.allDiffConstraint(new LinkedHashSet<>(small)).allDiffConstraint(new LinkedHashSet<>(large)).build();
+
+        var entries = FixpointConsistency.of(AllDiffConstraint.class).byCostClass(csp);
+
+        assertThat(entries).extracting(FixpointConsistency::getCostClassFrom, FixpointConsistency::getCostClassTo)
+                .containsExactly(tuple(Integer.MIN_VALUE, 0), tuple(1, Integer.MAX_VALUE));
+        assertThat(entries).extracting(entry -> entry.costClass(csp)).containsExactly(0, 1);
+        var cheap = entries.get(0).apply(csp).orElseThrow().getVariableDomains();
+        assertThat(cheap.get(small.get(1))).isEqualTo(NumericDiscreteDomain.of(0, 2));
+        assertThat(cheap.get(large.get(1))).isEqualTo(IntRangeDomain.of(-20, 20));
+        var dear = entries.get(1).apply(csp).orElseThrow().getVariableDomains();
+        assertThat(dear.get(small.get(1))).isEqualTo(IntRangeDomain.of(0, 2));
+        assertThat(dear.get(large.get(1)).contains(0)).isFalse();
     }
     /**
      * How often {@code spied} propagates in one {@link FixpointConsistency#narrow} run after

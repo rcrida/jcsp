@@ -152,4 +152,4 @@ section instead.
 | [0088](0088-a-sparse-lp-schedule-backed-by-stale-dual-certificates.md) | A sparse LP schedule, backed by stale dual certificates | Accepted |
 | [0089](0089-per-node-work-follows-the-change-not-the-problem.md) | Per-node work follows the change, not the problem | Accepted |
 | [0090](0090-unary-constraints-are-applied-once-before-search.md) | Unary constraints are applied once, before search | Accepted |
-| [0091](0091-propagators-run-only-when-they-can-prune-cheapest-first.md) | Propagators run only when they can prune, cheapest first | Accepted (layer 1); rest proposed |
+| [0091](0091-propagators-run-only-when-they-can-prune-cheapest-first.md) | Propagators run only when they can prune, cheapest first | Accepted (layer 1, part 4 stage A); rest proposed |

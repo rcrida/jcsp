@@ -106,6 +106,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -292,6 +293,29 @@ public class FixpointPropagation {
             NogoodFixpointConsistency.INSTANCE
     );
 
+    /**
+     * {@code propagators} with each {@link FixpointConsistency} split into one entry per
+     * {@linkplain io.github.rcrida.jcsp.constraints.Propagatable#costClass cost class} its constraints
+     * in {@code csp} fall in, ordered by class and then by their place in {@code propagators}. Any
+     * other propagator keeps its place after them all: AC3 and the nogood pass are last on purpose.
+     */
+    static List<ConstraintConsistency> byCostClass(List<ConstraintConsistency> propagators,
+                                                   ConstraintSatisfactionProblem csp) {
+        record Entry(ConstraintConsistency propagator, int costClass) {}
+        List<Entry> entries = new ArrayList<>();
+        for (ConstraintConsistency propagator : propagators) {
+            if (propagator instanceof FixpointConsistency<?> typed) {
+                for (FixpointConsistency<?> entry : typed.byCostClass(csp)) {
+                    entries.add(new Entry(entry, entry.costClass(csp)));
+                }
+            } else {
+                entries.add(new Entry(propagator, Integer.MAX_VALUE));
+            }
+        }
+        entries.sort(Comparator.comparingInt(Entry::costClass));   // stable: ties keep their order
+        return entries.stream().map(Entry::propagator).toList();
+    }
+
     /** The always-everything instance, backed by the complete {@link #PROPAGATORS} catalog. */
     public static final FixpointPropagation FULL = FixpointPropagation.builder().propagators(PROPAGATORS).build();
 
@@ -310,9 +334,9 @@ public class FixpointPropagation {
             public FixpointPropagation forProblem(@NonNull ConstraintSatisfactionProblem csp,
                                                    boolean nogoodLearningEnabled) {
                 return FixpointPropagation.builder()
-                        .propagators(PROPAGATORS.stream()
+                        .propagators(byCostClass(PROPAGATORS.stream()
                                 .filter(propagator -> isApplicable(propagator, csp, nogoodLearningEnabled))
-                                .toList())
+                                .toList(), csp))
                         .build();
             }
         };
