@@ -69,7 +69,8 @@ final class NaryEqualityRecognizer implements ConstraintRecognizer {
         }
         Set<Constraint> conjuncts = new LinkedHashSet<>();
         for (int i = 0; i < operands.size() - 1; i++) {
-            conjuncts.add(BinaryComparatorConstraint.of(operands.get(i), Operator.EQ, operands.get(i + 1)));
+            conjuncts.add(Xcsp3CallbackHandler.overOneVariable(
+                    BinaryComparatorConstraint.of(operands.get(i), Operator.EQ, operands.get(i + 1))));
         }
         return Optional.of(AndConstraint.of(conjuncts));
     }

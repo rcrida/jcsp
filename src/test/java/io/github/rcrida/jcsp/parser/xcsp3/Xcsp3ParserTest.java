@@ -5304,6 +5304,42 @@ class Xcsp3ParserTest {
         });
     }
 
+    @Test void intensionSelfRelationOfAnyRecognizer_isUnary() throws IOException {
+        // A recognizer's binary constraint over one variable twice becomes the unary one it amounts to.
+        Map<String, Integer> expectedSolutions = Map.of(
+                "eq(mul(x,x),x)", 2, "eq(dist(x,x),0)", 10, "eq(dist(x,x),1)", 0);
+        expectedSolutions.forEach((expression, count) -> {
+            try {
+                Xcsp3Instance instance = parseXml("<var id=\"x\"> 0..9 </var>",
+                        "<intension> " + expression + " </intension>");
+                assertThat(instance.csp().getConstraints())
+                        .as(expression).allMatch(c -> c instanceof UnaryPredicateConstraint<?>);
+                assertThat(solutions(instance.csp())).as(expression).hasSize(count);
+            } catch (IOException e) {
+                throw new AssertionError(e);
+            }
+        });
+    }
+
+    @Test void intensionNaryEqualityNamingAVariableTwice_linksItUnary() throws IOException {
+        Xcsp3Instance instance = parseXml("<var id=\"x\"> 0..9 </var><var id=\"y\"> 0..9 </var>",
+                "<intension> eq(x,x,y) </intension>");
+        assertThat(instance.csp().getConstraints())
+                .anyMatch(c -> c instanceof AndConstraint and
+                        && and.getConjuncts().stream().anyMatch(conjunct -> conjunct instanceof UnaryPredicateConstraint<?>));
+        assertThat(solutions(instance.csp())).hasSize(10);
+    }
+
+    @Test void symbolicIntensionOverOneVariable_isUnary() throws IOException {
+        String var = "<var id=\"x\" type=\"symbolic\"> A B C </var>";
+        Xcsp3Instance equal = parseXml(var, "<intension> eq(x,x) </intension>");
+        assertThat(equal.csp().getConstraints()).allMatch(c -> c instanceof UnaryPredicateConstraint<?>);
+        assertThat(solutions(equal.csp())).hasSize(3);
+        Xcsp3Instance unequal = parseXml(var, "<intension> ne(x,x) </intension>");
+        assertThat(unequal.csp().getConstraints()).allMatch(c -> c instanceof UnaryPredicateConstraint<?>);
+        assertThat(solutions(unequal.csp())).isEmpty();
+    }
+
     @Test void intensionOrWithSelfRelationLiteral_isDecided() throws IOException {
         String vars = "<var id=\"x\"> 0..9 </var><var id=\"y\"> 0..9 </var>";
         assertThat(solutions(parseXml(vars, "<intension> or(ne(x,x),ne(y,x)) </intension>").csp())).hasSize(90);

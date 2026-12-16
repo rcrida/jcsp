@@ -9,6 +9,7 @@ import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.binary.AbsoluteDifferenceConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryComparatorConstraint;
+import io.github.rcrida.jcsp.constraints.binary.BinaryConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryElementConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryPredicateConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryNotEqualsConstraint;
@@ -405,6 +406,7 @@ final class Xcsp3CallbackHandler implements XCallbacks2 {
      * projections, whose originating {@link #currentReification} is long out of scope by then.
      */
     private void addOrReify(Constraint body, String id, @Nullable XReification reification) {
+        body = overOneVariable(body);
         if (reification == null) {
             recordPairSumUpperBound(body);
             recordSizeTable(body);
@@ -973,9 +975,28 @@ final class Xcsp3CallbackHandler implements XCallbacks2 {
     Optional<Constraint> recognizeConstraint(XNode<XVarInteger> node) {
         for (ConstraintRecognizer recognizer : recognizers) {
             Optional<Constraint> result = recognizer.recognize(node);
-            if (result.isPresent()) return result;
+            if (result.isPresent()) return result.map(Xcsp3CallbackHandler::overOneVariable);
         }
         return Optional.empty();
+    }
+
+    /**
+     * {@code constraint}, unless it is a {@link BinaryConstraint} naming one variable on both
+     * sides, such as {@code x = x²} or {@code x < x + 1}: that becomes the unary constraint it
+     * amounts to, keeping the values related to themselves. Propagation treats a binary
+     * constraint's two sides as independent variables, so it would prune such a relation only
+     * weakly; as a unary constraint, node consistency applies it in full before search.
+     */
+    static Constraint overOneVariable(Constraint constraint) {
+        if (constraint instanceof BinaryConstraint<?, ?> binary && binary.getLeft().equals(binary.getRight())) {
+            return selfRelation(binary.getLeft(), binary);
+        }
+        return constraint;
+    }
+
+    private static <T> Constraint selfRelation(Variable<T> variable, Constraint relation) {
+        return UnaryPredicateConstraint.of(variable,
+                (T value) -> relation.isSatisfiedBy(Valuation.of(Map.of(variable, value))));
     }
 
     @Override
