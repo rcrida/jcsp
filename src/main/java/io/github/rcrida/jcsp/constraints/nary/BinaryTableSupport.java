@@ -88,6 +88,19 @@ final class BinaryTableSupport {
         return Optional.of(updated);
     }
 
+    /**
+     * Whether {@link #propagate} would find no pair of values left: a test for the first variable's
+     * first value with a partner, without building the pruned domains.
+     */
+    boolean noneLive(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        long[] secondMask = secondSide.mask((DiscreteDomain<?>) domains.get(second));
+        for (Object value : ((DiscreteDomain<?>) domains.get(first)).asCollection()) {
+            int bit = firstSide.bitOf(value);
+            if (bit >= 0 && firstSide.meets(bit, secondMask)) return false;
+        }
+        return true;
+    }
+
     private static void prune(Map<Variable<?>, Domain<?>> updated, Variable<?> variable,
                               DiscreteDomain<?> domain, List<Object> unsupported) {
         if (unsupported.isEmpty()) return;

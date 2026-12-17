@@ -123,7 +123,7 @@ public class NaryTuplesConstraint extends NaryConstraint implements IncrementalP
     @Override
     public boolean isNecessarilyViolated(@NonNull Map<Variable<?>, Domain<?>> domains) {
         Optional<BinaryTableSupport> binary = binarySupport();
-        return binary.isPresent() ? binary.get().propagate(domains).isEmpty() : supportIndex().noneLive(domains);
+        return binary.isPresent() ? binary.get().noneLive(domains) : supportIndex().noneLive(domains);
     }
 
     /** {@link #propagate} by the tuple-indexed {@link #supportIndex}, whatever the arity. */

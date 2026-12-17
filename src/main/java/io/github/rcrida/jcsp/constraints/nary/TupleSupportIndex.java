@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * Generalised arc consistency for a table, shared by {@link NaryTuplesConstraint} and
@@ -83,11 +84,21 @@ final class TupleSupportIndex {
     private final Map<Variable<?>, Integer> positions = new IdentityHashMap<>();
     private final Column[] columns;
     private final int words;
+    /** Builds {@link #cells}: only a table whose violation is tested needs them. */
+    private final Supplier<Object[][]> cellsSource;
+    /** Each tuple's cells by position, {@code null} where starred; built on {@link #noneLive}'s first call. */
+    private volatile Object @Nullable [][] cells;
+    /**
+     * A tuple {@link #noneLive} last found live, tried first because it usually still is. Only a
+     * hint, so threads sharing the index may overwrite it freely.
+     */
+    private int liveResidue;
 
-    private TupleSupportIndex(Variable<?>[] variables, Column[] columns, int words) {
+    private TupleSupportIndex(Variable<?>[] variables, Column[] columns, int words, Supplier<Object[][]> cellsSource) {
         this.variables = variables;
         this.columns = columns;
         this.words = words;
+        this.cellsSource = cellsSource;
         for (int position = 0; position < variables.length; position++) positions.put(variables[position], position);
     }
 
@@ -112,7 +123,18 @@ final class TupleSupportIndex {
         }
         Column[] columns = new Column[variables.length];
         for (int k = 0; k < variables.length; k++) columns[k] = column(byValue.get(k), starred[k]);
-        return new TupleSupportIndex(variables, columns, words);
+        // Read again in the same order, so row t is the tuple numbered t above.
+        Supplier<Object[][]> cellsSource = () -> {
+            Object[][] rows = new Object[tuples.size()][];
+            int t = 0;
+            for (T tuple : tuples) {
+                Object[] row = new Object[variables.length];
+                for (int k = 0; k < variables.length; k++) row[k] = cells.cell(tuple, variables[k]);
+                rows[t++] = row;
+            }
+            return rows;
+        };
+        return new TupleSupportIndex(variables, columns, words, cellsSource);
     }
 
     private static Column column(Map<Object, Support> byValue, @Nullable Support starred) {
@@ -154,17 +176,39 @@ final class TupleSupportIndex {
     }
 
     /**
-     * Whether no tuple is live over {@code domains}: exactly when {@link #propagate} is empty, found
-     * without its pruning pass, and stopping at the first variable that leaves none.
+     * Whether no tuple is live over {@code domains}: exactly when {@link #propagate} is empty. The
+     * tuple last found live is checked first, one cell per variable; only once it has died are the
+     * live tuples worked out, without {@link #propagate}'s pruning pass, stopping at the first
+     * variable that leaves none, and one of them kept for the next call.
      */
     boolean noneLive(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        Object[][] rows = cells();
+        if (isLive(rows[liveResidue], domains)) return false;
         long[] live = new long[words];
         for (int position = 0; position < variables.length; position++) {
             if (!restrict(live, position == 0, position, (DiscreteDomain<?>) domains.get(variables[position]), null)) {
                 return true;
             }
         }
+        int word = 0;
+        while (live[word] == 0) word++;
+        liveResidue = (word << 6) + Long.numberOfTrailingZeros(live[word]);
         return false;
+    }
+
+    private Object[][] cells() {
+        Object[][] rows = cells;
+        if (rows == null) cells = rows = cellsSource.get();
+        return rows;
+    }
+
+    /** Whether each of {@code row}'s cells is starred or still in its variable's domain. */
+    private boolean isLive(Object[] row, Map<Variable<?>, Domain<?>> domains) {
+        for (int position = 0; position < row.length; position++) {
+            Object cell = row[position];
+            if (cell != null && !domains.get(variables[position]).contains(cell)) return false;
+        }
+        return true;
     }
 
     /** The tuples live over {@code domains}, read from every scope variable. */

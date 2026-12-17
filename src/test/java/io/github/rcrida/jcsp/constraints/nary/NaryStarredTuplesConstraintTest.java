@@ -141,6 +141,37 @@ public class NaryStarredTuplesConstraintTest {
         assertThat(c.isNecessarilyViolated(live)).isFalse();
     }
 
+    /**
+     * As {@link NaryTuplesConstraintTest}'s random cross-check, over starred tables: the tuple
+     * remembered live may be starred at a variable, which matches any value there.
+     */
+    @Test void isNecessarilyViolated_overRandomStarredTablesAndDomains_agreesWithPropagateBeingEmpty() {
+        var random = new java.util.Random(11);
+        int violated = 0;
+        for (int trial = 0; trial < 100; trial++) {
+            Variable<Integer> a = F.create("sa" + trial), b = F.create("sb" + trial), c = F.create("sc" + trial);
+            Set<Map<Variable<?>, Object>> tuples = new java.util.HashSet<>();
+            int count = 1 + random.nextInt(120);
+            for (int t = 0; t < count; t++) {
+                tuples.add(tuple(a, cell(random), b, cell(random), c, cell(random)));
+            }
+            var table = NaryStarredTuplesConstraint.of(tuples);
+            for (int call = 0; call < 12; call++) {
+                Map<Variable<?>, Domain<?>> domains = Map.of(a, NaryTuplesConstraintTest.randomDomain(random, 10),
+                        b, NaryTuplesConstraintTest.randomDomain(random, 10), c, NaryTuplesConstraintTest.randomDomain(random, 10));
+                boolean expected = table.propagate(domains).isEmpty();
+                if (expected) violated++;
+                assertThat(table.isNecessarilyViolated(domains)).as("trial %d call %d", trial, call).isEqualTo(expected);
+            }
+        }
+        assertThat(violated).isPositive();
+    }
+
+    /** A random value, starred one time in five. */
+    private static Object cell(java.util.Random random) {
+        return random.nextInt(5) == 0 ? STAR : random.nextInt(8);
+    }
+
     @Test void propagate_starredTupleStillRequiresItsOwnConcretePositionsToBeLive() {
         // t3 = (2, 2, *): starred at z, but still requires x=2 AND y=2 to be live -- a wildcard
         // elsewhere in the tuple doesn't exempt its own concrete positions from the liveness check.

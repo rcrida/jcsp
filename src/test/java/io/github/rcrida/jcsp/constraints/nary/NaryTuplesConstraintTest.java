@@ -152,6 +152,46 @@ public class NaryTuplesConstraintTest {
         assertThat(binary.isNecessarilyViolated(Map.of(x, IntRangeDomain.of(1, 2), y, IntRangeDomain.of(3, 3)))).isFalse();
     }
 
+    /**
+     * Over random two- and three-variable tables, some wider than one 64-tuple word, and a run of
+     * random domains on each constraint, so that the tuple remembered live by one call is sometimes
+     * still live at the next and sometimes not. Domains include values no tuple uses.
+     */
+    @Test
+    void isNecessarilyViolated_overRandomTablesAndDomains_agreesWithPropagateBeingEmpty() {
+        var random = new java.util.Random(7);
+        int violated = 0;
+        for (int trial = 0; trial < 200; trial++) {
+            int arity = 2 + trial % 2;
+            java.util.List<Variable<Integer>> scope = new java.util.ArrayList<>();
+            for (int k = 0; k < arity; k++) scope.add(F.create("r" + trial + "_" + k));
+            Set<Assignment> tuples = new java.util.HashSet<>();
+            int count = 1 + random.nextInt(150);
+            for (int t = 0; t < count; t++) {
+                Map<Variable<?>, Object> cells = new java.util.HashMap<>();
+                for (Variable<Integer> v : scope) cells.put(v, random.nextInt(8));
+                tuples.add(Assignment.of(cells));
+            }
+            NaryTuplesConstraint table = NaryTuplesConstraint.of(tuples);
+            for (int call = 0; call < 12; call++) {
+                Map<Variable<?>, Domain<?>> domains = new java.util.HashMap<>();
+                for (Variable<Integer> v : scope) domains.put(v, randomDomain(random, 10));
+                boolean expected = table.propagate(domains).isEmpty();
+                if (expected) violated++;
+                assertThat(table.isNecessarilyViolated(domains)).as("trial %d call %d %s", trial, call, domains).isEqualTo(expected);
+            }
+        }
+        assertThat(violated).isPositive();
+    }
+
+    /** A non-empty random subset of {@code 0..values-1}. */
+    static Domain<?> randomDomain(java.util.Random random, int values) {
+        java.util.List<Integer> kept = new java.util.ArrayList<>();
+        for (int v = 0; v < values; v++) if (random.nextInt(3) == 0) kept.add(v);
+        if (kept.isEmpty()) kept.add(random.nextInt(values));
+        return NumericDiscreteDomain.of(kept.toArray(new Integer[0]));
+    }
+
     // --- incremental propagation ---
 
     @Test

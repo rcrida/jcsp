@@ -514,6 +514,12 @@ Hadamard went from −15% to −4.5%, its product being re-queued again; Slant-0
   `BINARY` logic constraints over the distances, which the old order rarely reached, run after
   every step: 20 million calls. Giving every reified constraint `LINEAR` recovers about 60% of the
   gap (21.9 s), untested elsewhere; the rest is cheapest-first interleaving itself.
+  After 7.0.0, a profile showed where the reified tables' time went: with the indicator open,
+  `isNecessarilyViolated` rebuilt the live tuples on every call, 1–2.6 µs, and almost never forced
+  the indicator. Checking a tuple last found live first (and, for a two-variable table, stopping at
+  the first supported pair) gives the same answers in a fraction of the time: in 60 s, Slant-04
+  went from 565,785 nodes to 1,400,203 (6.6.0: 1,673,899) and Slant-07 from 107,725 to 131,112
+  (6.6.0: 116,494).
 
 **The final build**, with the per-type engine deleted and learning on the same schedule: tuned −5.9%
 (291.4 → 274.3 s, three runs); the 54 −2.3% (115.3 → 112.7 s, one run), nodes identical on all 147.
