@@ -47,8 +47,10 @@ Apple M5 (10 cores, 32 GB), JDK 25.0.2.
 | measured/quick | 16 | 16 | 14.2 |
 | **Total** | 97 | 92 | 1102.8 |
 
-Every instance has the same result, objective and checker verdict as 6.6.0, and 24 of the 37
-optimization instances were proven optimal, as before. Total solve time fell 6.2% against 6.6.0's
+Every instance has the same result and checker verdict as 6.6.0, and 24 of the 37 optimization
+instances were proven optimal with the same objectives, as before. Two of those stopped at 60s
+end with a better solution: TankAllocation1-1200 298 → 300 (maximized) and
+LinearArrangement-MinLA06 1546 → 1543 (minimized). Total solve time fell 6.2% against 6.6.0's
 1176.1s, mostly in the two perf folders, 230.3s → 180.2s (−22%). Node counts are unchanged except
 on gap instances that stop at a time limit, where a count measures speed.
 
