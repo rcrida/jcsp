@@ -33,6 +33,40 @@ so a rerun of the same build on the same machine explores the same search, but t
 few percent between runs, and a sub-second time by much more. Compare releases on the same
 machine; "Answered" counts a solution, an optimum or a proof of unsatisfiability.
 
+## 7.0.0
+
+Apple M5 (10 cores, 32 GB), JDK 25.0.2.
+
+| Folder | Instances | Answered | Solve time (s) |
+|---|---:|---:|---:|
+| heldout/gap | 16 | 13 | 676.1 |
+| heldout/perf | 19 | 19 | 98.4 |
+| heldout/quick | 26 | 26 | 25.2 |
+| measured/gap | 7 | 5 | 207.1 |
+| measured/perf | 13 | 13 | 81.8 |
+| measured/quick | 16 | 16 | 14.2 |
+| **Total** | 97 | 92 | 1102.8 |
+
+Every instance has the same result, objective and checker verdict as 6.6.0, and 24 of the 37
+optimization instances were proven optimal, as before. Total solve time fell 6.2% against 6.6.0's
+1176.1s, mostly in the two perf folders, 230.3s → 180.2s (−22%). Node counts are unchanged except
+on gap instances that stop at a time limit, where a count measures speed.
+
+The fixpoint now runs single constraints, cheapest first, only after changes they can prune on,
+and doesn't re-run a constraint for its own narrowing when one call reaches its fixpoint
+([ADR-0091](adr/0091-propagators-run-only-when-they-can-prune-cheapest-first.md)); unary
+constraints are applied once before search
+([ADR-0090](adr/0090-unary-constraints-are-applied-once-before-search.md)), and integer sums
+propagate from what changed. Pentominoes-05-24 19.2s → 10.9s, Wordpress-04-06-500 8.4s → 2.5s
+(an instance with two speeds), BlockedQueens-50 18.6s → 12.8s, RotatingRostering-044 16.8s →
+11.1s, MagicHexagon-05 14.0s → 8.4s, Fischer-05-06 26.7s → 21.4s.
+
+The loss: Slant-04 and Slant-07, both unanswered at 60s either way, explore far fewer nodes in
+the time. On the same search, Slant-04 is 1.7 times slower per node: its reified distance
+constraints, which move a bound one step per call, now run before the reified tables that used
+to fail the node early, and the logic constraints between them run after every step. See
+ADR-0091, step 6.
+
 ## 6.6.0
 
 Apple M5 (10 cores, 32 GB), JDK 25.0.2.

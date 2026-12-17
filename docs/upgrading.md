@@ -2,6 +2,19 @@
 
 What changes for a caller in each release that changed anything visible. Newest first.
 
+## Upgrading from 6.6.0
+
+No solution set changes: on the benchmark set every result and objective is the same as 6.6.0's. One method is removed, hence the major version:
+
+- **Removed: `Propagatable.propagate(domains, changedSinceLastRun)`**, the overload that took a hint of which variables had changed. Only the nogood-learning path still passed the hint, and only `DiffnConstraint` and `DiffnVariableConstraint` used it. Override `propagate(domains)` instead; a constraint that wants to work from what changed implements `IncrementalPropagatable`.
+- **New `Propagatable` defaults** tell the fixpoint when and in what order to run a constraint ([ADR-0091](adr/0091-propagators-run-only-when-they-can-prune-cheapest-first.md)). A custom constraint needs no change; each default is the safe answer:
+  - `wakeEvents(variable)`: the `DomainEvent`s (new, in `domains`) on that variable after which the constraint can prune; default every event. Never declare fewer than the propagation reads, or it silently prunes less.
+  - `propagationCost(domains)`: the constraint's `PropagationCost` level (new); default linear in the scope.
+  - `isIdempotent()`: whether one call always reaches the constraint's own fixpoint, so its own narrowing doesn't queue it again; default `false`.
+- **The fixpoint schedules single constraints, cheapest level first**, instead of running whole constraint types in catalog order. Node counts are unchanged on the benchmark set, but `SolverListener.onPropagatorProgress` now reports each constraint's step, so one fixpoint can report the same `FixpointConsistency` many times.
+- **`FixpointConsistency` leaves out unary constraints `NodeConsistency` has already applied**, which is every unary constraint except those over a continuous domain ([ADR-0090](adr/0090-unary-constraints-are-applied-once-before-search.md)). Every solver chain runs `NodeConsistency` first; code that runs `FixpointConsistency` or `FixpointPropagation` on its own without it gets no pruning from those constraints, though search still checks them.
+- **A parsed binary constraint over one variable twice** (such as `x = x²`) becomes the unary constraint it amounts to, which node consistency applies in full before search. No bundled instance has one.
+
 ## Upgrading from 6.5.0
 
 Nothing is removed or changed incompatibly, and no solution set changes. Search order changes on some instances:

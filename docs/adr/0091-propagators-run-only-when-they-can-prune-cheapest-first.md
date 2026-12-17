@@ -506,6 +506,14 @@ Hadamard went from −15% to −4.5%, its product being re-queued again; Slant-0
 - StillLife-wastage-07: its sums run 2.5 times as often. Cheap `BINARY` sums and offsets run first and
   re-wake `LINEAR` sums that have already run, where a type that drained its own queue saw many
   changes in one call. This is cheapest-first scheduling's trade-off, in Gecode too.
+- Slant-04 and Slant-07, in the benchmark's gap tier and so in neither measured set, run the same
+  search 1.7 times slower per node (Slant-04 to 120,179 nodes: 17.0 → 29.0 s). Its reified
+  `|d_a − d_b| = 1` constraints move a distance bound one step per call. Under one queue per type
+  the reified tables ran between those steps and often failed the node first; at `QUADRATIC` they
+  now wait until the stepping ends, which triples the absolute differences' calls. And the
+  `BINARY` logic constraints over the distances, which the old order rarely reached, run after
+  every step: 20 million calls. Giving every reified constraint `LINEAR` recovers about 60% of the
+  gap (21.9 s), untested elsewhere; the rest is cheapest-first interleaving itself.
 
 **The final build**, with the per-type engine deleted and learning on the same schedule: tuned −5.9%
 (291.4 → 274.3 s, three runs); the 54 −2.3% (115.3 → 112.7 s, one run), nodes identical on all 147.
