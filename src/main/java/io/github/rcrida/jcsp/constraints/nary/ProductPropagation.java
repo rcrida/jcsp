@@ -1,5 +1,7 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.constraints.Operator;
+import io.github.rcrida.jcsp.constraints.PropagationCost;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.variables.Variable;
@@ -7,6 +9,7 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -85,6 +88,23 @@ final class ProductPropagation {
         double c = numeratorHi / denominatorLo;
         double d = numeratorHi / denominatorHi;
         return new double[]{Math.min(Math.min(a, b), Math.min(c, d)), Math.max(Math.max(a, b), Math.max(c, d))};
+    }
+
+    /** At most this many combinations, {@link #eqCoverage} costs no more than a linear pass. */
+    static final long CHEAP_COMBINATIONS = 16;
+
+    /**
+     * A product's {@link PropagationCost} over {@code domains}: what {@link #eqCoverage}'s
+     * enumeration costs when equality takes it, else linear in its {@code scope}.
+     */
+    static <N extends Number> PropagationCost cost(@NonNull Operator operator, @NonNull Collection<Variable<N>> factors,
+                                                   @NonNull Map<Variable<?>, Domain<?>> domains, int scope) {
+        List<Variable<N>> list = List.copyOf(factors);
+        if (operator != Operator.EQ || !eqCoverageEligible(list, domains)) return PropagationCost.linear(scope);
+        long combinations = 1;
+        for (Variable<N> factor : list) combinations *= ((DiscreteDomain<?>) domains.get(factor)).size();
+        if (combinations <= CHEAP_COMBINATIONS) return PropagationCost.linear(scope);
+        return list.size() == 2 ? PropagationCost.QUADRATIC : PropagationCost.CRAZY;
     }
 
     /**

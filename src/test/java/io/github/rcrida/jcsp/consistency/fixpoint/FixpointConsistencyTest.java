@@ -80,11 +80,9 @@ public class FixpointConsistencyTest {
 
     @Test
     void apply_cascadingWakesExceedQueueCapacity_doesNotOverflow() {
-        // ConstraintQueue's ring buffer is sized to the filtered constraint count exactly, on the
-        // argument that its BitSet admits each position at most once at a time. A cascade enqueues
-        // far more times than that in total, so the buffer has to wrap repeatedly: a capacity that
-        // was wrong rather than merely tight would throw ArrayIndexOutOfBounds here instead of
-        // narrowing. A chain of x[i] + 1 <= x[i+1] over 0..9 pins every x[i] to exactly {i}, each
+        // A run queues each constraint at most once at a time, but a cascade queues far more times
+        // than that in total, so PropagationQueue's rings have to wrap and grow repeatedly: a
+        // capacity that was wrong would throw ArrayIndexOutOfBounds here instead of narrowing. A chain of x[i] + 1 <= x[i+1] over 0..9 pins every x[i] to exactly {i}, each
         // narrowing re-waking the neighbouring link. (BinaryComparatorConstraint is no good for
         // this: it narrows LT as if it were LEQ, so the chain cascades nowhere.)
         var variables = new ArrayList<Variable<Integer>>();
@@ -301,29 +299,6 @@ public class FixpointConsistencyTest {
                 .containsExactly(first);
     }
 
-    @Test
-    void byCostClass_splitsATypeIntoEntriesCoveringEveryClassThatPropagateOnlyTheirOwn() {
-        var builder = ConstraintSatisfactionProblem.builder();
-        List<Variable<Integer>> small = new ArrayList<>(), large = new ArrayList<>();
-        for (int i = 0; i < 3; i++) small.add(variableFactory.create("s" + i));
-        for (int i = 0; i < 16; i++) large.add(variableFactory.create("l" + i));   // a dear AllDiff
-        // The first of each scope is fixed to a value the others hold.
-        for (Variable<Integer> v : small) builder.variableDomain(v, v == small.get(0) ? IntRangeDomain.of(1, 1) : IntRangeDomain.of(0, 2));
-        for (Variable<Integer> v : large) builder.variableDomain(v, v == large.get(0) ? IntRangeDomain.of(0, 0) : IntRangeDomain.of(-20, 20));
-        var csp = builder.allDiffConstraint(new LinkedHashSet<>(small)).allDiffConstraint(new LinkedHashSet<>(large)).build();
-
-        var entries = FixpointConsistency.of(AllDiffConstraint.class).byCostClass(csp);
-
-        assertThat(entries).extracting(FixpointConsistency::getCostClassFrom, FixpointConsistency::getCostClassTo)
-                .containsExactly(tuple(Integer.MIN_VALUE, 0), tuple(1, Integer.MAX_VALUE));
-        assertThat(entries).extracting(entry -> entry.costClass(csp)).containsExactly(0, 1);
-        var cheap = entries.get(0).apply(csp).orElseThrow().getVariableDomains();
-        assertThat(cheap.get(small.get(1))).isEqualTo(NumericDiscreteDomain.of(0, 2));
-        assertThat(cheap.get(large.get(1))).isEqualTo(IntRangeDomain.of(-20, 20));
-        var dear = entries.get(1).apply(csp).orElseThrow().getVariableDomains();
-        assertThat(dear.get(small.get(1))).isEqualTo(IntRangeDomain.of(0, 2));
-        assertThat(dear.get(large.get(1)).contains(0)).isFalse();
-    }
     /**
      * How often {@code spied} propagates in one {@link FixpointConsistency#narrow} run after
      * {@code variable} narrowed to {@code domain}: through a view that tracks events with

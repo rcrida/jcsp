@@ -248,4 +248,10 @@ public class NaryElementConstraint<T> extends NaryConstraint implements Propagat
         String varList = vars.stream().map(Object::toString).collect(Collectors.joining(", ", "[", "]"));
         return result + " = " + varList + "[" + index + "]";
     }
+
+    /** {@inheritDoc} A pruned result value was in no live variable, and the selected variable is pruned only to the result. */
+    @Override
+    public boolean isIdempotent() {
+        return true;
+    }
 }

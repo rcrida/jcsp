@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.constraints.PropagationCost;
 import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
@@ -297,5 +298,10 @@ public class NValueConstraint<T> extends NaryConstraint implements Propagatable 
             this.trackedVariables = Scope.byIndex(trackedVariables);
             return self();
         }
+    }
+
+    @Override
+    public PropagationCost propagationCost(Map<Variable<?>, Domain<?>> domains) {
+        return PropagationCost.quadratic(getNumVariables());
     }
 }

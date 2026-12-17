@@ -233,7 +233,7 @@ public class AC3 implements ConstraintConsistency {
      * {@link ConstraintSatisfactionProblem} on <em>every</em> call, including the overwhelmingly common
      * one where no arc revises anything at all. Returning {@code problem} itself unchanged in that case
      * also gives callers a correct {@code O(1)} reference-equality test for "this pass changed
-     * nothing", which {@link FixpointPropagation}'s propagator worklist
+     * nothing", which {@link FixpointPropagation}'s schedule
      * relies on to decide whether to wake anything -- {@link
      * io.github.rcrida.jcsp.consistency.fixpoint.FixpointConsistency} already had this property via its
      * own accumulator, and AC3 was the one propagator that did not.

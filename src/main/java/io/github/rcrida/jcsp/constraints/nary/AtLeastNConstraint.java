@@ -85,4 +85,10 @@ public class AtLeastNConstraint extends UniformNaryConstraint<Boolean> implement
         }
         return GroundNogoodConstraint.fromReason(reason);
     }
+
+    /** {@inheritDoc} The variables it forces leave none undecided. */
+    @Override
+    public boolean isIdempotent() {
+        return true;
+    }
 }

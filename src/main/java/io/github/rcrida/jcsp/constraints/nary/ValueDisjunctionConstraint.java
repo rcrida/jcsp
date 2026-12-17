@@ -115,4 +115,10 @@ public class ValueDisjunctionConstraint<T> extends NaryConstraint implements Pro
             return self();
         }
     }
+
+    /** {@inheritDoc} The literal it forces makes the clause true. */
+    @Override
+    public boolean isIdempotent() {
+        return true;
+    }
 }

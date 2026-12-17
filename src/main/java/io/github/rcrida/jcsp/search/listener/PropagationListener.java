@@ -16,9 +16,11 @@ import java.util.Map;
  */
 public interface PropagationListener {
     /**
-     * A run of {@code propagator} narrowed the domains of exactly the variables in {@code narrowed},
-     * each mapped to its new domain. Only those variables, not the whole problem, so that observing
-     * propagation costs what the propagation itself did. Unmodifiable.
+     * A step of {@code propagator} narrowed the domains of exactly the variables in {@code narrowed},
+     * each mapped to its new domain. A step is one constraint's call for a {@link
+     * io.github.rcrida.jcsp.consistency.fixpoint.FixpointConsistency}, so one fixpoint can report it
+     * many times, and one whole pass for any other propagator. Only those variables, not the whole
+     * problem, so that observing propagation costs what the propagation itself did. Unmodifiable.
      */
     default void onPropagatorProgress(ConstraintConsistency propagator, Map<Variable<?>, Domain<?>> narrowed) {}
 }

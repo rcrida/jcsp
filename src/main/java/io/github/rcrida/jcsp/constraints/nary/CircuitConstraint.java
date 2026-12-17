@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.constraints.PropagationCost;
 import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.domains.DomainOverlay;
 import io.github.rcrida.jcsp.constraints.Propagatable;
@@ -226,5 +227,10 @@ public class CircuitConstraint extends NaryConstraint implements Propagatable, B
     @Override
     public String getRelation() {
         return "circuit(n=" + successors.size() + ")";
+    }
+
+    @Override
+    public PropagationCost propagationCost(Map<Variable<?>, Domain<?>> domains) {
+        return PropagationCost.quadratic(getNumVariables());
     }
 }

@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.constraints.PropagationCost;
 import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.NumericBounds;
@@ -415,5 +416,10 @@ public class CumulativeVariableConstraint extends NaryConstraint implements Prop
     @Override
     public String getRelation() {
         return "cumulativeVariable(tasks=" + starts.size() + ")";
+    }
+
+    @Override
+    public PropagationCost propagationCost(Map<Variable<?>, Domain<?>> domains) {
+        return PropagationCost.CUBIC;
     }
 }

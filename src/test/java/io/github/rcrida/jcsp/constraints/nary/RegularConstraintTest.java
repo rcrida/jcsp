@@ -353,4 +353,32 @@ public class RegularConstraintTest {
                 .build();
         assertThat(Solver.Factory.INSTANCE.createSolver(csp).getSolutions().toList()).hasSize(8);
     }
+
+    // --- a variable repeated in the sequence ---
+
+    /** Accepts {@code a ? b} with {@code a ∈ {0,1}} and {@code b ∈ {1,2}}. */
+    static final Automaton<Integer> FIRST_LOW_LAST_HIGH = Automaton.of(4, 0, Set.of(3), Map.of(
+            0, Map.of(0, 1, 1, 1),
+            1, Map.of(0, 2, 1, 2, 2, 2),
+            2, Map.of(1, 3, 2, 3)));
+
+    @Test
+    void propagate_aRepeatedVariable_keepsWhatEachOfItsPositionsPruned() {
+        var c = RegularConstraint.of(List.of(v0, v1, v0), FIRST_LOW_LAST_HIGH);
+        var result = c.propagate(Map.of(v0, IntRangeDomain.of(0, 2), v1, IntRangeDomain.of(0, 0)));
+        assertThat(result.orElseThrow()).containsEntry(v0, NumericDiscreteDomain.of(1));
+    }
+
+    @Test
+    void propagate_aRepeatedVariableWhosePositionsShareNoValue_isInfeasible() {
+        var c = RegularConstraint.of(List.of(v0, v1, v0), FIRST_LOW_LAST_HIGH);
+        var domains = Map.<Variable<?>, Domain<?>>of(v0, NumericDiscreteDomain.of(0, 2), v1, IntRangeDomain.of(0, 0));
+        assertThat(c.propagate(domains)).isEmpty();
+    }
+
+    @Test
+    void isIdempotent_onlyWhenNoVariableRepeats() {
+        assertThat(RegularConstraint.of(List.of(v0, v1, v2), FIRST_LOW_LAST_HIGH).isIdempotent()).isTrue();
+        assertThat(RegularConstraint.of(List.of(v0, v1, v0), FIRST_LOW_LAST_HIGH).isIdempotent()).isFalse();
+    }
 }

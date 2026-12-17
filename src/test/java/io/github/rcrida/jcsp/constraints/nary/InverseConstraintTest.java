@@ -275,4 +275,16 @@ public class InverseConstraintTest {
                 .build();
         assertThat(Solver.Factory.INSTANCE.createSolver(csp).getSolutions()).isEmpty();
     }
+
+    @Test
+    void isIdempotent_whenTheArraysAreOneListOrShareNoVariable() {
+        assertThat(InverseConstraint.of(List.of(f0, f1, f2), List.of(f0, f1, f2)).isIdempotent()).isTrue();
+        assertThat(InverseConstraint.of(List.of(f0, f1, f2), List.of(g0, g1, g2)).isIdempotent()).isTrue();
+    }
+
+    @Test
+    void isIdempotent_notWhenAVariableRepeatsOrIsSharedAtAnotherPosition() {
+        assertThat(InverseConstraint.of(List.of(f0, f0, f2), List.of(f0, f0, f2)).isIdempotent()).isFalse();
+        assertThat(InverseConstraint.of(List.of(f0, f1, f2), List.of(g0, f2, g2)).isIdempotent()).isFalse();
+    }
 }

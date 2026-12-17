@@ -178,4 +178,10 @@ public class AndConstraint extends NaryConstraint implements Propagatable, Negat
         return reason.isPresent() ? reason
                 : GroundNogoodConstraint.fromReason(Propagatable.allSingletonReason(getVariables(), domains));
     }
+
+    /** {@inheritDoc} Its conjuncts are run to their shared fixpoint. */
+    @Override
+    public boolean isIdempotent() {
+        return true;
+    }
 }

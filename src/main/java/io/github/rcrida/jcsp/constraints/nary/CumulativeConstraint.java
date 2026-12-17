@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.constraints.PropagationCost;
 import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.NumericBounds;
@@ -436,5 +437,10 @@ public class CumulativeConstraint extends NaryConstraint implements Propagatable
         String limitStr = (double) (long) limit == limit
                 ? String.valueOf((long) limit) : String.valueOf(limit);
         return "cumulative(limit=" + limitStr + ", tasks=" + starts.size() + ")";
+    }
+
+    @Override
+    public PropagationCost propagationCost(Map<Variable<?>, Domain<?>> domains) {
+        return PropagationCost.CUBIC;
     }
 }

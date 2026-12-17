@@ -6,6 +6,7 @@ import lombok.Getter;
 import lombok.experimental.SuperBuilder;
 import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.constraints.Propagatable;
+import io.github.rcrida.jcsp.constraints.PropagationCost;
 import io.github.rcrida.jcsp.constraints.BinaryDecomposable;
 import io.github.rcrida.jcsp.constraints.Constraint;
 import io.github.rcrida.jcsp.constraints.Negatable;
@@ -202,5 +203,28 @@ public class ReifiedConstraint extends NaryConstraint implements BinaryDecomposa
 
     private static Domain<Boolean> forceIndicator(DiscreteDomain<Boolean> domain, boolean value) {
         return domain.toBuilder().delete(!value).build();
+    }
+
+    /**
+     * Its {@link #body}'s level, and at least {@link PropagationCost#LINEAR}: on top of the body's
+     * own work, each call tests whether the body is entailed or ruled out. Ranking a reified channel
+     * with the cheapest propagators, as its small scope alone would, reruns it on every
+     * intermediate change while the sums it watches are still narrowing.
+     */
+    @Override
+    public PropagationCost propagationCost(Map<Variable<?>, Domain<?>> domains) {
+        PropagationCost own = body instanceof Propagatable propagatable
+                ? propagatable.propagationCost(domains) : PropagationCost.LINEAR;
+        return own.compareTo(PropagationCost.LINEAR) < 0 ? PropagationCost.LINEAR : own;
+    }
+
+    /**
+     * {@inheritDoc} Exactly when {@link #body} and its negation are: once {@link #propagate} has
+     * forced the indicator, the body is entailed or violated, so neither prunes anything.
+     */
+    @Override
+    public boolean isIdempotent() {
+        return (!(body instanceof Propagatable propagatable) || propagatable.isIdempotent())
+                && negation().map(Propagatable::isIdempotent).orElse(true);
     }
 }

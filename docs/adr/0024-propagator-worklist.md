@@ -1,6 +1,6 @@
 # ADR-0024: Propagator worklist instead of a round-robin fixpoint
 
-**Status:** Accepted (2026-09-19)
+**Status:** Superseded by 0091 (accepted 2026-09-19): constraints are scheduled one at a time, in cost levels; AC3 and the nogood pass still run last
 
 ## Context
 

@@ -85,7 +85,7 @@ section instead.
 | [0021](0021-bitset-indexed-gac-for-table-constraints.md) | Bitset-indexed GAC for NaryTuplesConstraint | Implemented |
 | [0022](0022-bitset-and-residue-arc-consistency-ac3bitrm.md) | Bitset+residue arc consistency (AC3bit+rm) | Accepted |
 | [0023](0023-subset-sum-gac-for-linear-equality-constraints.md) | Subset-sum GAC for linear equality constraints | Accepted |
-| [0024](0024-propagator-worklist.md) | Propagator worklist instead of a round-robin fixpoint | Accepted |
+| [0024](0024-propagator-worklist.md) | Propagator worklist instead of a round-robin fixpoint | Superseded by 0091 |
 | [0025](0025-lp-model-reuse-across-search-nodes.md) | Reuse the LP model across search nodes by copying, not mutating | Accepted |
 | [0026](0026-solution-guided-phase-saving.md) | Solution-guided phase saving, recorded from the deepest path only | Accepted |
 | [0027](0027-xcsp3-circuit-is-a-sub-circuit.md) | XCSP3's `circuit` is a sub-circuit, not a Hamiltonian circuit | Accepted |
@@ -152,4 +152,4 @@ section instead.
 | [0088](0088-a-sparse-lp-schedule-backed-by-stale-dual-certificates.md) | A sparse LP schedule, backed by stale dual certificates | Accepted |
 | [0089](0089-per-node-work-follows-the-change-not-the-problem.md) | Per-node work follows the change, not the problem | Accepted |
 | [0090](0090-unary-constraints-are-applied-once-before-search.md) | Unary constraints are applied once, before search | Accepted |
-| [0091](0091-propagators-run-only-when-they-can-prune-cheapest-first.md) | Propagators run only when they can prune, cheapest first | Accepted (layer 1, part 4 stage A); rest proposed |
+| [0091](0091-propagators-run-only-when-they-can-prune-cheapest-first.md) | Propagators run only when they can prune, cheapest first | Accepted (layer 1, part 4); layers 2 and 3 proposed |

@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.constraints.PropagationCost;
 import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.domains.DomainOverlay;
 import io.github.rcrida.jcsp.constraints.Propagatable;
@@ -163,5 +164,22 @@ public class InverseConstraint extends NaryConstraint implements Propagatable {
     @Override
     public String getRelation() {
         return "inverse(f=" + f + ", invf=" + invf + ")";
+    }
+
+    @Override
+    public PropagationCost propagationCost(Map<Variable<?>, Domain<?>> domains) {
+        return PropagationCost.quadratic(getNumVariables());
+    }
+
+    /**
+     * {@inheritDoc} A value the second pass prunes from one array has already lost its counterpart
+     * in the other, provided the arrays are the same list or share no variable: a variable in both
+     * at different positions can lose, in the first pass, the support a value checked before it
+     * relied on.
+     */
+    @Override
+    public boolean isIdempotent() {
+        int n = f.size();
+        return f.equals(invf) ? getNumVariables() == n : getNumVariables() == 2 * n;
     }
 }

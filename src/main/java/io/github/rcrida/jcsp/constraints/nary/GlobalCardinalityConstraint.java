@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.constraints.PropagationCost;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.variables.Variable;
@@ -198,5 +199,16 @@ public class GlobalCardinalityConstraint<T> extends UniformNaryConstraint<T> imp
                 .sorted(Map.Entry.comparingByKey(Comparator.comparing(Object::toString)))
                 .map(e -> e.getKey() + "=" + e.getValue().min() + ".." + e.getValue().max())
                 .collect(Collectors.joining(", ", "{", "}")) + ")";
+    }
+
+    @Override
+    public PropagationCost propagationCost(Map<Variable<?>, Domain<?>> domains) {
+        return PropagationCost.CUBIC;
+    }
+
+    /** {@inheritDoc} Régin's generalised arc consistency. */
+    @Override
+    public boolean isIdempotent() {
+        return true;
     }
 }

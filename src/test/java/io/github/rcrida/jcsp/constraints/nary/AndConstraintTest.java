@@ -56,6 +56,9 @@ public class AndConstraintTest {
      */
     private record AlwaysInfeasibleUnexplained(Variable<?> variable) implements Constraint, Propagatable {
         @Override
+        public int getNumVariables() { return 1; }
+
+        @Override
         public boolean isSatisfiedBy(Valuation a) { return false; }
 
         @Override
@@ -72,6 +75,9 @@ public class AndConstraintTest {
 
     /** Minimal {@link Propagatable} conjunct whose {@link #isNecessarilySatisfied} always reports true. */
     private record AlwaysNecessary(Variable<?> variable) implements Constraint, Propagatable {
+        @Override
+        public int getNumVariables() { return 1; }
+
         @Override
         public boolean isSatisfiedBy(Valuation a) { return true; }
 
@@ -99,6 +105,9 @@ public class AndConstraintTest {
      */
     private record UnchangedEntryReporter(Variable<Double> variable, Domain<Double> domain)
             implements Constraint, Propagatable {
+        @Override
+        public int getNumVariables() { return 1; }
+
         @Override
         public boolean isSatisfiedBy(Valuation a) { return true; }
 

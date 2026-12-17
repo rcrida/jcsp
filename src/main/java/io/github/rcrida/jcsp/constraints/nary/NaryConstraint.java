@@ -34,6 +34,11 @@ public abstract class NaryConstraint implements Constraint {
                 : Scope.byIndex(b.variables);
     }
 
+    /** The size of {@link #getVariables}. */
+    public int getNumVariables() {
+        return variables.size();
+    }
+
     @Override
     public String toString() {
         return "<(" + String.join(", ", variables.stream().map(Object::toString).sorted().toList()) + "), " + getRelation() + ">";

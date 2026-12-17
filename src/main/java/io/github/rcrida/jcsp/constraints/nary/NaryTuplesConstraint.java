@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.constraints.PropagationCost;
 import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.constraints.IncrementalPropagatable;
 import io.github.rcrida.jcsp.constraints.Propagatable;
@@ -184,5 +185,16 @@ public class NaryTuplesConstraint extends NaryConstraint implements IncrementalP
                         .collect(Collectors.joining(", ", "(", ")")))
                 .sorted()
                 .collect(Collectors.joining(", ")) + "}";
+    }
+
+    @Override
+    public PropagationCost propagationCost(Map<Variable<?>, Domain<?>> domains) {
+        return PropagationCost.QUADRATIC;
+    }
+
+    /** {@inheritDoc} Generalised arc consistency. */
+    @Override
+    public boolean isIdempotent() {
+        return true;
     }
 }

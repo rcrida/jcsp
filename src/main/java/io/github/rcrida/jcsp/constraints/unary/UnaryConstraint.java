@@ -50,6 +50,11 @@ public abstract class UnaryConstraint<T> implements Constraint {
         return Scope.of(variable);
     }
 
+    /** One: {@link #variable}. */
+    public int getNumVariables() {
+        return 1;
+    }
+
     @Override
     public String toString() {
         return "<(" + variable + "), " + getRelation() + ">";

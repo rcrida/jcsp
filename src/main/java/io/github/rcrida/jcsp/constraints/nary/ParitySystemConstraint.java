@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.constraints.PropagationCost;
 import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
@@ -191,5 +192,10 @@ public class ParitySystemConstraint extends NaryConstraint implements Propagatab
     @Override
     public String getRelation() {
         return "ParitySystem[" + rows.size() + " rows, " + getVariables().size() + " variables]";
+    }
+
+    @Override
+    public PropagationCost propagationCost(Map<Variable<?>, Domain<?>> domains) {
+        return PropagationCost.CUBIC;
     }
 }

@@ -251,4 +251,18 @@ class NogoodFixpointConsistencyTest {
             assertThat(updates).isEmpty();
         }
     }
+
+    @Test
+    void applyWithReason_checksOnlyTheNogoodsOverAChangedVariable_andReturnsTheSameProblemWhenNothingNarrows() {
+        Variable<Integer> x = F.create("rx"), y = F.create("ry"), z = F.create("rz");
+        var csp = ConstraintSatisfactionProblem.builder()
+                .variableDomain(x, IntRangeDomain.of(1, 2))
+                .variableDomain(y, IntRangeDomain.of(1, 2))
+                .variableDomain(z, IntRangeDomain.of(1, 3))
+                .nogood(GroundNogoodConstraint.of(Map.of(x, 1, y, 2)))
+                .build();
+        // No nogood mentions z; the one over x is checked but, with both its variables open, prunes nothing.
+        assertThat(NogoodFixpointConsistency.INSTANCE.applyWithReason(csp, Set.of(z)).problem()).isSameAs(csp);
+        assertThat(NogoodFixpointConsistency.INSTANCE.applyWithReason(csp, Set.of(x)).problem()).isSameAs(csp);
+    }
 }

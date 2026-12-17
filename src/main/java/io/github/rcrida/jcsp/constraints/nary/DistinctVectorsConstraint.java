@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.constraints.PropagationCost;
 import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
@@ -235,5 +236,10 @@ public class DistinctVectorsConstraint extends NaryConstraint implements Propaga
     public String getRelation() {
         int length = vectors.isEmpty() ? 0 : vectors.get(0).size();
         return "distinctVectors(" + vectors.size() + " vectors of length " + length + ")";
+    }
+
+    @Override
+    public PropagationCost propagationCost(Map<Variable<?>, Domain<?>> domains) {
+        return PropagationCost.QUADRATIC;
     }
 }

@@ -1,6 +1,6 @@
 # 0091. Propagators run only when they can prune, cheapest first
 
-**Status**: Accepted for layer 1 and part 4 stage A; layers 2 and 3 and stage B proposed
+**Status**: Accepted for layer 1 and part 4; layers 2 and 3 proposed
 
 ## Context
 
@@ -127,7 +127,7 @@ The overrides, built in three increments:
 | `RelationLogicConstraint` | `MIN \| MAX` on an ordering literal's variables; `ANY` on an `EQ`/`NEQ` literal's, value or variable |
 
 The mask is fixed per constraint and variable. `FixpointConsistency`'s filter cache stores it per
-variable, aligned with the incidence index's positions, and `ConstraintQueue.wake(variable, events)`
+variable, aligned with the incidence index's positions, and a run's `wake(variable, events)`
 queues a constraint only if `mask & events` is non-zero. The check is one `AND`. A type whose masks
 are all `ANY` stores none, and runs exactly as before.
 
@@ -189,36 +189,51 @@ this costs a pointer, and the state can compute the values removed since then wh
 No buffer is kept or consumed. That is the whole mechanism: it needs no engine support beyond
 passing `update` the new domain, which it already gets.
 
-### Part 4: priority per constraint (priority classes, by size and not fixed)
+### Part 4: priority per constraint (Gecode's cost levels, and idempotence)
 
-Today the worklist runs the lowest-indexed pending entry of `PROPAGATORS` (ADR-0024), so priority is
-per type. This part gives each constraint its own priority, in two stages.
+The fixpoint schedules single constraints, not types: one queue for every constraint, in levels.
 
-- **Cost classes.** `Propagatable` gains `int costClass()`, `0` by default. A type raises it for a
-  constraint dear enough to wait until the cheap ones have pruned or failed the node, judged from
-  what its `propagate` scales with: scope, domain sizes or tuple count. Classes are relative, not an
-  estimate of time: entries run by ascending class, and in today's order within one, so a type that
-  declares nothing is scheduled as now.
-- **Stage A: classes as worklist entries.** `FixpointPropagation.Factory.forProblem` splits a type
-  whose constraints fall in more than one class into one `FixpointConsistency` entry per class, each
-  with its own filter cache, state key and queue. Entries are ordered by class, then by today's type
-  order. AC3 and the nogood pass keep their places at the end (ADR-0024). Each entry still runs to
-  its own fixpoint, so the per-type machinery is unchanged. An entry covers a range of classes, and
-  the ranges cover every class, so a constraint that only a sub-problem materializes, with a class
-  the root lacked, still falls in exactly one entry.
-- **Stage B: yield to a cheaper entry.** This stage goes ahead only if stage A's measurement shows
-  that cost is lost while a type drains its own queue. An entry then stops after each call when a
-  cheaper entry is pending, and leaves its remaining constraints queued. That is the reference
-  design's "cheapest pending next". An entry that yields no longer `convergesInternally`, so the
-  worklist must wake it again for its own changes.
-- **Beyond the reference design: a class that follows the node.** A class held in an incremental
+- **Levels.** `Propagatable#propagationCost(domains)` returns a `PropagationCost`, named after
+  Gecode's `PropCost`: `UNARY`, `BINARY`, `TERNARY`, `LINEAR`, `QUADRATIC`, `CUBIC`, `CRAZY`. It
+  states the complexity of the constraint's algorithm in its scope, not a measured time. The default
+  is `linear(getNumVariables())`: `UNARY` to `TERNARY` for a scope of one to three, else `LINEAR`.
+  Matching and flow algorithms (AllDiff, Circuit, NValue, BinPacking, Inverse, Diffn) are
+  `quadratic(n)`, the tables `QUADRATIC`, and the cardinality, regular, scheduling and parity
+  propagators `CUBIC`. A product's level depends on its domains: an `EQ` product whose factors'
+  domains give more than 16 combinations enumerates them, so it is `QUADRATIC` over two factors and
+  `CRAZY` over more. A reified constraint takes its body's level, and at least `LINEAR`, since it
+  tests entailment and re-runs its channels. Levels are computed when the filter cache is built,
+  from the problem's domains then; the cache is rebuilt whenever the constraint set changes (a
+  learned nogood, a new objective cut), so a level can differ between nodes, which changes only
+  the order.
+- **The schedule.** Each `FixpointConsistency` begins a `Run` per fixpoint, which holds its type's
+  per-fixpoint state (wake masks, incremental states, pending changes) and pushes each constraint it
+  queues onto a `PropagationQueue`: one first-in, first-out queue per level. Each step propagates the
+  oldest constraint of the cheapest level that has one, and wakes every run with its narrowing. AC3
+  and the nogood pass run, in their order, only once no constraint is queued (ADR-0024). The catalog
+  order now only orders constraints first queued at one level. A type's own `apply`, `narrow` and
+  `applyWithReason` drain a run of that type alone, so there is one engine.
+- **Idempotence.** `Propagatable#isIdempotent()`, `false` by default, says a call always reaches the
+  constraint's own fixpoint: called again on the domains it returned, it would narrow nothing. A
+  run doesn't queue an idempotent constraint again for its own narrowing. Each `true` is argued from
+  the algorithm, not observed: exact GAC (the tables, AllDiff, GlobalCardinality, NotAllEqual, `≠`,
+  and Regular when its sequence repeats no variable); a construction that leaves nothing more to do
+  (And, which iterates its conjuncts, Element, ValueDisjunction, AtLeastN, Count, and Inverse when its
+  arrays are one list or share no variable); and Reified, which is idempotent exactly when its body
+  and the body's negation are. A repeated variable makes Regular filter its positions independently,
+  and a variable at different positions of Inverse's two arrays lets the first pass remove a support
+  that a value it already checked relied on: both narrow again on a second call. A type that is GAC on one path only (Max, Min and the
+  product with a variable target) stays `false`.
+- **Learning.** `applyFixpointWithReason` runs the same schedule. A failing constraint's run gives its
+  reason (`explainInfeasible`, else a range nogood over its scope); a failing AC3 or nogood pass is
+  asked again through its own `applyWithReason`, which only happens on failure.
+- **Beyond the reference design: a level that follows the node.** A level held in an incremental
   state could follow a constraint's shrinking cost: a table's live tuples, or a sum's unfixed terms.
-  This isn't proposed until fixed per-constraint classes have been measured, because re-sorting
-  mid-run has a cost of its own.
+  Not proposed until a profile shows a constraint's cost changing level within a search.
 
 The order can't change the fixpoint when learning is off, but with learning on it changes which
-nogoods are learned (ADR-0024). Each stage is therefore accepted on identical node counts with
-learning off, the default, and its learning-on results are reported rather than required to match.
+nogoods are learned (ADR-0024). Part 4 is therefore accepted on identical node counts with learning
+off, the default.
 
 ### Where the events come from
 
@@ -294,10 +309,8 @@ the instances it targets.
    for clauses and counts (RotatingRostering).
 4. **Layer 3**, only if step 1 shows enough wakes to entailed constraints. Then fold ADR-0090 into
    it.
-5. **Part 4, stage A**, if step 1 shows time lost to the order at failing fixpoints. Start with the
-   types whose sizes vary most: `AllDiffConstraint`, `LinearBoundConstraint`, `SumBoundConstraint`
-   and the tables. Then **stage B**, only if stage A's runs still show cost lost inside one entry's
-   drain.
+5. **Part 4**, if step 1 shows time lost to the order at failing fixpoints: first per-type cost
+   classes (stage A), then a schedule per constraint.
 
 The steps are independent. Each can be accepted or dropped on its own measurement.
 
@@ -434,6 +447,72 @@ across types. At similar scopes the probe measured `SumVariableConstraint` at 0.
 `log2(scope × weight)`, with the weight per type calibrated from the probe, rather than the scope
 alone.
 
+### Step 6: part 4, a schedule per constraint
+
+Measured with interleaved runs, three per instance unless noted, against `main`, over the 93
+instances of the finished and tree sweeps ("tuned") and the 54 of `series/`, `tree/` and `sat/`, 44 of
+them in no earlier measurement ("unseen"). Five instances are bimodal on both builds, with identical
+nodes and two speeds, and are left out of totals: Rlfap-graph-13, both Nonograms, Wordpress,
+SportsScheduling and Molnar (and schur, color and ehi among the unseen).
+
+**Cost estimates instead of levels.** A per-type estimate in nanoseconds, from the probe's
+calibration, chose between the types' runs. Choosing cost nothing measurable (a scan against bit
+masks: −0.1%). The estimates were replaced by complexity levels, which need no calibration and
+order constraints the way Gecode and Choco do.
+
+**Levels.** The first build was −0.6%. A profile of AlmostMagic found its overhead in the enqueue's
+level lookup, a `HashSet` of dirty variables, and a ring indexed with `%`. With the level cached per
+position, a `BitSet` log and power-of-two rings it was −5.4% (−3.7% without the bimodal five). Two
+instances lost, each to a level:
+
+- SREFLP, +49%: its products were `TERNARY`, and ran twice as often as under `main`. A product
+  enumerating its factors' combinations is dearer than its scope says, hence a level from its
+  domains: −13%.
+- Slant, +19%: reified comparators at `BINARY` re-ran their channels twice as often. A `LINEAR` floor
+  for `ReifiedConstraint`: −10% (a `QUADRATIC` floor was worse).
+
+Tuned: −4.0% (284.2 → 272.7 s), nodes identical. Unseen: +1.3%, nodes identical, with four
+consistent losses: GraphColoring-games120 +13%, StillLife-wastage-07 +18%, Sat-flat200-04 +25% and
+-03 +18%.
+
+**Idempotence.** Not re-queueing any constraint for its own narrowing changed nodes on 16 of the 93
+and cost +27.6%: DiamondFree-40 2.8 → 46.2 s, CostasArray-16 2.6 → 24.4 s, StillLife-04-12 14.6 →
+49.3 s. A probe that re-ran each constraint straight after it narrowed found 12 types narrowing
+further: sums and linears (one pass computes each bound from the others' old ones), the
+comparators, offset, square and absolute difference (a bound landing in a hole), and Lex,
+DistinctVectors, BinPacking and GlobalCardinalityVariable. The other 25 never did, over tens of
+millions of narrowings. Skipping only those 25: tuned −8.1%, unseen −5.7%, nodes identical on all 147.
+The `isIdempotent` marker, set only where the algorithm proves it, gives up little: tuned −7.8%.
+Hadamard went from −15% to −4.5%, its product being re-queued again; Slant-03 from +2% to −9%.
+
+| Instance | `main` | Levels and idempotence | Change |
+|---|---|---|---|
+| SolitaireBattleship-15 | 1.77 s | 1.11 s | −37% |
+| Pentominoes-05-24 | 13.11 s | 8.93 s | −32% |
+| CrosswordDesign-04 | 1.93 s | 1.33 s | −31% |
+| Rostering-25 | 1.90 s | 1.35 s | −29% |
+| RotatingRostering-044 | 14.49 s | 10.75 s | −26% |
+| CostasArray-16 | 2.55 s | 1.90 s | −26% |
+| SREFLP-mini-Cl07 | 2.38 s | 1.84 s | −23% |
+| Fischer-05-06 | 25.21 s | 21.03 s | −17% |
+| ssa-2670-130 (unseen) | 7.55 s | 6.20 s | −18% |
+
+**What it loses.** Three instances lose 15–33%, nodes identical:
+
+- Sat-flat200 and WordDesign1-025: the constraints cost the same under both engines (clauses 87
+  against 86 samples), and the extra time is the loop's own bookkeeping per step, comparable to a
+  50 ns clause. A `boolean[]` for the queued flags and a cancellation check every 64 steps made no
+  measurable difference.
+- StillLife-wastage-07: its sums run 2.5 times as often. Cheap `BINARY` sums and offsets run first and
+  re-wake `LINEAR` sums that have already run, where a type that drained its own queue saw many
+  changes in one call. This is cheapest-first scheduling's trade-off, in Gecode too.
+
+**The final build**, with the per-type engine deleted and learning on the same schedule: tuned −5.9%
+(291.4 → 274.3 s, three runs); the 54 −2.3% (115.3 → 112.7 s, one run), nodes identical on all 147.
+GraphColoring-games120 turned out bimodal on both builds (`main` 9.4–17.8 s, this 10.2–17.1 s over
+five runs each) and joins the excluded instances; its "+13%" above was the two speeds. Sat-flat200
+(+26%) and StillLife-wastage (+16%) remain.
+
 ## Rejected alternatives
 
 - **Passing exact events through every change set.** Every `Set<Variable<?>>` of changed variables
@@ -446,11 +525,18 @@ alone.
 - **Trailed passivation, as in the reference design.** jcsp has no trail; per-node state is
   handed over (ADR-0085). A trail would be a second state mechanism, kept beside the one that
   already undoes for free.
-- **One queue across every constraint from the start.** This gives the reference design's order
-  directly. But it discards the per-type batching: one filter cache, state key and queue per type,
-  and the worklist skipping types that nothing in their scope woke. Stage B reaches the same order
-  through an early yield, and only if stage A shows it is needed.
-- **Keeping priority per type.** This is today's order, and it can't separate a 2-term sum from an
+- **Per-type cost classes as worklist entries (stage A).** Measured and shipped first (step 5), then
+  replaced: a class per entry can't order a constraint against another type's within one entry's
+  drain, which the schedule per constraint does, and keeping both engines doubled the code.
+- **Choosing by failures.** An oracle that ordered types by how often each failed a node: −0.4%, and
+  +1.4% when counted from the start domains. A failure is credited to whichever propagator notices
+  it, so a propagator that only prunes is never credited, and both lost Pentominoes and Tiling by
+  running AllDiff first.
+- **Moving Reified earlier in the catalog.** Alone on `main` it was flat (Slant −13%, Fischer +2%).
+- **A `QUADRATIC` level for every product.** Hadamard +47%: a product over small domains is cheap. The
+  level follows the domains instead.
+- **Re-queueing nothing for its own narrowing.** +27.6%, and node counts changed: see step 6.
+- **Keeping priority per type.** This was the order before part 4, and it can't separate a 2-term sum from an
   811-term one. The sizes the probe recorded vary by two orders of magnitude within a type.
 - **Filtering at the type level only.** This would skip waking a whole type unless some event
   matched. It saves one queue seeding per type, but the cost is in the calls per constraint, and

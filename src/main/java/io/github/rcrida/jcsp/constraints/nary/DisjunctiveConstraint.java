@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.constraints.PropagationCost;
 import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.NumericBounds;
@@ -430,5 +431,10 @@ public class DisjunctiveConstraint extends NaryConstraint implements Propagatabl
     @Override
     public String getRelation() {
         return "disjunctive(tasks=" + starts.size() + ")";
+    }
+
+    @Override
+    public PropagationCost propagationCost(Map<Variable<?>, Domain<?>> domains) {
+        return PropagationCost.CUBIC;
     }
 }

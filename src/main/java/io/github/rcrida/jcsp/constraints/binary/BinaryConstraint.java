@@ -181,6 +181,11 @@ public abstract class BinaryConstraint<L, R> implements Constraint {
         return Scope.of(left, right);
     }
 
+    /** Two: {@link #left} and {@link #right}. */
+    public int getNumVariables() {
+        return 2;
+    }
+
     @Override
     public String toString() {
         return "<(" + left + ", " + right + "), " + getRelation() + ">";

@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.constraints.PropagationCost;
 import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.BinaryDecomposable;
@@ -297,5 +298,10 @@ public class SubCircuitConstraint extends NaryConstraint implements Propagatable
     @Override
     public String getRelation() {
         return "subCircuit(n=" + successors.size() + ")";
+    }
+
+    @Override
+    public PropagationCost propagationCost(Map<Variable<?>, Domain<?>> domains) {
+        return PropagationCost.quadratic(getNumVariables());
     }
 }

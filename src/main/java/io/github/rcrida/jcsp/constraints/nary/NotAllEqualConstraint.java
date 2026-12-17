@@ -116,4 +116,10 @@ public class NotAllEqualConstraint<T> extends UniformNaryConstraint<T> implement
         return "NotAllEqual" + getVariables().stream().map(Object::toString).sorted()
                 .collect(Collectors.joining(", ", "(", ")"));
     }
+
+    /** {@inheritDoc} Generalised arc consistency. */
+    @Override
+    public boolean isIdempotent() {
+        return true;
+    }
 }

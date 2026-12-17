@@ -163,49 +163,6 @@ public class FixpointPropagationFactoryTest {
         assertThat(viaFiltered).isEqualTo(viaFull);
     }
 
-    @Test
-    void forProblem_runsALargeAllDiffAfterTheCheapPropagatorsAndASmallOneInItsPlace() {
-        var builder = ConstraintSatisfactionProblem.builder();
-        Set<Variable<Integer>> small = variables(builder, "small", 3);
-        Set<Variable<Integer>> large = variables(builder, "large", 16);
-        var csp = builder
-                .allDiffConstraint(small)
-                .allDiffConstraint(large)
-                .constraint(SumBoundConstraint.of(small, Operator.LEQ, 30))
-                .build();
-
-        assertThat(FixpointPropagation.Factory.INSTANCE.forProblem(csp, false).getPropagators())
-                .extracting(Object::toString)
-                .containsSubsequence(
-                        "FixpointConsistency(AllDiffConstraint, cost classes ..0)",
-                        "FixpointConsistency(SumBoundConstraint)",
-                        "FixpointConsistency(AllDiffConstraint, cost classes 1..)")
-                .doesNotContain("FixpointConsistency(AllDiffConstraint)");
-    }
-
-    @Test
-    void forProblem_keepsATypeInOneClassWholeButRunsItAtThatClass() {
-        var builder = ConstraintSatisfactionProblem.builder();
-        Set<Variable<Integer>> large = variables(builder, "large", 16);
-        var csp = builder
-                .allDiffConstraint(large)
-                .constraint(SumBoundConstraint.of(large, Operator.LEQ, 300))
-                .build();
-
-        assertThat(FixpointPropagation.Factory.INSTANCE.forProblem(csp, false).getPropagators())
-                .extracting(Object::toString)
-                .containsSubsequence("FixpointConsistency(SumBoundConstraint)", "FixpointConsistency(AllDiffConstraint)");
-        assertThat(FixpointConsistency.of(AllDiffConstraint.class).byCostClass(csp))
-                .containsExactly(FixpointConsistency.of(AllDiffConstraint.class));
-    }
-
-    @Test
-    void costClass_ofATypeWithNoConstraintsIsTheDefault() {
-        Variable<Integer> x = F.create("lonex");
-        var csp = ConstraintSatisfactionProblem.builder().variableDomain(x, IntRangeDomain.of(1, 5)).build();
-        assertThat(FixpointConsistency.of(AllDiffConstraint.class).costClass(csp)).isZero();
-    }
-
     private Set<Variable<Integer>> variables(ConstraintSatisfactionProblem.ConstraintSatisfactionProblemBuilder builder,
                                              String prefix, int count) {
         Set<Variable<Integer>> vars = new LinkedHashSet<>();

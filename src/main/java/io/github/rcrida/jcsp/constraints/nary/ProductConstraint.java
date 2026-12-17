@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.constraints.PropagationCost;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.NumericBounds;
 import io.github.rcrida.jcsp.constraints.Operator;
@@ -190,5 +191,18 @@ public class ProductConstraint<N extends Number> extends UniformNaryConstraint<N
                 .sorted()
                 .collect(Collectors.joining(" * "));
         return varProduct + " " + operator.symbol + " " + bound;
+    }
+
+    /**
+     * Equality over few enough enumerable combinations finds exact support by enumerating them:
+     * as cheap as a linear pass while there are at most {@link
+     * ProductPropagation#CHEAP_COMBINATIONS}, else quadratic for two factors and exponential
+     * beyond. Every other case narrows bounds, linear in the scope.
+     */
+    @Override
+    public PropagationCost propagationCost(Map<Variable<?>, Domain<?>> domains) {
+        @SuppressWarnings("unchecked")
+        Collection<Variable<N>> factors = (Collection<Variable<N>>) (Collection<?>) getVariables();
+        return ProductPropagation.cost(operator, factors, domains, getNumVariables());
     }
 }

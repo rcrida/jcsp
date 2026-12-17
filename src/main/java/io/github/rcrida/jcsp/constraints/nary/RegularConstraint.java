@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import io.github.rcrida.jcsp.constraints.PropagationCost;
 import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
@@ -156,11 +157,15 @@ public class RegularConstraint extends NaryConstraint implements Propagatable {
                 }
             }
             if (supportedCount < values.length) {
-                var builder = ((DiscreteDomain<Object>) domains.get(sequence.get(i))).toBuilder();
+                // A variable repeated in the sequence keeps what every one of its positions pruned.
+                var variable = sequence.get(i);
+                var builder = ((DiscreteDomain<Object>) updated.getOrDefault(variable, domains.get(variable))).toBuilder();
                 for (int k = 0; k < values.length; k++) {
                     if (!supported[k]) builder.delete(values[k]);
                 }
-                updated.put(sequence.get(i), builder.build());
+                var narrowed = builder.build();
+                if (narrowed.isEmpty()) return Optional.empty();
+                updated.put(variable, narrowed);
             }
             productiveAfter = productive;
         }
@@ -209,5 +214,19 @@ public class RegularConstraint extends NaryConstraint implements Propagatable {
     @Override
     public String getRelation() {
         return "regular(" + sequence + ", " + automaton.numStates() + " states)";
+    }
+
+    @Override
+    public PropagationCost propagationCost(Map<Variable<?>, Domain<?>> domains) {
+        return PropagationCost.CUBIC;
+    }
+
+    /**
+     * {@inheritDoc} Generalised arc consistency, unless the sequence repeats a variable: its
+     * positions are filtered independently, so pruning one can leave another's support to remove.
+     */
+    @Override
+    public boolean isIdempotent() {
+        return sequence.size() == getNumVariables();
     }
 }

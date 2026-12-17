@@ -171,4 +171,10 @@ public class CountConstraint<T> extends UniformNaryConstraint<T> implements Incr
     public String getRelation() {
         return "count(" + value + ") " + operator.symbol + " " + n;
     }
+
+    /** {@inheritDoc} The variables it forces leave none undecided. */
+    @Override
+    public boolean isIdempotent() {
+        return true;
+    }
 }

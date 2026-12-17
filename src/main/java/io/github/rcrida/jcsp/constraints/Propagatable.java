@@ -6,13 +6,11 @@ import io.github.rcrida.jcsp.domains.DomainEvent;
 import io.github.rcrida.jcsp.solver.propagation.FixpointPropagation;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
-import org.jspecify.annotations.Nullable;
 
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * A constraint that can propagate domain reductions from the current variable domains.
@@ -28,24 +26,26 @@ public interface Propagatable {
      */
     Optional<Map<Variable<?>, Domain<?>>> propagate(Map<Variable<?>, Domain<?>> domains);
 
+    /** How many variables {@link #propagate} reads and narrows: the size of the constraint's scope. */
+    int getNumVariables();
+
     /**
-     * Variant of {@link #propagate(Map)} that accepts a hint of which variables' domains changed
-     * since this constraint last propagated in the current fixpoint loop (see {@link
-     * FixpointPropagation#applyFixpoint}), or {@code null} meaning
-     * "unknown -- assume everything may have changed". Mirrors {@link
-     * io.github.rcrida.jcsp.consistency.ConstraintConsistency#apply(io.github.rcrida.jcsp.ConstraintSatisfactionProblem, Set)}'s
-     * own hint, but one level deeper: that one lets a {@link
-     * io.github.rcrida.jcsp.consistency.fixpoint.FixpointConsistency} instance skip whole
-     * constraint <em>objects</em> that don't reference a changed variable -- of no help to a
-     * constraint whose own cost is dominated by work <em>internal</em> to a single object (e.g.
-     * {@code DiffnConstraint}'s pairwise compulsory-part checks across all its rectangles). The
-     * default ignores the hint and delegates to {@link #propagate(Map)}, so every existing
-     * implementor is unaffected; a constraint whose internal cost scales with its own variable
-     * count overrides this to skip the sub-computations the hint proves can't have changed.
+     * How expensive {@link #propagate} is, by the complexity of its algorithm over {@code domains}:
+     * the problem's domains when its fixpoint's filter cache is built, which is again whenever the
+     * constraint set changes, as with a learned nogood or a new objective cut. A fixpoint runs
+     * cheaper levels first. The default is linear in the scope.
      */
-    default Optional<Map<Variable<?>, Domain<?>>> propagate(Map<Variable<?>, Domain<?>> domains,
-                                                              @Nullable Set<Variable<?>> changedSinceLastRun) {
-        return propagate(domains);
+    default PropagationCost propagationCost(Map<Variable<?>, Domain<?>> domains) {
+        return PropagationCost.linear(getNumVariables());
+    }
+
+    /**
+     * Whether {@link #propagate} always reaches this constraint's own fixpoint: called again on
+     * the domains it returned, it would narrow nothing. A scheduled fixpoint then does not run it
+     * again for its own narrowing. The default is {@code false}, which only costs that extra run.
+     */
+    default boolean isIdempotent() {
+        return false;
     }
 
     /**
@@ -84,17 +84,6 @@ public interface Propagatable {
      */
     default int wakeEvents(@NonNull Variable<?> variable) {
         return DomainEvent.ANY;
-    }
-
-    /**
-     * When this constraint runs within a fixpoint, relative to others: the fixpoint runs its
-     * propagators by ascending cost class, and by their order in
-     * {@link FixpointPropagation#PROPAGATORS} within one. A constraint dear enough to wait until the
-     * cheap ones have pruned, or failed the node, returns more than the default {@code 0}. Fixed for
-     * the constraint. See ADR-0091, part 4.
-     */
-    default int costClass() {
-        return 0;
     }
 
     /**

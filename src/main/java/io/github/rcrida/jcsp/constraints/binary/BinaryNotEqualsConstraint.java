@@ -135,4 +135,10 @@ public class BinaryNotEqualsConstraint<T> extends SymmetricBinaryConstraint<T> i
     public Optional<NogoodConstraint> explainInfeasible(@NonNull Map<Variable<?>, Domain<?>> domains) {
         return ValueSetNogoodConstraint.fromCurrentState(Set.of(getLeft(), getRight()), domains);
     }
+
+    /** {@inheritDoc} Arc consistency. */
+    @Override
+    public boolean isIdempotent() {
+        return true;
+    }
 }

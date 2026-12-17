@@ -36,12 +36,10 @@ public class FixpointPropagationTest {
 
     @Test
     void applyFixpoint_everyDirtySetHandedToAPropagatorIsUnmodifiable() {
-        // Worklist.wakeOne hands one `changed` set to every propagator woken by it rather than
-        // copying it per propagator, and unions in place on a second wake. Both only stay sound
-        // while no propagator can mutate what it was given, so takeDirty must hand out an
-        // unmodifiable set on both paths: the shared reference and the worklist's own union buffer.
-        // This spy tries to mutate every non-null set it receives and records what happened, run
-        // against a cascade so it is woken repeatedly and sees the union path too.
+        // A propagator other than a FixpointConsistency is handed the variables changed since it last
+        // ran. No propagator may change what it was handed, so the set must be unmodifiable. This spy
+        // tries to mutate every non-null set it receives and records what happened, run after a
+        // cascade has logged changes for it.
         var seen = new java.util.ArrayList<String>();
         ConstraintConsistency spy = new ConstraintConsistency() {
             @Override
@@ -73,13 +71,7 @@ public class FixpointPropagationTest {
                 .offsetConstraint(a, 1, io.github.rcrida.jcsp.constraints.Operator.LEQ, b)
                 .offsetConstraint(b, 1, io.github.rcrida.jcsp.constraints.Operator.LEQ, c)
                 .build();
-        // The spy sits on both sides of the narrowing propagator because the two paths need
-        // different positions, and one list covers both. Ahead of it, the spy runs before anything
-        // has woken it and so takes a shared set (the frozen initialSeed, then the shared `changed`
-        // from a wake). Behind it, the spy is still queued when the wake arrives, so the wake has to
-        // union into its pending set -- the one slot that is this worklist's own mutable buffer.
-        // Verified by deleting takeDirty's wrap: the trailing position then reports MUTABLE, and
-        // the leading position alone does not catch it.
+        // The spy sits on both sides of the narrowing propagator, so two dirty logs are handed out.
         var propagation = FixpointPropagation.builder()
                 .propagators(java.util.List.of(
                         spy,
@@ -90,7 +82,7 @@ public class FixpointPropagationTest {
         // A seed, so the spy's first call gets a set rather than null (a full scan).
         assertThat(propagation.applyFixpoint(csp, Set.of(a), SolverListener.NONE, new Statistics(), Cancellation.NEVER))
                 .isPresent();
-        assertThat(seen).hasSizeGreaterThan(2).doesNotContain("MUTABLE", "fullScan").contains("unmodifiable");
+        assertThat(seen).containsExactly("unmodifiable", "unmodifiable");
     }
 
     @Test
@@ -138,6 +130,22 @@ public class FixpointPropagationTest {
         var statistics = new Statistics();
         var result = FixpointPropagation.FULL.applyFixpointWithReason(csp, null, SolverListener.NONE, statistics, Cancellation.NEVER);
         assertThat(result.isInfeasible()).isTrue();
+        assertThat(statistics.getNogoodRejections()).isZero();
+    }
+
+    @Test
+    void applyFixpointWithReason_arcConsistencyCausesWipeout_givesItsReasonWithoutCountingANogoodRejection() {
+        // Only AC3 propagates a predicate, so the failure is AC3's, found when no constraint is queued.
+        Variable<Integer> x = F.create("acx"), y = F.create("acy");
+        var csp = ConstraintSatisfactionProblem.builder()
+                .variableDomain(x, IntRangeDomain.of(1, 2))
+                .variableDomain(y, IntRangeDomain.of(1, 2))
+                .constraint(io.github.rcrida.jcsp.constraints.binary.BinaryPredicateConstraint.of(x, y, (a, b) -> a + b == 10))
+                .build();
+        var statistics = new Statistics();
+        var result = FixpointPropagation.FULL.applyFixpointWithReason(csp, null, SolverListener.NONE, statistics, Cancellation.NEVER);
+        assertThat(result.isInfeasible()).isTrue();
+        assertThat(result.reason()).isEqualTo(AC3.INSTANCE.applyWithReason(csp, null).reason());
         assertThat(statistics.getNogoodRejections()).isZero();
     }
 
@@ -314,7 +322,7 @@ public class FixpointPropagationTest {
 
     @Test
     void propagatorThatDoesNotConvergeInternally_isRewokenByItsOwnNarrowing() {
-        // Worklist#wake skips re-queueing the propagator that caused a change only when that
+        // FixpointPropagation's wake skips re-queueing the propagator that caused a change only when that
         // propagator converges internally; one that does not must be woken by its own narrowing.
         // NogoodFixpointConsistency is the only such propagator, so this branch is reachable only
         // when nogoods are in play -- which stopped being the default when nogood learning did.
