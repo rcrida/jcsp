@@ -25,18 +25,18 @@ import java.util.stream.Collectors;
  * {@code result = vars[index]}, where both {@link #index} and {@link #result} are variables
  * and {@link #vars} is a list of CSP variables (not fixed values).
  * <p>
- * The {@link #index} variable is 1-based. Out-of-bounds indices are treated as a constraint
+ * The {@link #index} variable is 0-based. Out-of-bounds indices are treated as a constraint
  * violation. For partial assignments the constraint is optimistically satisfied — only evaluated
- * once {@link #index}, {@link #result}, and {@code vars[index-1]} are all assigned.
+ * once {@link #index}, {@link #result}, and {@code vars[index]} are all assigned.
  * <p>
  * Propagation performs three passes over discrete domains:
  * <ol>
- *   <li>Prune {@link #index}: remove value {@code i} if {@code vars[i-1].domain ∩ result.domain = ∅},
+ *   <li>Prune {@link #index}: remove value {@code i} if {@code vars[i].domain ∩ result.domain = ∅},
  *       or if {@code i} is out of bounds.</li>
- *   <li>Prune {@link #result}: intersect with the union of {@code vars[i-1].domain} for all live
+ *   <li>Prune {@link #result}: intersect with the union of {@code vars[i].domain} for all live
  *       index values {@code i}.</li>
- *   <li>Prune {@code vars[i-1]}: when {@code index.domain} is a singleton {@code {i}}, intersect
- *       {@code vars[i-1].domain} with {@code result.domain}.</li>
+ *   <li>Prune {@code vars[i]}: when {@code index.domain} is a singleton {@code {i}}, intersect
+ *       {@code vars[i].domain} with {@code result.domain}.</li>
  * </ol>
  * Returns {@link Optional#empty()} on infeasibility. Non-discrete (bounded) domains are left
  * unchanged (propagation is a no-op).
@@ -68,10 +68,10 @@ public class NaryElementConstraint<T> extends NaryConstraint implements Propagat
     public boolean isSatisfiedBy(@NonNull Valuation assignment) {
         if (!assignment.isAssigned(index)) return true;
         Integer i = (Integer) assignment.getValue(index).orElseThrow();
-        if (i < 1 || i > vars.size()) return false;
-        if (!assignment.isAssigned(result) || !assignment.isAssigned(vars.get(i - 1))) return true;
+        if (i < 0 || i >= vars.size()) return false;
+        if (!assignment.isAssigned(result) || !assignment.isAssigned(vars.get(i))) return true;
         T r = (T) assignment.getValue(result).orElseThrow();
-        T v = (T) assignment.getValue(vars.get(i - 1)).orElseThrow();
+        T v = (T) assignment.getValue(vars.get(i)).orElseThrow();
         return r.equals(v);
     }
 
@@ -97,11 +97,11 @@ public class NaryElementConstraint<T> extends NaryConstraint implements Propagat
 
         Map<Variable<?>, Domain<?>> updated = new HashMap<>();
 
-        // Pass 1: prune index — remove i if out-of-bounds or vars[i-1].domain ∩ result.domain = ∅
+        // Pass 1: prune index — remove i if out-of-bounds or vars[i].domain ∩ result.domain = ∅
         {
             DiscreteDomain.Builder<Integer> builder = null;
             for (Integer i : indexDomain.asCollection()) {
-                if (i >= 1 && i <= vars.size() && intersects(varDomains.get(i - 1), resultDomain)) {
+                if (i >= 0 && i < vars.size() && intersects(varDomains.get(i), resultDomain)) {
                     continue;
                 }
                 if (builder == null) builder = indexDomain.toBuilder();
@@ -115,7 +115,7 @@ public class NaryElementConstraint<T> extends NaryConstraint implements Propagat
             }
         }
 
-        // Pass 2: prune result — keep a value only if some live vars[i-1] holds it
+        // Pass 2: prune result — keep a value only if some live vars[i] holds it
         {
             Object[] values = resultDomain.asCollection().toArray();
             boolean[] supported = supportedValues(values, indexDomain, varDomains);
@@ -132,14 +132,14 @@ public class NaryElementConstraint<T> extends NaryConstraint implements Propagat
             }
         }
 
-        // Pass 3: if index is singleton {i}, prune vars[i-1] ∩ result.domain.
-        // Pass 1 guarantees i is in [1, vars.size()], so no bounds check needed here.
+        // Pass 3: if index is singleton {i}, prune vars[i] ∩ result.domain.
+        // Pass 1 guarantees i is in [0, vars.size()), so no bounds check needed here.
         if (indexDomain.isSingleton()) {
             Integer i = indexDomain.singleValue().get();
-            Variable<T> selectedVar = vars.get(i - 1);
+            Variable<T> selectedVar = vars.get(i);
             DiscreteDomain<T> varDom = updated.containsKey(selectedVar)
                     ? (DiscreteDomain<T>) updated.get(selectedVar)
-                    : varDomains.get(i - 1);
+                    : varDomains.get(i);
             DiscreteDomain.Builder<T> builder = null;
             for (T v : varDom.asCollection()) {
                 if (resultDomain.contains(v)) continue;
@@ -155,7 +155,7 @@ public class NaryElementConstraint<T> extends NaryConstraint implements Propagat
     }
 
     /**
-     * For each of {@code values} (the result's), whether some live {@code vars[i-1]} holds it. Asks each
+     * For each of {@code values} (the result's), whether some live {@code vars[i]} holds it. Asks each
      * live variable only about the values still unsupported, and stops once none are, rather than adding
      * every value of every live variable to a set to look the result's up in: that hashed all of them on
      * each propagation, which was most of this constraint's time on a scheduling problem whose start
@@ -168,7 +168,7 @@ public class NaryElementConstraint<T> extends NaryConstraint implements Propagat
         boolean[] supported = new boolean[values.length];
         int unsupported = values.length;
         for (Integer i : indexDomain.asCollection()) {
-            DiscreteDomain<T> source = varDomains.get(i - 1);
+            DiscreteDomain<T> source = varDomains.get(i);
             for (int j = 0; j < values.length && unsupported > 0; j++) {
                 if (!supported[j] && source.contains((T) values[j])) {
                     supported[j] = true;
@@ -201,19 +201,19 @@ public class NaryElementConstraint<T> extends NaryConstraint implements Propagat
     /**
      * The sole infeasibility point is pass 1 emptying {@link #index}'s domain: every candidate
      * {@code i} was excluded either because it's out of bounds (unconditional — no variable
-     * involved) or because {@code vars[i-1]}'s domain doesn't overlap {@link #result}'s (depends on
+     * involved) or because {@code vars[i]}'s domain doesn't overlap {@link #result}'s (depends on
      * both). Since {@code propagate} guarantees {@link #index}, {@link #result}, and every
-     * {@code vars[i-1]} were {@link DiscreteDomain} before ever reaching pass 1 (the type guards
+     * {@code vars[i]} were {@link DiscreteDomain} before ever reaching pass 1 (the type guards
      * upstream return {@code Optional.of(Map.of())} otherwise, never {@code Optional.empty()}, and
      * {@code explainInfeasible} is only ever invoked with the same {@code domains} that made
      * {@code propagate} return infeasible), no redundant type check is needed here.
      * <p>
-     * Attributes the wipeout to {@link #result}, every {@code vars[i-1]} for in-bounds candidates,
+     * Attributes the wipeout to {@link #result}, every {@code vars[i]} for in-bounds candidates,
      * <em>and</em> {@link #index} itself — citing {@link #index}'s own current value set is what
      * makes this sound: {@link #index}'s domain can be narrowed by a <em>different</em> constraint
      * sharing that variable (e.g. an {@link AllDiffConstraint}, or a {@code BinaryOffsetConstraint}
-     * shifting it for a 1-based encoding) before pass 1 ever runs, so the candidate set pass 1
-     * iterates over can already be narrower than {@code [1, vars.size()]}. An earlier version of
+     * shifting it for a non-zero start index) before pass 1 ever runs, so the candidate set pass 1
+     * iterates over can already be narrower than {@code [0, vars.size())}. An earlier version of
      * this method omitted {@link #index} from the citation entirely, silently assuming none of the
      * externally-excluded values could ever provide support in a different branch — unsound, and
      * confirmed via a real regression: {@code QuasiGroup-7-09.xml.lzma} intermittently reported a
@@ -233,8 +233,8 @@ public class NaryElementConstraint<T> extends NaryConstraint implements Propagat
 
         Set<Variable<?>> cited = new HashSet<>();
         for (Integer i : indexDomain.toList()) {
-            if (i >= 1 && i <= vars.size()) {
-                cited.add(vars.get(i - 1));
+            if (i >= 0 && i < vars.size()) {
+                cited.add(vars.get(i));
             }
         }
         if (cited.isEmpty()) return Optional.empty();

@@ -39,7 +39,7 @@ class LocalSearchSupportTest {
         var s1 = F.<Integer>create("s1");
         var s2 = F.<Integer>create("s2");
         var s3 = F.<Integer>create("s3");
-        var domain = IntRangeDomain.of(1, 3);
+        var domain = IntRangeDomain.of(0, 2);
         var csp = ConstraintSatisfactionProblem.builder()
                 .variableDomain(s1, domain)
                 .variableDomain(s2, domain)

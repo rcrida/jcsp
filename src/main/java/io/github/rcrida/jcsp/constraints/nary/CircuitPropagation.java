@@ -13,7 +13,7 @@ import java.util.Map;
 /**
  * Propagation shared by {@link CircuitConstraint} and {@link SubCircuitConstraint}.
  * <p>
- * Both read a 1-indexed successor list, and both require that list to be a permutation — a
+ * Both read a 0-indexed successor list, and both require that list to be a permutation — a
  * Hamiltonian circuit is one, and a sub-circuit plus self-loops on the excluded nodes is one too.
  * Everything that follows only from permutation-ness therefore belongs here; everything that
  * depends on whether self-loops are legal stays in the two constraints.

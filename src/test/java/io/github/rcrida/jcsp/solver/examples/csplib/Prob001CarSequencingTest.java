@@ -27,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * fixed in advance. The task is to find a sequencing (permutation with repetition) of classes
  * across the slots that respects both.
  * <p>
- * Modelled with {@code slot[i] ∈ 1..NUM_CLASSES} (the class built in slot {@code i}),
+ * Modelled with {@code slot[i] ∈ 0..NUM_CLASSES-1} (the class built in slot {@code i}),
  * {@code globalCardinalityConstraint} pinning each class's exact production count, a boolean
  * {@code requires[i][o]} per slot/option linked to {@code slot[i]} via {@code elementConstraint}
  * (a fixed per-option column of which classes need it), and one {@code atMostNConstraint} per
@@ -49,7 +49,7 @@ public class Prob001CarSequencingTest {
     static final int[] BLOCK_SIZE = {2, 3, 3, 5, 5};
     static final int[] CLASS_DEMAND = {1, 1, 2, 2, 2, 2};
 
-    // CLASS_OPTIONS[class - 1][option]: whether that class requires that option.
+    // CLASS_OPTIONS[class][option]: whether that class requires that option.
     static final boolean[][] CLASS_OPTIONS = {
             {true, false, true, true, false},
             {false, false, false, true, false},
@@ -59,9 +59,8 @@ public class Prob001CarSequencingTest {
             {true, true, false, false, false},
     };
 
-    // The valid sequence given in the specification (0-indexed classes 0,1,5,2,4,3,3,4,2,5),
-    // converted to this model's 1-indexed classes.
-    static final int[] REFERENCE_SEQUENCE = {1, 2, 6, 3, 5, 4, 4, 5, 3, 6};
+    // The valid sequence given in the specification.
+    static final int[] REFERENCE_SEQUENCE = {0, 1, 5, 2, 4, 3, 3, 4, 2, 5};
 
     static final List<Variable<Integer>> SLOT = IntStream.range(0, NUM_CARS)
             .mapToObj(i -> F.<Integer>create("slot" + i))
@@ -76,12 +75,12 @@ public class Prob001CarSequencingTest {
 
     static ConstraintSatisfactionProblem buildCsp() {
         var builder = ConstraintSatisfactionProblem.builder();
-        var classDomain = IntRangeDomain.of(1, NUM_CLASSES);
+        var classDomain = IntRangeDomain.of(0, NUM_CLASSES - 1);
         SLOT.forEach(s -> builder.variableDomain(s, classDomain));
         REQUIRES.forEach(row -> row.forEach(r -> builder.variableDomain(r, BooleanDomain.INSTANCE)));
 
         Map<Integer, Integer> demand = new HashMap<>();
-        for (int c = 1; c <= NUM_CLASSES; c++) demand.put(c, CLASS_DEMAND[c - 1]);
+        for (int c = 0; c < NUM_CLASSES; c++) demand.put(c, CLASS_DEMAND[c]);
         builder.globalCardinalityConstraint(new HashSet<>(SLOT), demand);
 
         for (int i = 0; i < NUM_CARS; i++) {
@@ -113,10 +112,10 @@ public class Prob001CarSequencingTest {
         val result = Solver.Factory.INSTANCE.createSolver(CSP).getSolution();
         assertThat(result).isPresent();
 
-        int[] counts = new int[NUM_CLASSES + 1];
+        int[] counts = new int[NUM_CLASSES];
         for (var s : SLOT) counts[result.get().getValue(s).orElseThrow()]++;
-        for (int c = 1; c <= NUM_CLASSES; c++) {
-            assertThat(counts[c]).as("demand for class %d", c).isEqualTo(CLASS_DEMAND[c - 1]);
+        for (int c = 0; c < NUM_CLASSES; c++) {
+            assertThat(counts[c]).as("demand for class %d", c).isEqualTo(CLASS_DEMAND[c]);
         }
     }
 
@@ -130,7 +129,7 @@ public class Prob001CarSequencingTest {
             for (int p = 0; p + block <= NUM_CARS; p++) {
                 int required = 0;
                 for (int i = p; i < p + block; i++) {
-                    if (CLASS_OPTIONS[sequence[i] - 1][o]) required++;
+                    if (CLASS_OPTIONS[sequence[i]][o]) required++;
                 }
                 assertThat(required).as("option %d, window starting at %d", o, p).isLessThanOrEqualTo(MAX_PER_BLOCK[o]);
             }
@@ -143,7 +142,7 @@ public class Prob001CarSequencingTest {
         for (int i = 0; i < NUM_CARS; i++) {
             values.put(SLOT.get(i), REFERENCE_SEQUENCE[i]);
             for (int o = 0; o < NUM_OPTIONS; o++) {
-                values.put(REQUIRES.get(i).get(o), CLASS_OPTIONS[REFERENCE_SEQUENCE[i] - 1][o]);
+                values.put(REQUIRES.get(i).get(o), CLASS_OPTIONS[REFERENCE_SEQUENCE[i]][o]);
             }
         }
 

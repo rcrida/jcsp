@@ -22,7 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@code array[i] + array[j] == 9}. The {@code elementConstraint} binds each
  * index variable to its corresponding value in the array.
  *
- * <p>The only pair summing to 9 is {2, 7}, appearing at indices (1, 2) and (2, 1).
+ * <p>The only pair summing to 9 is {2, 7}, appearing at indices (0, 1) and (1, 0).
  */
 public class TwoSumTest {
     static final List<Integer> ARRAY = List.of(2, 7, 11, 15);
@@ -36,8 +36,8 @@ public class TwoSumTest {
     static ConstraintSatisfactionProblem problem() {
         val valueDomain = NumericDiscreteDomain.<Integer>builder().values(ARRAY).build();
         return ConstraintSatisfactionProblem.builder()
-                .variableDomain(I,  IntRangeDomain.of(1, 4))
-                .variableDomain(J,  IntRangeDomain.of(1, 4))
+                .variableDomain(I,  IntRangeDomain.of(0, 3))
+                .variableDomain(J,  IntRangeDomain.of(0, 3))
                 .variableDomain(VI, valueDomain)
                 .variableDomain(VJ, valueDomain)
                 .elementConstraint(I, VI, ARRAY)

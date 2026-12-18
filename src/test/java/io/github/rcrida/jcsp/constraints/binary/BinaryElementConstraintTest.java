@@ -60,28 +60,28 @@ public class BinaryElementConstraintTest {
 
     @Test
     void validIndex_matchingResult_satisfied() {
-        assertThat(constraint.isSatisfiedBy(1, "alpha")).isTrue();
-        assertThat(constraint.isSatisfiedBy(2, "beta")).isTrue();
-        assertThat(constraint.isSatisfiedBy(3, "gamma")).isTrue();
+        assertThat(constraint.isSatisfiedBy(0, "alpha")).isTrue();
+        assertThat(constraint.isSatisfiedBy(1, "beta")).isTrue();
+        assertThat(constraint.isSatisfiedBy(2, "gamma")).isTrue();
     }
 
     @Test
     void validIndex_nonMatchingResult_notSatisfied() {
-        assertThat(constraint.isSatisfiedBy(1, "beta")).isFalse();
-        assertThat(constraint.isSatisfiedBy(2, "gamma")).isFalse();
-        assertThat(constraint.isSatisfiedBy(3, "alpha")).isFalse();
+        assertThat(constraint.isSatisfiedBy(0, "beta")).isFalse();
+        assertThat(constraint.isSatisfiedBy(1, "gamma")).isFalse();
+        assertThat(constraint.isSatisfiedBy(2, "alpha")).isFalse();
     }
 
     @Test
     void outOfBoundsIndex_notSatisfied() {
-        assertThat(constraint.isSatisfiedBy(0, "alpha")).isFalse();
-        assertThat(constraint.isSatisfiedBy(4, "alpha")).isFalse();
+        assertThat(constraint.isSatisfiedBy(-1, "alpha")).isFalse();
+        assertThat(constraint.isSatisfiedBy(3, "alpha")).isFalse();
     }
 
     @Test
     void partialAssignment_satisfied() {
         assertThat(constraint.isSatisfiedBy(Assignment.of(Map.of()))).isTrue();
-        assertThat(constraint.isSatisfiedBy(Assignment.of(Map.of(INDEX, 1)))).isTrue();
+        assertThat(constraint.isSatisfiedBy(Assignment.of(Map.of(INDEX, 0)))).isTrue();
         assertThat(constraint.isSatisfiedBy(Assignment.of(Map.of(RESULT, "alpha")))).isTrue();
     }
 
@@ -100,7 +100,7 @@ public class BinaryElementConstraintTest {
         // result must equal the array value at the given index; each index maps to exactly one result.
         var resultDomain = DiscreteDomain.<String>builder().values(ARRAY).build();
         var csp = ConstraintSatisfactionProblem.builder()
-                .variableDomain(INDEX, IntRangeDomain.of(1, 3))
+                .variableDomain(INDEX, IntRangeDomain.of(0, 2))
                 .variableDomain(RESULT, resultDomain)
                 .elementConstraint(INDEX, RESULT, ARRAY)
                 .build();

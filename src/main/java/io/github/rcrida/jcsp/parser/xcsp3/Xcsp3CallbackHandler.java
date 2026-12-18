@@ -125,8 +125,8 @@ import java.util.stream.IntStream;
  * <p>
  * XCSP3 core is integer-only, so every variable is built as {@code Variable<Integer>}; {@link
  * #boundsByName} additionally tracks each variable's declared bounds so that {@code element}'s
- * index and {@code circuit}'s successor list -- both 1-indexed in jcsp but not necessarily in a
- * given XCSP3 instance -- can be shifted onto a correctly-bounded auxiliary variable via {@link
+ * index and {@code circuit}'s successor list -- both 0-indexed in jcsp, as XCSP3's default {@code
+ * startIndex} is, but not necessarily in a given XCSP3 instance -- can be shifted onto a correctly-bounded auxiliary variable via {@link
  * #shiftVariable}.
  */
 final class Xcsp3CallbackHandler implements XCallbacks2 {
@@ -591,8 +591,8 @@ final class Xcsp3CallbackHandler implements XCallbacks2 {
         });
     }
 
-    private Variable<Integer> oneBasedIndex(XVarInteger indexVar, int startIndex) {
-        return shiftVariable(indexVar, 1 - startIndex);
+    private Variable<Integer> zeroBasedIndex(XVarInteger indexVar, int startIndex) {
+        return shiftVariable(indexVar, -startIndex);
     }
 
     /**
@@ -2099,7 +2099,7 @@ final class Xcsp3CallbackHandler implements XCallbacks2 {
     public void buildCtrElement(String id, XVarInteger[] list, int startIndex, XVarInteger index, TypeRank rank, Condition condition) {
         requireAnyRank(rank, id);
         Variable<Integer> result = elementResult(condition, id);
-        addOrReify(NaryElementConstraint.of(oneBasedIndex(index, startIndex), result, toVariableList(list)), id);
+        addOrReify(NaryElementConstraint.of(zeroBasedIndex(index, startIndex), result, toVariableList(list)), id);
     }
 
     @Override
@@ -2107,7 +2107,7 @@ final class Xcsp3CallbackHandler implements XCallbacks2 {
         requireAnyRank(rank, id);
         Variable<Integer> result = elementResult(condition, id);
         List<Integer> values = Arrays.stream(list).boxed().toList();
-        addOrReify(BinaryElementConstraint.of(oneBasedIndex(index, startIndex), result, values), id);
+        addOrReify(BinaryElementConstraint.of(zeroBasedIndex(index, startIndex), result, values), id);
     }
 
     private static void requireAnyRank(TypeRank rank, String id) {
@@ -2219,25 +2219,25 @@ final class Xcsp3CallbackHandler implements XCallbacks2 {
     /**
      * Self-inverse form: {@code list[i] == j <-> list[j] == i} for every {@code i, j} -- an
      * involution over one array. Maps onto {@link InverseConstraint} by pairing the (shifted to
-     * 1-based, matching {@link InverseConstraint}'s own convention) list with itself; passing the
+     * 0-based, matching {@link InverseConstraint}'s own convention) list with itself; passing the
      * same shifted list as both {@code f} and {@code invf} is exactly this relation, since {@code
      * InverseConstraint} never assumes its two argument lists are distinct.
      */
     @Override
     public void buildCtrChannel(String id, XVarInteger[] list, int startIndex) {
-        List<Variable<Integer>> oneBased = Arrays.stream(list).map(v -> oneBasedIndex(v, startIndex)).toList();
-        addOrReify(InverseConstraint.of(oneBased, oneBased), id);
+        List<Variable<Integer>> zeroBased = Arrays.stream(list).map(v -> zeroBasedIndex(v, startIndex)).toList();
+        addOrReify(InverseConstraint.of(zeroBased, zeroBased), id);
     }
 
     /**
      * Two-array form: {@code list1[i] == j <-> list2[j] == i} -- exactly {@link InverseConstraint}'s
      * own definition, once both arrays are shifted (independently, since each carries its own
-     * {@code startIndex}) to the 1-based values it requires.
+     * {@code startIndex}) to the 0-based values it requires.
      */
     @Override
     public void buildCtrChannel(String id, XVarInteger[] list1, int startIndex1, XVarInteger[] list2, int startIndex2) {
-        List<Variable<Integer>> f = Arrays.stream(list1).map(v -> oneBasedIndex(v, startIndex1)).toList();
-        List<Variable<Integer>> invf = Arrays.stream(list2).map(v -> oneBasedIndex(v, startIndex2)).toList();
+        List<Variable<Integer>> f = Arrays.stream(list1).map(v -> zeroBasedIndex(v, startIndex1)).toList();
+        List<Variable<Integer>> invf = Arrays.stream(list2).map(v -> zeroBasedIndex(v, startIndex2)).toList();
         addOrReify(InverseConstraint.of(f, invf), id);
     }
 
@@ -2492,7 +2492,7 @@ final class Xcsp3CallbackHandler implements XCallbacks2 {
      */
     @Override
     public void buildCtrCircuit(String id, XVarInteger[] list, int startIndex) {
-        int offset = 1 - startIndex;
+        int offset = -startIndex;
         List<Variable<Integer>> successors = Arrays.stream(list).map(v -> shiftVariable(v, offset)).toList();
         addOrReify(SubCircuitConstraint.of(successors), id);
     }

@@ -2,6 +2,18 @@
 
 What changes for a caller in each release that changed anything visible. Newest first.
 
+## Upgrading from 7.0.0
+
+**Indices and successor values now count from 0** in five constraints, hence the major version ([ADR-0093](adr/0093-indices-count-from-zero.md)). A model written for 7.x still compiles but means something different, so every use needs checking:
+
+- **`elementConstraint(index, result, array)`** (`BinaryElementConstraint`) and **`elementVariableConstraint(index, result, vars)`** (`NaryElementConstraint`): `index == 0` selects the first entry, as `List.get` does. Shift an index domain of `1..n` down to `0..n-1`.
+- **`inverseConstraint(f, invf)`** (`InverseConstraint`): `f[i] == j ↔ invf[j] == i`, with values in `0..n-1`.
+- **`circuitConstraint(successors)`** (`CircuitConstraint`) and **`subCircuitConstraint(successors)`** (`SubCircuitConstraint`): node `i` is `successors.get(i)` and its value is the next node's position, in `0..n-1`. In a sub-circuit, `successors.get(i) == i` means node `i` sits out.
+
+A 7.x model that keeps its 1-based domains finds no solution where index `n` was needed, and may find solutions that read one entry too far to the left. Parsed XCSP3 instances need no change: the parser now posts these constraints directly on a 0-based instance's variables instead of on a shifted copy of each, so their search can differ.
+
+**Branch-and-bound records restart nogoods**, under the same `SolverConfig.restartNogoods` the satisfaction chain uses, and its fixpoint then propagates nogoods ([ADR-0092](adr/0092-branch-and-bound-records-restart-nogoods.md)). Solutions and optima are unchanged; search order changes. `RestartNogoods.NONE` restores the 7.0.0 behaviour.
+
 ## Upgrading from 6.6.0
 
 No solution set changes: on the benchmark set every result and objective is the same as 6.6.0's. One method is removed, hence the major version:

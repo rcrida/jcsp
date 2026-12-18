@@ -37,21 +37,21 @@ public class NaryElementConstraintTest {
 
     @Test
     void allAssigned_matching_satisfied() {
-        assertThat(constraint.isSatisfiedBy(Assignment.of(Map.of(INDEX, 1, RESULT, "alpha", A, "alpha", B, "beta", C, "gamma")))).isTrue();
-        assertThat(constraint.isSatisfiedBy(Assignment.of(Map.of(INDEX, 2, RESULT, "beta", A, "alpha", B, "beta", C, "gamma")))).isTrue();
-        assertThat(constraint.isSatisfiedBy(Assignment.of(Map.of(INDEX, 3, RESULT, "gamma", A, "alpha", B, "beta", C, "gamma")))).isTrue();
+        assertThat(constraint.isSatisfiedBy(Assignment.of(Map.of(INDEX, 0, RESULT, "alpha", A, "alpha", B, "beta", C, "gamma")))).isTrue();
+        assertThat(constraint.isSatisfiedBy(Assignment.of(Map.of(INDEX, 1, RESULT, "beta", A, "alpha", B, "beta", C, "gamma")))).isTrue();
+        assertThat(constraint.isSatisfiedBy(Assignment.of(Map.of(INDEX, 2, RESULT, "gamma", A, "alpha", B, "beta", C, "gamma")))).isTrue();
     }
 
     @Test
     void allAssigned_notMatching_notSatisfied() {
-        assertThat(constraint.isSatisfiedBy(Assignment.of(Map.of(INDEX, 1, RESULT, "beta", A, "alpha", B, "beta", C, "gamma")))).isFalse();
-        assertThat(constraint.isSatisfiedBy(Assignment.of(Map.of(INDEX, 2, RESULT, "gamma", A, "alpha", B, "beta", C, "gamma")))).isFalse();
+        assertThat(constraint.isSatisfiedBy(Assignment.of(Map.of(INDEX, 0, RESULT, "beta", A, "alpha", B, "beta", C, "gamma")))).isFalse();
+        assertThat(constraint.isSatisfiedBy(Assignment.of(Map.of(INDEX, 1, RESULT, "gamma", A, "alpha", B, "beta", C, "gamma")))).isFalse();
     }
 
     @Test
     void outOfBoundsIndex_notSatisfied() {
-        assertThat(constraint.isSatisfiedBy(Assignment.of(Map.of(INDEX, 0, RESULT, "alpha", A, "alpha", B, "beta", C, "gamma")))).isFalse();
-        assertThat(constraint.isSatisfiedBy(Assignment.of(Map.of(INDEX, 4, RESULT, "alpha", A, "alpha", B, "beta", C, "gamma")))).isFalse();
+        assertThat(constraint.isSatisfiedBy(Assignment.of(Map.of(INDEX, -1, RESULT, "alpha", A, "alpha", B, "beta", C, "gamma")))).isFalse();
+        assertThat(constraint.isSatisfiedBy(Assignment.of(Map.of(INDEX, 3, RESULT, "alpha", A, "alpha", B, "beta", C, "gamma")))).isFalse();
     }
 
     @Test
@@ -61,20 +61,20 @@ public class NaryElementConstraintTest {
 
     @Test
     void resultUnassigned_optimisticallyTrue() {
-        assertThat(constraint.isSatisfiedBy(Assignment.of(Map.of(INDEX, 1, A, "alpha", B, "beta", C, "gamma")))).isTrue();
+        assertThat(constraint.isSatisfiedBy(Assignment.of(Map.of(INDEX, 0, A, "alpha", B, "beta", C, "gamma")))).isTrue();
     }
 
     @Test
     void selectedVarUnassigned_optimisticallyTrue() {
-        // INDEX=2 selects B, but B is not assigned
-        assertThat(constraint.isSatisfiedBy(Assignment.of(Map.of(INDEX, 2, RESULT, "beta", A, "alpha", C, "gamma")))).isTrue();
+        // INDEX=1 selects B, but B is not assigned
+        assertThat(constraint.isSatisfiedBy(Assignment.of(Map.of(INDEX, 1, RESULT, "beta", A, "alpha", C, "gamma")))).isTrue();
     }
 
     @Test
     void propagate_prunesIndexWhenNoOverlapWithResult() {
-        // A domain = {x}, result domain = {y} — index=1 has no support, should be pruned
+        // A domain = {x}, result domain = {y} — index=0 has no support, should be pruned
         var domains = Map.<Variable<?>, io.github.rcrida.jcsp.domains.Domain<?>>of(
-                INDEX, IntRangeDomain.of(1, 3),
+                INDEX, IntRangeDomain.of(0, 2),
                 RESULT, DiscreteDomain.of("beta", "gamma"),
                 A, DiscreteDomain.of("alpha"),
                 B, DiscreteDomain.of("beta"),
@@ -82,10 +82,10 @@ public class NaryElementConstraintTest {
         );
         var result = constraint.propagate(domains);
         assertThat(result).isPresent();
-        // index=1 pruned (A={alpha} has no overlap with result={beta,gamma})
+        // index=0 pruned (A={alpha} has no overlap with result={beta,gamma})
         assertThat(result.get()).containsKey(INDEX);
         var newIndex = (DiscreteDomain<Integer>) result.get().get(INDEX);
-        assertThat(newIndex.toList()).containsExactlyInAnyOrder(2, 3);
+        assertThat(newIndex.toList()).containsExactlyInAnyOrder(1, 2);
     }
 
     @Test
@@ -96,26 +96,26 @@ public class NaryElementConstraintTest {
         Variable<Integer> w = F.create("nw"), x = F.create("nx"), y = F.create("ny"), z = F.create("nz");
         var element = NaryElementConstraint.of(idx, res, List.of(w, x, y, z));
         var result = element.propagate(Map.of(
-                idx, IntRangeDomain.of(1, 4), res, IntRangeDomain.of(5, 7),
+                idx, IntRangeDomain.of(0, 3), res, IntRangeDomain.of(5, 7),
                 w, IntRangeDomain.of(1, 2), x, IntRangeDomain.of(9, 10),
                 y, NumericDiscreteDomain.of(4, 8), z, IntRangeDomain.of(6, 6)));
         assertThat(result).isPresent();
-        assertThat(result.get().get(idx)).isEqualTo(IntRangeDomain.of(4, 4));
+        assertThat(result.get().get(idx)).isEqualTo(IntRangeDomain.of(3, 3));
 
         // A non-numeric result beside numeric variables is scanned, never bounds-checked.
         var mixed = element.propagate(Map.of(
-                idx, IntRangeDomain.of(1, 4), res, ObjectDomains.holding(6, 9),
+                idx, IntRangeDomain.of(0, 3), res, ObjectDomains.holding(6, 9),
                 w, IntRangeDomain.of(1, 2), x, IntRangeDomain.of(9, 10),
                 y, NumericDiscreteDomain.of(4, 8), z, IntRangeDomain.of(6, 6)));
         assertThat(mixed).isPresent();
-        assertThat(mixed.get().get(idx)).isEqualTo(NumericDiscreteDomain.of(2, 4));
+        assertThat(mixed.get().get(idx)).isEqualTo(NumericDiscreteDomain.of(1, 3));
     }
 
     @Test
     void propagate_prunesResultToUnionOfLiveVarDomains() {
-        // index can be 1 or 2; A={alpha}, B={beta}; result initially has extra value "gamma"
+        // index can be 0 or 1; A={alpha}, B={beta}; result initially has extra value "gamma"
         var domains = Map.<Variable<?>, io.github.rcrida.jcsp.domains.Domain<?>>of(
-                INDEX, IntRangeDomain.of(1, 2),
+                INDEX, IntRangeDomain.of(0, 1),
                 RESULT, DiscreteDomain.of("alpha", "beta", "gamma"),
                 A, DiscreteDomain.of("alpha"),
                 B, DiscreteDomain.of("beta"),
@@ -123,7 +123,7 @@ public class NaryElementConstraintTest {
         );
         var result = constraint.propagate(domains);
         assertThat(result).isPresent();
-        // result pruned to {alpha, beta} (union of A and B domains for live indices 1 and 2)
+        // result pruned to {alpha, beta} (union of A and B domains for live indices 0 and 1)
         assertThat(result.get()).containsKey(RESULT);
         var newResult = (DiscreteDomain<String>) result.get().get(RESULT);
         assertThat(newResult.toList()).containsExactlyInAnyOrder("alpha", "beta");
@@ -133,9 +133,9 @@ public class NaryElementConstraintTest {
     void propagate_resultKeptWhenEveryValueIsSupportedBySomeLiveVar_evenIfTheLastIsFoundEarly() {
         // A={alpha,gamma} supports result's first and last values; B={beta} then supports the middle
         // one, so the last unsupported value is found before the end of the result's values and the
-        // scan must stop there. Nothing is pruned, and C (index 3 is not live) is never consulted.
+        // scan must stop there. Nothing is pruned, and C (index 2 is not live) is never consulted.
         var domains = Map.<Variable<?>, io.github.rcrida.jcsp.domains.Domain<?>>of(
-                INDEX, IntRangeDomain.of(1, 2),
+                INDEX, IntRangeDomain.of(0, 1),
                 RESULT, DiscreteDomain.of("alpha", "beta", "gamma"),
                 A, DiscreteDomain.of("alpha", "gamma"),
                 B, DiscreteDomain.of("beta"),
@@ -148,9 +148,9 @@ public class NaryElementConstraintTest {
 
     @Test
     void propagate_prunesSelectedVarWhenIndexSingleton() {
-        // index={2} singleton; B has extra values not in result; result={beta}
+        // index={1} singleton; B has extra values not in result; result={beta}
         var domains = Map.<Variable<?>, io.github.rcrida.jcsp.domains.Domain<?>>of(
-                INDEX, NumericDiscreteDomain.of(2),
+                INDEX, NumericDiscreteDomain.of(1),
                 RESULT, DiscreteDomain.of("beta"),
                 A, DiscreteDomain.of("alpha"),
                 B, DiscreteDomain.of("beta", "extra"),
@@ -168,7 +168,7 @@ public class NaryElementConstraintTest {
     void propagate_infeasibleWhenNoLiveIndices() {
         // result={x}, all var domains have no overlap with {x}
         var domains = Map.<Variable<?>, io.github.rcrida.jcsp.domains.Domain<?>>of(
-                INDEX, IntRangeDomain.of(1, 3),
+                INDEX, IntRangeDomain.of(0, 2),
                 RESULT, DiscreteDomain.of("x"),
                 A, DiscreteDomain.of("alpha"),
                 B, DiscreteDomain.of("beta"),
@@ -179,9 +179,9 @@ public class NaryElementConstraintTest {
 
     @Test
     void propagate_infeasibleWhenSelectedVarBecomesEmpty() {
-        // index={1} singleton; A={alpha}; result={beta} — A ∩ result = ∅
+        // index={0} singleton; A={alpha}; result={beta} — A ∩ result = ∅
         var domains = Map.<Variable<?>, io.github.rcrida.jcsp.domains.Domain<?>>of(
-                INDEX, NumericDiscreteDomain.of(1),
+                INDEX, NumericDiscreteDomain.of(0),
                 RESULT, DiscreteDomain.of("beta"),
                 A, DiscreteDomain.of("alpha"),
                 B, DiscreteDomain.of("beta"),
@@ -192,10 +192,10 @@ public class NaryElementConstraintTest {
 
     @Test
     void solver_elementOverVariables_correctSolutions() {
-        // A={10}, B={20}, C={30}; index ∈ {1,2,3}; result ∈ {10,20,30}
+        // A={10}, B={20}, C={30}; index ∈ {0,1,2}; result ∈ {10,20,30}
         // Each index maps uniquely: 3 solutions (one per index value)
         var csp = ConstraintSatisfactionProblem.builder()
-                .variableDomain(INDEX, IntRangeDomain.of(1, 3))
+                .variableDomain(INDEX, IntRangeDomain.of(0, 2))
                 .variableDomain(RESULT, DiscreteDomain.of("10", "20", "30"))
                 .variableDomain(A, DiscreteDomain.of("10"))
                 .variableDomain(B, DiscreteDomain.of("20"))
@@ -207,16 +207,16 @@ public class NaryElementConstraintTest {
 
     @Test
     void solver_elementOverVariables_withSharedDomains() {
-        // A={1,2}, B={3,4}; index ∈ {1,2}; result ∈ {1,3}
-        // index=1: result=A ∈ {1,2}∩{1,3}={1}, so A=1, B free → 2 solutions (B=3 or B=4)
-        // index=2: result=B ∈ {3,4}∩{1,3}={3}, so B=3, A free → 2 solutions (A=1 or A=2)
+        // A={1,2}, B={3,4}; index ∈ {0,1}; result ∈ {1,3}
+        // index=0: result=A ∈ {1,2}∩{1,3}={1}, so A=1, B free → 2 solutions (B=3 or B=4)
+        // index=1: result=B ∈ {3,4}∩{1,3}={3}, so B=3, A free → 2 solutions (A=1 or A=2)
         // Total: 4 solutions
         Variable<Integer> varA = F.create("varA");
         Variable<Integer> varB = F.create("varB");
         Variable<Integer> idx = F.create("idx");
         Variable<Integer> res = F.create("res");
         var csp = ConstraintSatisfactionProblem.builder()
-                .variableDomain(idx, IntRangeDomain.of(1, 2))
+                .variableDomain(idx, IntRangeDomain.of(0, 1))
                 .variableDomain(res, NumericDiscreteDomain.of(1, 3))
                 .variableDomain(varA, IntRangeDomain.of(1, 2))
                 .variableDomain(varB, IntRangeDomain.of(3, 4))
@@ -228,7 +228,7 @@ public class NaryElementConstraintTest {
     @Test
     void propagate_noOpWhenIndexIsBoundedDomain() {
         var domains = Map.<Variable<?>, io.github.rcrida.jcsp.domains.Domain<?>>of(
-                INDEX, IntervalDomain.of(1.0, 3.0),
+                INDEX, IntervalDomain.of(0.0, 2.0),
                 RESULT, DiscreteDomain.of("alpha"),
                 A, DiscreteDomain.of("alpha"),
                 B, DiscreteDomain.of("beta"),
@@ -240,7 +240,7 @@ public class NaryElementConstraintTest {
     @Test
     void propagate_noOpWhenResultIsBoundedDomain() {
         var domains = Map.<Variable<?>, io.github.rcrida.jcsp.domains.Domain<?>>of(
-                INDEX, IntRangeDomain.of(1, 3),
+                INDEX, IntRangeDomain.of(0, 2),
                 RESULT, IntervalDomain.of(0.0, 10.0),
                 A, DiscreteDomain.of("alpha"),
                 B, DiscreteDomain.of("beta"),
@@ -252,7 +252,7 @@ public class NaryElementConstraintTest {
     @Test
     void propagate_noOpWhenVarIsBoundedDomain() {
         var domains = Map.<Variable<?>, io.github.rcrida.jcsp.domains.Domain<?>>of(
-                INDEX, IntRangeDomain.of(1, 3),
+                INDEX, IntRangeDomain.of(0, 2),
                 RESULT, DiscreteDomain.of("alpha"),
                 A, IntervalDomain.of(0.0, 1.0),
                 B, DiscreteDomain.of("beta"),
@@ -263,9 +263,9 @@ public class NaryElementConstraintTest {
 
     @Test
     void propagate_prunesOutOfBoundsIndices() {
-        // index ∈ {0,1,2,3,4,5} but only 3 vars — 0 (i<1) and 4,5 (i>size) are out of bounds
+        // index ∈ {-1,0,1,2,3,4} but only 3 vars — -1 (i<0) and 3,4 (i>=size) are out of bounds
         var domains = Map.<Variable<?>, io.github.rcrida.jcsp.domains.Domain<?>>of(
-                INDEX, NumericDiscreteDomain.of(0, 1, 2, 3, 4, 5),
+                INDEX, NumericDiscreteDomain.of(-1, 0, 1, 2, 3, 4),
                 RESULT, DiscreteDomain.of("alpha", "beta", "gamma"),
                 A, DiscreteDomain.of("alpha"),
                 B, DiscreteDomain.of("beta"),
@@ -275,7 +275,7 @@ public class NaryElementConstraintTest {
         assertThat(result).isPresent();
         assertThat(result.get()).containsKey(INDEX);
         var newIndex = (DiscreteDomain<Integer>) result.get().get(INDEX);
-        assertThat(newIndex.toList()).containsExactlyInAnyOrder(1, 2, 3);
+        assertThat(newIndex.toList()).containsExactlyInAnyOrder(0, 1, 2);
     }
 
     // --- explainInfeasible() ---
@@ -288,7 +288,7 @@ public class NaryElementConstraintTest {
         // isn't, so the tighter GroundNogoodConstraint tier doesn't apply -- ValueSetNogoodConstraint
         // does.
         var domains = Map.<Variable<?>, io.github.rcrida.jcsp.domains.Domain<?>>of(
-                INDEX, IntRangeDomain.of(1, 3),
+                INDEX, IntRangeDomain.of(0, 2),
                 RESULT, DiscreteDomain.of("x"),
                 A, DiscreteDomain.of("alpha"),
                 B, DiscreteDomain.of("beta"),
@@ -296,7 +296,7 @@ public class NaryElementConstraintTest {
         );
         assertThat(constraint.propagate(domains)).isEmpty();
         assertThat(constraint.explainInfeasible(domains)).contains(ValueSetNogoodConstraint.of(Map.of(
-                A, Set.of("alpha"), B, Set.of("beta"), C, Set.of("gamma"), RESULT, Set.of("x"), INDEX, Set.of(1, 2, 3))));
+                A, Set.of("alpha"), B, Set.of("beta"), C, Set.of("gamma"), RESULT, Set.of("x"), INDEX, Set.of(0, 1, 2))));
     }
 
     @Test
@@ -305,7 +305,7 @@ public class NaryElementConstraintTest {
         // losing propagation strength. ValueSetNogoodConstraint#fromCurrentState instead cites A's
         // exact current 2-value set, staying sound without requiring singletons.
         var domains = Map.<Variable<?>, io.github.rcrida.jcsp.domains.Domain<?>>of(
-                INDEX, IntRangeDomain.of(1, 3),
+                INDEX, IntRangeDomain.of(0, 2),
                 RESULT, DiscreteDomain.of("x"),
                 A, DiscreteDomain.of("alpha", "delta"),
                 B, DiscreteDomain.of("beta"),
@@ -314,7 +314,7 @@ public class NaryElementConstraintTest {
         assertThat(constraint.propagate(domains)).isEmpty();
         assertThat(constraint.explainInfeasible(domains)).contains(ValueSetNogoodConstraint.of(Map.of(
                 A, Set.of("alpha", "delta"), B, Set.of("beta"), C, Set.of("gamma"),
-                RESULT, Set.of("x"), INDEX, Set.of(1, 2, 3))));
+                RESULT, Set.of("x"), INDEX, Set.of(0, 1, 2))));
     }
 
     @Test
@@ -322,7 +322,7 @@ public class NaryElementConstraintTest {
         // Every candidate is out of bounds — nothing to cite, no variable is ever consulted (index
         // and result are never added to the citation set at all in this case).
         var domains = Map.<Variable<?>, io.github.rcrida.jcsp.domains.Domain<?>>of(
-                INDEX, NumericDiscreteDomain.of(0, 4),
+                INDEX, NumericDiscreteDomain.of(-1, 3),
                 RESULT, DiscreteDomain.of("alpha"),
                 A, DiscreteDomain.of("alpha"),
                 B, DiscreteDomain.of("beta"),
@@ -334,11 +334,11 @@ public class NaryElementConstraintTest {
 
     @Test
     void explainInfeasible_mixedBoundsAndSupport_citesOnlyInBoundsVarsPlusIndexAndResult() {
-        // 0 and 4 are out of bounds (uncited); 1 and 2 are in-bounds but unsupported (cited via
-        // A and B); index 3 (C) never appears in the domain at all, so C must not be cited. index
+        // -1 and 3 are out of bounds (uncited); 0 and 1 are in-bounds but unsupported (cited via
+        // A and B); index 2 (C) never appears in the domain at all, so C must not be cited. index
         // and result are now cited too.
         var domains = Map.<Variable<?>, io.github.rcrida.jcsp.domains.Domain<?>>of(
-                INDEX, NumericDiscreteDomain.of(0, 1, 2, 4),
+                INDEX, NumericDiscreteDomain.of(-1, 0, 1, 3),
                 RESULT, DiscreteDomain.of("x"),
                 A, DiscreteDomain.of("alpha"),
                 B, DiscreteDomain.of("beta"),
@@ -346,22 +346,22 @@ public class NaryElementConstraintTest {
         );
         assertThat(constraint.propagate(domains)).isEmpty();
         assertThat(constraint.explainInfeasible(domains)).contains(ValueSetNogoodConstraint.of(Map.of(
-                A, Set.of("alpha"), B, Set.of("beta"), RESULT, Set.of("x"), INDEX, Set.of(0, 1, 2, 4))));
+                A, Set.of("alpha"), B, Set.of("beta"), RESULT, Set.of("x"), INDEX, Set.of(-1, 0, 1, 3))));
     }
 
     @Test
     void explainInfeasible_indexNarrowedByAnotherConstraint_doesNotForbidEscapeViaExcludedIndexValue() {
         // Regression test for a real unsoundness bug (found via QuasiGroup-7-09.xml.lzma
         // intermittently reporting a false UNSATISFIABLE under CDCL search): index's domain here is
-        // {1, 3} -- as if some OTHER constraint (e.g. an AllDiffConstraint) already excluded 2 --
-        // and pass 1 empties it because neither in-bounds candidate (A via 1, C via 3) overlaps
-        // result. But index=2 (B) WOULD have provided support in the full, un-narrowed problem. An
+        // {0, 2} -- as if some OTHER constraint (e.g. an AllDiffConstraint) already excluded 1 --
+        // and pass 1 empties it because neither in-bounds candidate (A via 0, C via 2) overlaps
+        // result. But index=1 (B) WOULD have provided support in the full, un-narrowed problem. An
         // earlier version of this method omitted index from its citation entirely, producing a
-        // nogood that wrongly forbade every valid solution using index=2 too. The fixed citation
-        // includes index's own current value set {1, 3}, so a solution using index=2 (outside that
+        // nogood that wrongly forbade every valid solution using index=1 too. The fixed citation
+        // includes index's own current value set {0, 2}, so a solution using index=1 (outside that
         // set) correctly escapes it.
         var domains = Map.<Variable<?>, io.github.rcrida.jcsp.domains.Domain<?>>of(
-                INDEX, IntRangeDomain.of(1, 3).toBuilder().delete(2).build(),
+                INDEX, IntRangeDomain.of(0, 2).toBuilder().delete(1).build(),
                 RESULT, DiscreteDomain.of("zzz"),
                 A, DiscreteDomain.of("alpha"),
                 B, DiscreteDomain.of("zzz"),
@@ -371,7 +371,7 @@ public class NaryElementConstraintTest {
         var reason = constraint.explainInfeasible(domains);
         assertThat(reason).isPresent();
         var validSolutionUsingExcludedIndex = Assignment.of(
-                Map.of(INDEX, 2, RESULT, "zzz", A, "alpha", B, "zzz", C, "gamma"));
+                Map.of(INDEX, 1, RESULT, "zzz", A, "alpha", B, "zzz", C, "gamma"));
         assertThat(reason.get().isSatisfiedBy(validSolutionUsingExcludedIndex)).isTrue();
     }
 

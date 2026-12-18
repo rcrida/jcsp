@@ -2344,15 +2344,25 @@ class Xcsp3ParserTest {
     }
 
     @Test void elementSharedIndexAcrossConstraints_reusesOneShiftedAuxiliaryVariable() throws IOException {
-        // Both element constraints shift the same startIndex="0" index variable i by the same
+        // Both element constraints shift the same startIndex="1" index variable i by the same
         // offset; shiftVariable's memoization should build exactly one auxiliary variable for it
         // rather than one per occurrence: 6 declared vars (a[0..2], i, v1, v2) plus 1 shared
         // auxiliary shifted index, not 2.
         Xcsp3Instance instance = parseXml(
-                "<array id=\"a\" size=\"[3]\"> 0..5 </array><var id=\"i\"> 0..2 </var><var id=\"v1\"> 0..5 </var><var id=\"v2\"> 0..5 </var>",
-                "<element><list startIndex=\"0\"> a[0] a[1] a[2] </list><index> i </index><value> v1 </value></element>"
-                        + "<element><list startIndex=\"0\"> a[0] a[1] a[2] </list><index> i </index><value> v2 </value></element>");
+                "<array id=\"a\" size=\"[3]\"> 0..5 </array><var id=\"i\"> 1..3 </var><var id=\"v1\"> 0..5 </var><var id=\"v2\"> 0..5 </var>",
+                "<element><list startIndex=\"1\"> a[0] a[1] a[2] </list><index> i </index><value> v1 </value></element>"
+                        + "<element><list startIndex=\"1\"> a[0] a[1] a[2] </list><index> i </index><value> v2 </value></element>");
         assertThat(instance.csp().getVariableDomains()).hasSize(7);
+    }
+
+    @Test void elementAtTheDefaultStartIndex_postsOnTheIndexVariableItself() throws IOException {
+        // jcsp's element constraints are 0-based, as XCSP3's default startIndex is, so the index
+        // needs no shifted auxiliary: the 6 declared variables are all there is.
+        Xcsp3Instance instance = parseXml(
+                "<array id=\"a\" size=\"[3]\"> 0..5 </array><var id=\"i\"> 0..2 </var><var id=\"v1\"> 0..5 </var><var id=\"v2\"> 0..5 </var>",
+                "<element><list> a[0] a[1] a[2] </list><index> i </index><value> v1 </value></element>"
+                        + "<element><list startIndex=\"0\"> a[0] a[1] a[2] </list><index> i </index><value> v2 </value></element>");
+        assertThat(instance.csp().getVariableDomains()).hasSize(6);
     }
 
     @Test void elementWithConstantCondition_bindsResultToAuxiliaryConstantVariable() throws IOException {

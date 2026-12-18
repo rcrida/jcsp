@@ -1222,11 +1222,11 @@ public class ConstraintSatisfactionProblem {
 
         /**
          * Enforce that the integer successor variables form a single Hamiltonian circuit through
-         * all {@code n} nodes. {@code successors.get(i)} represents node {@code i+1}; its value
-         * {@code j ∈ {1..n}} means "the successor of node {@code i+1} is node {@code j}".
-         * Equivalent to MiniZinc's {@code circuit(successors)}.
+         * all {@code n} nodes. {@code successors.get(i)} represents node {@code i}; its value
+         * {@code j ∈ {0..n-1}} means "the successor of node {@code i} is node {@code j}".
+         * Equivalent to MiniZinc's {@code circuit(successors)} over a 0-based array.
          *
-         * @param successors ordered list of successor variables (one per node, 1-indexed values)
+         * @param successors ordered list of successor variables (one per node, 0-indexed values)
          * @return the builder
          */
         public ConstraintSatisfactionProblemBuilder circuitConstraint(
@@ -1236,13 +1236,13 @@ public class ConstraintSatisfactionProblem {
 
         /**
          * Enforce that {@code successors} forms a single circuit through some of the nodes, with
-         * every node left out pointing at itself. Same 1-indexed convention as
-         * {@link #circuitConstraint}, but a value {@code i+1} at position {@code i} means node
-         * {@code i+1} sits out rather than being forbidden. Equivalent to XCSP3's {@code circuit}
+         * every node left out pointing at itself. Same 0-indexed convention as
+         * {@link #circuitConstraint}, but a value {@code i} at position {@code i} means node
+         * {@code i} sits out rather than being forbidden. Equivalent to XCSP3's {@code circuit}
          * and Choco's {@code subCircuit}; prefer {@link #circuitConstraint} when every node must be
          * visited.
          *
-         * @param successors ordered list of successor variables (one per node, 1-indexed values)
+         * @param successors ordered list of successor variables (one per node, 0-indexed values)
          * @return the builder
          */
         public ConstraintSatisfactionProblemBuilder subCircuitConstraint(
@@ -1591,10 +1591,10 @@ public class ConstraintSatisfactionProblem {
 
         /**
          * Create a binary array-element constraint: {@code result = array[index]}.
-         * The index variable is 1-based. Out-of-bounds indices violate the constraint.
-         * Equivalent to MiniZinc's {@code element(index, array, result)} constraint.
+         * The index variable is 0-based, as in a {@link List}. Out-of-bounds indices violate the
+         * constraint.
          *
-         * @param index  variable holding the 1-based array index
+         * @param index  variable holding the 0-based array index
          * @param result variable constrained to equal {@code array[index]}
          * @param array  fixed array of values
          * @return the builder
@@ -1605,12 +1605,11 @@ public class ConstraintSatisfactionProblem {
 
         /**
          * Create an element constraint over a list of variables: {@code result = vars[index]}.
-         * The index variable is 1-based. Out-of-bounds indices violate the constraint.
-         * Equivalent to MiniZinc's {@code element(index, vars, result)} constraint when {@code vars}
-         * is an array of decision variables rather than fixed values.
+         * The index variable is 0-based, as in a {@link List}. Out-of-bounds indices violate the
+         * constraint.
          *
-         * @param index  variable holding the 1-based array index
-         * @param result variable constrained to equal {@code vars[index-1]}
+         * @param index  variable holding the 0-based array index
+         * @param result variable constrained to equal {@code vars[index]}
          * @param vars   list of variables to select from
          * @return the builder
          */
@@ -1870,9 +1869,8 @@ public class ConstraintSatisfactionProblem {
         }
 
         /**
-         * Create an inverse constraint: {@code f[i] == j ↔ invf[j-1] == i+1} for all {@code i}.
-         * Both arrays must have the same length and use 1-based integer values.
-         * Equivalent to MiniZinc's {@code inverse(f, invf)}.
+         * Create an inverse constraint: {@code f[i] == j ↔ invf[j] == i} for all {@code i}.
+         * Both arrays must have the same length and use 0-based integer values.
          *
          * @param f    the forward permutation variables
          * @param invf the inverse permutation variables

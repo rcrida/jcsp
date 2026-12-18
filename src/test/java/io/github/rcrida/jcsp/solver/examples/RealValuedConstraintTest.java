@@ -654,15 +654,15 @@ public class RealValuedConstraintTest {
 
     @Test
     void naryElementConstraint_intervalDomain_resolvedBySearchOverIndex() {
-        // result and vars are singleton IntervalDomains; index (discrete, {1,2,3}) is the only
+        // result and vars are singleton IntervalDomains; index (discrete, {0,1,2}) is the only
         // unresolved variable. Element propagation is a no-op here (result/vars aren't
         // DiscreteDomain), so search must try each index value and the final isSatisfiedBy check
-        // picks out index=2, the only one whose vars[index-1] equals result.
+        // picks out index=1, the only one whose vars[index] equals result.
         Variable<Integer> index = F.create("ne_index");
         Variable<Double> result = F.create("ne_result");
         Variable<Double> v1 = F.create("ne_v1"), v2 = F.create("ne_v2"), v3 = F.create("ne_v3");
         var csp = ConstraintSatisfactionProblem.builder()
-                .variableDomain(index, IntRangeDomain.of(1, 3))
+                .variableDomain(index, IntRangeDomain.of(0, 2))
                 .variableDomain(result, IntervalDomain.of(20.0, 20.0))
                 .variableDomain(v1, IntervalDomain.of(10.0, 10.0))
                 .variableDomain(v2, IntervalDomain.of(20.0, 20.0))
@@ -671,7 +671,7 @@ public class RealValuedConstraintTest {
                 .build();
         var solution = Solver.Factory.INSTANCE.createSolver(csp).getSolution();
         assertThat(solution).isPresent();
-        assertThat(solution.get().getValue(index)).contains(2);
+        assertThat(solution.get().getValue(index)).contains(1);
     }
 
     @Test
@@ -681,7 +681,7 @@ public class RealValuedConstraintTest {
         Variable<Double> result = F.create("ne_result_inf");
         Variable<Double> v1 = F.create("ne_v1i"), v2 = F.create("ne_v2i"), v3 = F.create("ne_v3i");
         var csp = ConstraintSatisfactionProblem.builder()
-                .variableDomain(index, IntRangeDomain.of(1, 3))
+                .variableDomain(index, IntRangeDomain.of(0, 2))
                 .variableDomain(result, IntervalDomain.of(25.0, 25.0))
                 .variableDomain(v1, IntervalDomain.of(10.0, 10.0))
                 .variableDomain(v2, IntervalDomain.of(20.0, 20.0))

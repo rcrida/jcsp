@@ -25,9 +25,9 @@ import java.util.Set;
 
 /**
  * Enforces that a list of integer "successor" variables forms a single Hamiltonian circuit
- * through all {@code n} nodes. The list is 1-indexed: {@code successors.get(i)} represents
- * node {@code i+1}, and a value {@code j ∈ {1..n}} means "the successor of node {@code i+1}
- * is node {@code j}". Equivalent to MiniZinc's {@code circuit(successors)}.
+ * through all {@code n} nodes. The list is 0-indexed: {@code successors.get(i)} represents
+ * node {@code i}, and a value {@code j ∈ {0..n-1}} means "the successor of node {@code i} is
+ * node {@code j}". Equivalent to MiniZinc's {@code circuit(successors)} over a 0-based array.
  */
 @Slf4j
 @SuperBuilder
@@ -52,8 +52,8 @@ public class CircuitConstraint extends NaryConstraint implements Propagatable, B
             var value = assignment.getValue(successors.get(i));
             if (value.isEmpty()) return true;
             int j = value.get();
-            if (j < 1 || j > n) return false;
-            next[i] = j - 1;
+            if (j < 0 || j >= n) return false;
+            next[i] = j;
         }
         Set<Integer> visited = new HashSet<>();
         int current = 0;
@@ -103,13 +103,13 @@ public class CircuitConstraint extends NaryConstraint implements Propagatable, B
     }
 
 
-    /** Step 1: self-loop removal — node i+1 cannot point to itself. */
+    /** Step 1: self-loop removal — node i cannot point to itself. */
     private PassOutcome selfLoopPass(Map<Variable<?>, Domain<?>> domains, Map<Variable<?>, Domain<?>> updated) {
         int n = successors.size();
         if (n <= 1) return PassOutcome.FEASIBLE;
         for (int i = 0; i < n; i++) {
             DiscreteDomain<Integer> dom = currentDomain(i, domains, updated);
-            int self = i + 1;
+            int self = i;
             if (dom.contains(self)) {
                 DiscreteDomain<Integer> pruned = dom.toBuilder().delete(self).build();
                 if (pruned.isEmpty()) {
@@ -140,7 +140,7 @@ public class CircuitConstraint extends NaryConstraint implements Propagatable, B
         for (int i = 0; i < n; i++) {
             DiscreteDomain<Integer> dom = currentDomain(i, domains, updated);
             if (dom.isSingleton()) {
-                assigned.put(i, dom.singleValue().orElseThrow() - 1);
+                assigned.put(i, dom.singleValue().orElseThrow());
             }
         }
         Set<Integer> pointedTo = new HashSet<>(assigned.values());
@@ -165,12 +165,12 @@ public class CircuitConstraint extends NaryConstraint implements Propagatable, B
         }
         for (var entry : chainStart.entrySet()) {
             int endpoint = entry.getKey();
-            int valueToRemove = entry.getValue() + 1;
+            int valueToRemove = entry.getValue();
             DiscreteDomain<Integer> dom = currentDomain(endpoint, domains, updated);
             if (dom.contains(valueToRemove)) {
                 // endpoint is unassigned (non-singleton), so deleting one value never empties it
                 DiscreteDomain<Integer> pruned = dom.toBuilder().delete(valueToRemove).build();
-                log.debug("CircuitConstraint pruned sub-tour closure {} from node {}", valueToRemove, endpoint + 1);
+                log.debug("CircuitConstraint pruned sub-tour closure {} from node {}", valueToRemove, endpoint);
                 updated.put(successors.get(endpoint), pruned);
             }
         }

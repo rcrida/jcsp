@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.offset;
  * {@code C} and {@code P}, the cost of the directed edge from city {@code i} to city
  * {@code j != i} is the product {@code C[i] * P[j]} — an asymmetric cost matrix with no
  * geometric interpretation, unlike a Euclidean TSP. Modelled via {@code circuitConstraint}:
- * {@code succ[i]} is the 1-indexed successor of city {@code i}.
+ * {@code succ[i]} is the successor of city {@code i}.
  * <p>
  * {@code C} and {@code P} are arbitrary positive integers chosen so no two candidate tours tie
  * for optimal (confirmed by exhaustive brute force over all {@code (N-1)!} tours, see
@@ -51,7 +51,7 @@ public class Prob075ProductMatrixTspTest {
 
     static ConstraintSatisfactionProblem buildTsp() {
         var builder = ConstraintSatisfactionProblem.builder();
-        SUCC.forEach(s -> builder.variableDomain(s, IntRangeDomain.of(1, N)));
+        SUCC.forEach(s -> builder.variableDomain(s, IntRangeDomain.of(0, N - 1)));
         builder.circuitConstraint(SUCC);
         return builder.build();
     }
@@ -77,7 +77,7 @@ public class Prob075ProductMatrixTspTest {
         for (int i = 0; i < N; i++) {
             Optional<Integer> succVal = a.getValue(SUCC.get(i));
             if (succVal.isPresent()) {
-                int j = succVal.get() - 1;
+                int j = succVal.get();
                 lb += edgeCost(i, j);
                 rowFixed[i] = true;
                 colFixed[j] = true;

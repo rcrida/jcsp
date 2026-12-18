@@ -713,7 +713,7 @@ public class ConstraintSatisfactionProblemTest {
         Variable<Integer> idx = VARIABLE_FACTORY.create("idx");
         Variable<Integer> res = VARIABLE_FACTORY.create("res");
         val csp = ConstraintSatisfactionProblem.builder()
-                .variableDomain(idx, IntRangeDomain.of(1, 3))
+                .variableDomain(idx, IntRangeDomain.of(0, 2))
                 .variableDomain(res, IntRangeDomain.of(10, 30))
                 .elementConstraint(idx, res, List.of(10, 20, 30))
                 .build();

@@ -63,8 +63,9 @@ rather than silently returning an under-constrained model. See CLAUDE.md's own X
 the exhaustive, currently-accurate list — this ADR only records the *why* behind the scope
 boundary and the decisions that moved it, not a live inventory that would drift out of sync.
 
-`element`'s index and `circuit`'s successor list are 1-indexed in jcsp but not necessarily
-0-indexed-or-1-indexed consistently in a given XCSP3 instance (`startIndex` is per-instance);
+`element`'s index and `circuit`'s successor list are 0-indexed in jcsp (1-indexed before
+[ADR-0093](0093-indices-count-from-zero.md)) but not necessarily in a given XCSP3 instance
+(`startIndex` is per-instance);
 `Xcsp3CallbackHandler#shiftVariable` builds a small auxiliary variable linked via
 `offsetConstraint` to bridge the two conventions, using each variable's real declared bounds
 (tracked in `boundsByName`) rather than an arbitrarily wide placeholder domain, since

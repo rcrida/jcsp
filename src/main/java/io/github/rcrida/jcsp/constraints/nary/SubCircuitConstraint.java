@@ -26,9 +26,9 @@ import java.util.Set;
 /**
  * Enforces that a list of integer "successor" variables forms a single circuit through
  * <em>some</em> of the {@code n} nodes, with every node outside that circuit pointing at itself.
- * The list is 1-indexed: {@code successors.get(i)} represents node {@code i+1}, a value
- * {@code j != i+1} means "the successor of node {@code i+1} is node {@code j}", and
- * {@code successors.get(i) == i+1} means node {@code i+1} takes no part in the circuit.
+ * The list is 0-indexed: {@code successors.get(i)} represents node {@code i}, a value
+ * {@code j != i} means "the successor of node {@code i} is node {@code j}", and
+ * {@code successors.get(i) == i} means node {@code i} takes no part in the circuit.
  * <p>
  * This is XCSP3's {@code circuit} and Choco's {@code subCircuit}, and it is strictly weaker than
  * {@link CircuitConstraint}, which is MiniZinc's {@code circuit} and admits no self-loops at all.
@@ -40,7 +40,7 @@ import java.util.Set;
  * Three conditions, matching {@code org.xcsp.parser.callbacks.SolutionChecker}'s own reading of
  * {@code circuit} exactly:
  * <ul>
- *   <li>the successors are a permutation of {@code 1..n} — a circuit plus self-loops on the
+ *   <li>the successors are a permutation of {@code 0..n-1} — a circuit plus self-loops on the
  *       excluded nodes is a bijection;</li>
  *   <li>at least one node is <em>not</em> a self-loop, so the circuit is non-empty;</li>
  *   <li>following successors from any non-self-loop node returns to it after visiting every
@@ -76,8 +76,8 @@ public class SubCircuitConstraint extends NaryConstraint implements Propagatable
             var value = assignment.getValue(successors.get(i));
             if (value.isEmpty()) return true;
             int j = value.get();
-            if (j < 1 || j > n) return false;
-            next[i] = j - 1;
+            if (j < 0 || j >= n) return false;
+            next[i] = j;
         }
         boolean[] taken = new boolean[n];
         for (int i = 0; i < n; i++) {
@@ -145,7 +145,7 @@ public class SubCircuitConstraint extends NaryConstraint implements Propagatable
     /** The node a fixed successor points at, or {@code -1} when this node is not yet fixed. */
     private int fixedNext(int i, Map<Variable<?>, Domain<?>> domains, Map<Variable<?>, Domain<?>> updated) {
         DiscreteDomain<Integer> dom = CircuitPropagation.currentDomain(successors, i, domains, updated);
-        return dom.isSingleton() ? dom.singleValue().orElseThrow() - 1 : -1;
+        return dom.isSingleton() ? dom.singleValue().orElseThrow() : -1;
     }
 
     /**
@@ -167,7 +167,7 @@ public class SubCircuitConstraint extends NaryConstraint implements Propagatable
         for (int k = 0; k < n; k++) {
             if (circuit.contains(k)) continue;
             DiscreteDomain<Integer> dom = CircuitPropagation.currentDomain(successors, k, domains, updated);
-            int self = k + 1;
+            int self = k;
             if (!dom.contains(self)) {
                 Set<Variable<?>> cited = citing(circuit);
                 cited.add(successors.get(k));
@@ -221,7 +221,7 @@ public class SubCircuitConstraint extends NaryConstraint implements Propagatable
      * {@link CircuitPropagation#duplicateSuccessorPass} is a single sweep, not a fixpoint, so when it
      * prunes an <em>already-visited</em> node down to a singleton that node's value is never
      * propagated onward. Two nodes can therefore end up fixed on the same successor — for instance
-     * {@code n0={2,5}, n3={2,5}, n4={5}}, where eliminating 5 leaves both {@code n0} and {@code n3}
+     * {@code n0={1,4}, n3={1,4}, n4={4}}, where eliminating 4 leaves both {@code n0} and {@code n3}
      * pointing at node 1. That is a rho shape, {@code start -> a -> b -> c -> a}, whose walk cycles
      * forever without ever meeting {@code start}. An unbounded loop here hung
      * {@code Mario-easy-4.xml.lzma} indefinitely, unresponsive to cancellation.
