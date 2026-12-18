@@ -71,6 +71,13 @@ seed (without: 298, 0, 300). `Wordpress-04-06-500` takes about 2s or about 9s in
 changes are not this decision's. One `Pyramid-07-500` run of 9.2s was the harness timing to process
 exit: the same 45,498-node search measured 2.3s and 8.0s on two repeats.
 
+The ten instances neither arm proves in 60s were re-run for 300s, checked against propagated, seeds
+1 and 2, the two arms in parallel. Neither proves any of them. Seven of the ten end with the same
+objective in both arms on both seeds; the rest split both ways (`KMedian-aux-pmed04` 3349/3311 checked
+against 3327/3387 propagated, `LinearArrangement-MinLA06` 1359 against 1368 on seed 1,
+`CyclicBandwidth-caterpillar19` 28 against 29 on seed 2). The weaker incumbents propagation had at
+60s do not persist given time.
+
 Through the shared recorder with `ADAPTIVE`, TSPTW seed 1 is node-identical to the always-on
 prototype (467,958 nodes): the nogoods score 0.02-0.05 hits per backtrack, well above the 0.01 bar.
 
@@ -80,8 +87,8 @@ prototype (467,958 nodes): the nogoods score 0.02-0.05 hits per backtrack, well 
   but less of it (TSPTW 25.9-32.8s against 16.7-23.5s), and slower on most small proofs. On the
   instances that end at the time limit it gave better incumbents than propagation (`KMedian-aux-pmed04`
   3505/3471/3529 against 3579/3764/3734; without either, 3518/3518/3610), but an objective at 60s
-  measures how fast good regions are reached, not how fast the optimum is reached and proved, and
-  propagation is the consistent choice: the satisfaction chain's restart nogoods are propagated too.
+  measures how fast good regions are reached, not how fast the optimum is reached and proved; at
+  300s the two were level (see Measurements). Propagation is also the consistent choice: the satisfaction chain's restart nogoods are propagated too.
   The cost of propagating them is the thing to reduce, not a reason to stop.
 - **Turning branch-and-bound's restarts off.** Halves TSPTW's tree (799k nodes) but gives up what
   ADR-0051 restarts were for, and Choco's measurements show restarts *with* nogoods beat no restarts
