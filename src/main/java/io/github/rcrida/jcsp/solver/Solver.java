@@ -378,7 +378,7 @@ public interface Solver {
                         .anyMatch(BoundedDomain.class::isInstance);
                 boolean hasSets = csp.getVariableDomains().values().stream()
                         .anyMatch(SetBoundedDomain.class::isInstance);
-                val fixpointPropagation = FixpointPropagation.Factory.INSTANCE.forProblem(csp, config.satisfactionPropagatesNogoods());
+                val fixpointPropagation = FixpointPropagation.Factory.INSTANCE.forProblem(csp, config.propagatesNogoods());
                 // Integer.MAX_VALUE, not DEFAULT_MAX_RESTARTS: getSolution() reaches Luby-restart
                 // search directly (see BoundSolver#getSolution below), so a restart cap would silently
                 // turn SolverLimits.unlimited() into a bounded search. SolverLimits (node/time) remains
@@ -436,7 +436,7 @@ public interface Solver {
                 // only its type is read here.
                 val boundShapedCsp = objectiveBoundShape(csp, objective);
                 val fixpointPropagation =
-                        FixpointPropagation.Factory.INSTANCE.forProblem(boundShapedCsp, config.learningEnabled());
+                        FixpointPropagation.Factory.INSTANCE.forProblem(boundShapedCsp, config.propagatesNogoods());
                 // Withheld for a problem with BoundedDomain variables: this search is the satisfaction
                 // chain's without that chain's interval-snapping fixpoint in front of it (see
                 // satisfactionSearch), so a non-singleton IntervalDomain would reach a DomainValuesOrderer
@@ -461,7 +461,7 @@ public interface Solver {
                         : BoundedFirstSolution.builder()
                                 .search((searchCsp, restartBudget, searchIndex) -> {
                                     val searchPropagation = FixpointPropagation.Factory.INSTANCE
-                                            .forProblem(searchCsp, config.satisfactionPropagatesNogoods());
+                                            .forProblem(searchCsp, config.propagatesNogoods());
                                     return PropagationFixpointSolver.builder()
                                             .inner(satisfactionSearch(config, searchIndex, searchPropagation, restartBudget))
                                             .snap(false)
@@ -483,6 +483,7 @@ public interface Solver {
                         .fixpointPropagation(fixpointPropagation)
                         .limits(limits)
                         .nogoodStore(NogoodStore.forProblem(csp))
+                        .restartNogoods(config.getRestartNogoods())
                         .statistics(config.getStatistics())
                         .listener(config.getListener())
                         .cancellation(cancellation)

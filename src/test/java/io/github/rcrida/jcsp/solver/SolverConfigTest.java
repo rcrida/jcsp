@@ -181,13 +181,13 @@ class SolverConfigTest {
     }
 
     @Test
-    void satisfactionPropagatesNogoods_whenLearnedFromConflictsOrRecordedAtRestarts() {
-        assertThat(SolverConfig.builder().build().satisfactionPropagatesNogoods())
+    void propagatesNogoods_whenLearnedFromConflictsOrRecordedAtRestarts() {
+        assertThat(SolverConfig.builder().build().propagatesNogoods())
                 .as("restart nogoods are on by default").isTrue();
-        assertThat(SolverConfig.builder().restartNogoods(RestartNogoods.NONE).build().satisfactionPropagatesNogoods())
+        assertThat(SolverConfig.builder().restartNogoods(RestartNogoods.NONE).build().propagatesNogoods())
                 .as("neither mechanism on").isFalse();
         assertThat(SolverConfig.builder().restartNogoods(RestartNogoods.NONE).nogoodLearningEnabled(true).build()
-                .satisfactionPropagatesNogoods()).as("conflict learning alone").isTrue();
+                .propagatesNogoods()).as("conflict learning alone").isTrue();
     }
 
     @Test

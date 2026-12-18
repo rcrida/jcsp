@@ -283,7 +283,7 @@ BoundSolver solver = Solver.Factory.INSTANCE.createSolver(csp,
 
 It affects only how the search is cut up, never which assignments it may visit, so results stay sound and complete either way. `SolverConfig.lubyUnit` (default 100) scales every Luby budget: a larger unit restarts less often.
 
-**Restart nogoods** — a run cut off at its budget records the branches it had already refuted, so the next run does not refute them again. The default, `RestartNogoods.ADAPTIVE`, records nogoods of up to 8 decisions and, after 10,000 backtracks, keeps them only if they have pruned or refuted at least once per 100 backtracks. That is what lets an unsatisfiable instance whose restarts re-refute the same space finish, while a satisfiable one that merely needs a lucky restart mostly escapes the cost. Choose differently with:
+**Restart nogoods** — a run cut off at its budget records the branches it had already refuted, so the next run does not refute them again. This applies to both the satisfaction search and branch-and-bound. The default, `RestartNogoods.ADAPTIVE`, records nogoods of up to 8 decisions and, after 10,000 backtracks, keeps them only if they have pruned or refuted at least once per 100 backtracks. That is what lets an unsatisfiable instance whose restarts re-refute the same space finish, while a satisfiable one that merely needs a lucky restart mostly escapes the cost. Choose differently with:
 
 ```java
 SolverConfig.builder().restartNogoods(RestartNogoods.NONE).build();            // off

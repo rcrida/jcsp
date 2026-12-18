@@ -16,6 +16,7 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
+import lombok.Setter;
 import lombok.ToString;
 import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
@@ -34,6 +35,8 @@ import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.search.listener.SolverListener;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.ForcedAssignment;
+import io.github.rcrida.jcsp.solver.backtrackingsearch.RestartNogoodRecorder;
+import io.github.rcrida.jcsp.solver.backtrackingsearch.RestartNogoods;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.order.DomainValuesOrderer;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.order.PhaseMemory;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.selector.AdaptiveVariableSelector;
@@ -45,6 +48,7 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -57,6 +61,7 @@ import java.util.Spliterator;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.function.ToDoubleFunction;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
@@ -260,6 +265,15 @@ public class BranchAndBoundSolver implements Solver {
     /** Reseeds the selector's tie-breaking at the start of each run. */
     @Builder.Default
     @NonNull RestartRandomization restartRandomization = RestartRandomization.NONE;
+    /**
+     * Whether a run abandoned at its cutoff records the branches it had refuted, so the runs after it
+     * do not refute them again -- see {@link RestartNogoods}. Sound for the rest of the solve, as
+     * {@link #nogoodStore}'s other nogoods are: a branch refuted under one incumbent holds nothing better
+     * than any later one. Only worth having if {@link #inference} propagates nogoods, which {@link
+     * Solver.Factory} arranges whenever this is enabled.
+     */
+    @Builder.Default
+    @NonNull RestartNogoods restartNogoods = RestartNogoods.NONE;
 
     /**
      * The best solution found so far in one solve, and its cost. Every run of the solve reads it and
@@ -279,6 +293,10 @@ public class BranchAndBoundSolver implements Solver {
      * A <em>restricted</em> run is a neighbourhood run. Its ending proves nothing about the whole
      * problem, and it is also cut off by a node budget as well as by failures, because a connected
      * neighbourhood can go deep for a long time without failing.
+     * <p>
+     * An unrestricted run carries the solve's {@link RestartNogoodRecorder}: the failure that abandons
+     * it records what its path had refuted. A restricted run carries none, since what it refutes is
+     * refuted only within its neighbourhood.
      */
     static final class RunState {
         private static final long NO_NODE_BUDGET = Long.MAX_VALUE;
@@ -287,29 +305,39 @@ public class BranchAndBoundSolver implements Solver {
         private final boolean restricted;
         private final long nodeBudget;
         private final Statistics statistics;
+        private final @Nullable RestartNogoodRecorder recorder;
         private final long nodesAtStart;
         private long fails;
 
-        private RunState(long failBudget, boolean restricted, long nodeBudget, Statistics statistics) {
+        private RunState(long failBudget, boolean restricted, long nodeBudget, Statistics statistics,
+                         @Nullable RestartNogoodRecorder recorder) {
             this.failBudget = failBudget;
             this.restricted = restricted;
             this.nodeBudget = nodeBudget;
             this.statistics = statistics;
+            this.recorder = recorder;
             this.nodesAtStart = statistics.getNodesExplored();
         }
 
-        /** A run of the complete search, cut off by failures alone. */
-        static RunState unrestricted(long failBudget, Statistics statistics) {
-            return new RunState(failBudget, false, NO_NODE_BUDGET, statistics);
+        /** A run of the complete search, cut off by failures alone; the failure that abandons it records into {@code recorder}. */
+        static RunState unrestricted(long failBudget, Statistics statistics, RestartNogoodRecorder recorder) {
+            return new RunState(failBudget, false, NO_NODE_BUDGET, statistics, recorder);
         }
 
         /** A neighbourhood run, cut off by failures or by the nodes it has searched since it began. */
         static RunState restricted(long failBudget, long nodeBudget, Statistics statistics) {
-            return new RunState(failBudget, true, nodeBudget, statistics);
+            return new RunState(failBudget, true, nodeBudget, statistics, null);
         }
 
-        void fail() {
+        /**
+         * Counts a failed candidate at {@code level}; if that is the failure that abandons an
+         * unrestricted run, records what the path down to {@code level} had refuted.
+         */
+        void fail(Level level) {
             fails++;
+            if (recorder != null && fails == failBudget) {
+                recorder.record(level.path());
+            }
         }
 
         boolean restricted() {
@@ -389,6 +417,9 @@ public class BranchAndBoundSolver implements Solver {
         private final long deadline;
         private final AdaptiveVariableSelector selector;
         private final LpGate lpGate;
+        private final RestartNogoodRecorder recorder;
+        /** The backtracks counted before the first unrestricted run, so the seeder's are not judged. */
+        private long backtracksAtStart;
 
         Search(ConstraintSatisfactionProblem csp, Incumbent incumbent, long deadline, Bound rootBound,
                boolean hasContinuous, AdaptiveVariableSelector selector, LpGate lpGate) {
@@ -399,6 +430,7 @@ public class BranchAndBoundSolver implements Solver {
             this.hasContinuous = hasContinuous;
             this.selector = selector;
             this.lpGate = lpGate;
+            this.recorder = new RestartNogoodRecorder(restartNogoods, nogoodStore, statistics, listener);
         }
 
         /**
@@ -428,11 +460,14 @@ public class BranchAndBoundSolver implements Solver {
 
         /** Unrestricted run {@code u} (1-based): a complete search from the root, cut off after its failure budget. */
         Run unrestrictedRun(int u) {
-            if (u > 1) {
+            if (u == 1) {
+                backtracksAtStart = statistics.getBacktracks();
+            } else {
                 statistics.addRestarts(1);
                 listener.onRestart(u - 1);
+                recorder.restarted(statistics.getBacktracks() - backtracksAtStart);
             }
-            RunState run = RunState.unrestricted(failBudget(restartFailBase, restartGrowth, u), statistics);
+            RunState run = RunState.unrestricted(failBudget(restartFailBase, restartGrowth, u), statistics, recorder);
             selector.onRestart(restartRandomization.randomFor(u));
             domainValuesOrderer.onRestart(u);
             lpGate.restarted();
@@ -599,10 +634,38 @@ public class BranchAndBoundSolver implements Solver {
 
     /**
      * The node a search node was branched from: the problem its forced values were found in, before
-     * any cut or filtering, its assignment once extended by them, and the variable it branched on.
+     * any cut or filtering, its assignment once extended by them, and the level it branched at.
      * Lets the node below look only at what changed since.
      */
-    private record Branched(ConstraintSatisfactionProblem entered, Assignment assignment, Variable<?> decision) {
+    private record Branched(ConstraintSatisfactionProblem entered, Assignment assignment, Level level) {
+    }
+
+    /**
+     * One branching level of a run's current path: the variable branched on, its candidates and how
+     * many of them the search has entered. Chained to its parent, so the level a run is abandoned at
+     * names the whole path for {@link RestartNogoodRecorder#record}.
+     */
+    @Getter
+    static final class Level implements RestartNogoodRecorder.Branch {
+        private final @Nullable Level parent;
+        private final Variable<?> variable;
+        @Setter private List<?> candidates = List.of();
+        @Setter private int entered;
+
+        Level(@Nullable Level parent, Variable<?> variable) {
+            this.parent = parent;
+            this.variable = variable;
+        }
+
+        /** The levels from the root down to this one. */
+        List<Level> path() {
+            List<Level> path = new ArrayList<>();
+            for (Level level = this; level != null; level = level.parent) {
+                path.add(level);
+            }
+            Collections.reverse(path);
+            return path;
+        }
     }
 
     /** One node of the search; {@code parent} is the node it was branched from, or {@code null} at a root. */
@@ -624,7 +687,7 @@ public class BranchAndBoundSolver implements Solver {
         if (parent == null) {
             forced = ForcedAssignment.extend(csp, assignment);
         } else {
-            assignedSinceParent.add(parent.decision());
+            assignedSinceParent.add(parent.level().getVariable());
             forced = ForcedAssignment.extend(csp, assignment, parent.entered(), assignedSinceParent);
         }
         if (forced.isEmpty()) {
@@ -725,7 +788,8 @@ public class BranchAndBoundSolver implements Solver {
                 ? selector.select(node, current)
                 : selector.select(node, current, parent.assignment(), assignedSinceParent)));
         return searchValues(variable, node, boundVariables, appliedBound, assignment, incumbent, deadline, weight,
-                progress, selector, lpGate, hasContinuous, run, certificate, new Branched(entered, assignment, variable));
+                progress, selector, lpGate, hasContinuous, run, certificate, new Branched(entered, assignment,
+                        new Level(parent == null ? null : parent.level(), variable)));
     }
 
     /**
@@ -983,11 +1047,16 @@ public class BranchAndBoundSolver implements Solver {
         List<T> candidates = (List<T>) phaseMemory.prioritise(variable,
                 (List<Object>) domainValuesOrderer.order(csp, variable, assignment).toList());
         double childWeight = weight / candidates.size();
+        Level level = here.level();
+        level.setCandidates(candidates);
         // takeWhile pulls lazily, so a cutoff reached anywhere below stops this frame at its next
         // candidate and every frame above it in turn: the whole run unwinds without an exception.
-        return candidates.stream()
-                .takeWhile(value -> !run.aborted())
-                .map(value -> assignment.withValue(variable, value))
+        return IntStream.range(0, candidates.size()).boxed()
+                .takeWhile(i -> !run.aborted())
+                .map(i -> {
+                    level.setEntered(i + 1);
+                    return assignment.withValue(variable, candidates.get(i));
+                })
                 .filter(next -> {
                     if (limits.checkStop(cancellation, next.getStatistics().getNodesExplored(), deadline)
                             != SolverLimits.StopReason.NONE) {
@@ -1003,7 +1072,7 @@ public class BranchAndBoundSolver implements Solver {
                         selector.onValueRejected(variable);
                         listener.onBacktrack(variable, next);
                         progress.complete(childWeight);
-                        run.fail();
+                        run.fail(level);
                         lpGate.failed();
                         return false;
                     }
@@ -1015,7 +1084,7 @@ public class BranchAndBoundSolver implements Solver {
                         Optional<ConstraintSatisfactionProblem> propagated =
                                 inferOrExplain(nogoodStore.apply(csp), variable, next, boundVariables, selector);
                         if (propagated.isEmpty()) {
-                            run.fail();
+                            run.fail(level);
                             lpGate.failed();
                         } else {
                             phaseMemory.recordIfDeepest(next);

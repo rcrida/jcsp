@@ -148,6 +148,32 @@ class NogoodStoreTest {
     }
 
     @Test
+    void recordAllKeepsTheSameNogoodsAsRecordingEachInTurn() {
+        List<NogoodConstraint> batch = List.of(nogood(Map.of(X, 1, Y, 1, Z, 1)), nogood(Map.of(X, 2)),
+                nogood(Map.of(Y, 2, Z, 2)), nogood(Map.of(Y, 3)), nogood(Map.of(Z, 3)));
+        NogoodStore oneByOne = new NogoodStore(3);
+        batch.forEach(oneByOne::record);
+        NogoodStore together = new NogoodStore(3);
+        together.recordAll(batch);
+
+        assertThat(together.size()).isEqualTo(3);
+        assertThat(together.apply(csp()).getConstraints())
+                .containsExactlyInAnyOrderElementsOf(oneByOne.apply(csp()).getConstraints());
+    }
+
+    @Test
+    void recordAllOfNothingNewLeavesTheStoreAsItWas() {
+        NogoodStore store = new NogoodStore(2);
+        store.record(nogood(Map.of(X, 1)));
+
+        store.recordAll(List.of(nogood(Map.of(X, 1))));
+        store.recordAll(List.of());
+
+        assertThat(store.size()).isEqualTo(1);
+        assertThat(store.apply(csp()).getConstraints()).containsExactly(nogood(Map.of(X, 1)));
+    }
+
+    @Test
     void evictedNogoodIsNotAppliedAfterEviction() {
         // apply() always reflects the current nogood set, so an evicted nogood must not reappear
         // even after an earlier apply() call already observed it present.

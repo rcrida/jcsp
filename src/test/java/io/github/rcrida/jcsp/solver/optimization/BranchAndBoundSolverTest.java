@@ -17,6 +17,7 @@ import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.domains.IntervalDomain;
 import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
+import io.github.rcrida.jcsp.solver.backtrackingsearch.RestartNogoods;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.order.DefaultValueOrderer;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.selector.AdaptiveVariableSelector;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.selector.MinimumRemainingValuesSelector;
@@ -144,6 +145,60 @@ public class BranchAndBoundSolverTest {
         }
         assertThat(restarts).isNotEmpty().startsWith(1);
         assertThat(statistics.getRestarts()).isEqualTo(restarts.size());
+    }
+
+    @Test
+    void anAbandonedRunRecordsWhatItRefutedAndTheSearchStillDrainsToTheOptimum() {
+        Statistics statistics = new Statistics();
+        NogoodStore store = new NogoodStore();
+        var learned = new CopyOnWriteArrayList<Object>();
+        SolverListener listener = new SolverListener() {
+            @Override
+            public void onNogoodLearned(io.github.rcrida.jcsp.constraints.nary.NogoodConstraint nogood) {
+                learned.add(nogood);
+            }
+        };
+
+        List<Assignment> improving = BranchAndBoundSolver.builder()
+                .objective(BranchAndBoundSolverTest::sum)
+                .selectorFactory(constraints -> MinimumRemainingValuesSelector.INSTANCE)
+                .domainValuesOrderer(DefaultValueOrderer.INSTANCE)
+                .inference((problem, variable, assignment) -> Optional.of(problem))
+                .restartFailBase(1)
+                .restartGrowth(2.0)
+                .restartNogoods(RestartNogoods.always(8))
+                .nogoodStore(store)
+                .statistics(statistics)
+                .listener(listener)
+                .build()
+                .getSolutions(CSP).toList();
+
+        assertThat(sum(improving.getLast())).isEqualTo(6);
+        assertThat(statistics.getRestarts()).isPositive();
+        assertThat(learned).isNotEmpty().hasSize((int) statistics.getNogoodsLearned());
+        assertThat(store.size()).isPositive();
+    }
+
+    @Test
+    void restartsRecordNothingWhenRestartNogoodsAreOff() {
+        Statistics statistics = new Statistics();
+        NogoodStore store = new NogoodStore();
+
+        BranchAndBoundSolver.builder()
+                .objective(BranchAndBoundSolverTest::sum)
+                .selectorFactory(constraints -> MinimumRemainingValuesSelector.INSTANCE)
+                .domainValuesOrderer(DefaultValueOrderer.INSTANCE)
+                .inference((problem, variable, assignment) -> Optional.of(problem))
+                .restartFailBase(1)
+                .restartGrowth(2.0)
+                .nogoodStore(store)
+                .statistics(statistics)
+                .build()
+                .getSolutions(CSP).toList();
+
+        assertThat(statistics.getRestarts()).isPositive();
+        assertThat(statistics.getNogoodsLearned()).isZero();
+        assertThat(store.size()).isZero();
     }
 
     @Test

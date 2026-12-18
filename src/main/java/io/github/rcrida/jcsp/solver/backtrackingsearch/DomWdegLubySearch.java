@@ -7,11 +7,8 @@ import io.github.rcrida.jcsp.search.DepthFirst.Step;
 import io.github.rcrida.jcsp.search.NogoodStore;
 import io.github.rcrida.jcsp.control.SolverLimits;
 import io.github.rcrida.jcsp.control.Statistics;
-import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.consistency.ConsistencyResult;
 import io.github.rcrida.jcsp.constraints.Constraint;
-import io.github.rcrida.jcsp.constraints.nary.GroundNogoodConstraint;
-import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
 import io.github.rcrida.jcsp.control.Cancellation;
 import io.github.rcrida.jcsp.search.listener.SolverListener;
 import io.github.rcrida.jcsp.solver.Inference;
@@ -36,9 +33,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -232,7 +227,7 @@ public class DomWdegLubySearch implements Solver {
         statistics.updateRootSearchSpace(csp.getSearchSpace());
         SearchProgress progress = new SearchProgress();
         RestartSchedule.Budgets budgets = restartSchedule.budgets(lubyUnit);
-        RestartMemory memory = new RestartMemory();
+        RestartNogoodRecorder memory = new RestartNogoodRecorder(restartNogoods, nogoodStore, statistics, listener);
         // Only here, never in getSolutions: restricting to one unheld value drops symmetric solutions.
         boolean interchangeable = InterchangeableValues.hold(csp);
         long backtracksAtStart = statistics.getBacktracks();
@@ -378,7 +373,7 @@ public class DomWdegLubySearch implements Solver {
      * One node of {@link #searchOne}: the problem and assignment it was entered with, the variable
      * chosen there, and how far through that variable's candidate values the search has got.
      */
-    private static final class Frame {
+    private static final class Frame implements RestartNogoodRecorder.Branch {
         final ConstraintSatisfactionProblem csp;
         final Assignment current;
         final Variable<?> variable;
@@ -393,6 +388,21 @@ public class DomWdegLubySearch implements Solver {
             this.variable = variable;
             this.candidates = candidates;
             this.childWeight = weight / candidates.size();
+        }
+
+        @Override
+        public Variable<?> getVariable() {
+            return variable;
+        }
+
+        @Override
+        public List<?> getCandidates() {
+            return candidates;
+        }
+
+        @Override
+        public int getEntered() {
+            return next;
         }
     }
 
@@ -419,7 +429,7 @@ public class DomWdegLubySearch implements Solver {
                                            long deadline,
                                            double weight,
                                            SearchProgress progress,
-                                           RestartMemory memory,
+                                           RestartNogoodRecorder memory,
                                            boolean interchangeable) {
         Deque<Frame> stack = new ArrayDeque<>();
         ConstraintSatisfactionProblem enterCsp = csp;
@@ -497,7 +507,7 @@ public class DomWdegLubySearch implements Solver {
             if (inferred.isEmpty()) {
                 progress.complete(frame.childWeight);
                 if (++failures[0] >= budget) {
-                    memory.record(stack);
+                    memory.record(rootFirst(stack));
                     throw BudgetExceeded.INSTANCE;
                 }
                 continue;
@@ -510,61 +520,11 @@ public class DomWdegLubySearch implements Solver {
         }
     }
 
-    /**
-     * What one {@link #getSolution} call has recorded under {@link #restartNogoods} and whether it is
-     * still recording: made fresh per call, so two searches never share a hit count or a verdict.
-     */
-    private final class RestartMemory {
-        private final GroundNogoodConstraint.Hits hits = new GroundNogoodConstraint.Hits();
-        private final List<NogoodConstraint> recorded = new ArrayList<>();
-        private boolean recording = restartNogoods.isEnabled();
-        private boolean judged = !restartNogoods.isAdaptive();
-
-        /**
-         * One nogood per candidate the abandoned path had already refuted: the decisions above it plus
-         * the candidate. The candidate each lower frame is inside is interrupted, not refuted, and the
-         * top frame's has just failed, so it counts. Forced values are consequences of the decisions
-         * and are not cited. Nothing deeper than {@link RestartNogoods#maxArity()} decisions is kept.
-         */
-        void record(Deque<Frame> stack) {
-            if (!recording) return;
-            List<Frame> frames = new ArrayList<>(stack);
-            Collections.reverse(frames);
-            Map<Variable<?>, Object> decisions = new LinkedHashMap<>();
-            for (int i = 0; i < frames.size() && i < restartNogoods.maxArity(); i++) {
-                Frame frame = frames.get(i);
-                boolean top = i == frames.size() - 1;
-                int refuted = top ? frame.next : frame.next - 1;
-                for (int c = 0; c < refuted; c++) {
-                    Map<Variable<?>, Object> literals = new LinkedHashMap<>(decisions);
-                    literals.put(frame.variable, frame.candidates.get(c));
-                    NogoodConstraint nogood = GroundNogoodConstraint.of(Valuation.of(literals), hits);
-                    nogoodStore.record(nogood);
-                    recorded.add(nogood);
-                    statistics.incrementNogoodsLearned();
-                    listener.onNogoodLearned(nogood);
-                }
-                if (!top) decisions.put(frame.variable, frame.candidates.get(frame.next - 1));
-            }
-        }
-
-        /**
-         * Called at each restart with the backtracks spent so far. Once there are enough to judge by,
-         * keeps the recorded nogoods only if they have done work often enough; otherwise forgets them
-         * (and only them, not nogoods learned some other way) and stops recording.
-         */
-        void restarted(long backtracks) {
-            if (judged || backtracks < restartNogoods.window()) return;
-            judged = true;
-            double rate = hits.count() / (double) backtracks;
-            log.debug("dom/wdeg+Luby: restart nogoods did work {} times in {} backtracks ({} per backtrack, need {})",
-                    hits.count(), backtracks, rate, restartNogoods.minHitRate());
-            if (rate < restartNogoods.minHitRate()) {
-                nogoodStore.remove(recorded);
-                recorded.clear();
-                recording = false;
-            }
-        }
+    /** {@code stack}'s frames root first, as {@link RestartNogoodRecorder#record} reads a path. */
+    private static List<Frame> rootFirst(Deque<Frame> stack) {
+        List<Frame> frames = new ArrayList<>(stack);
+        Collections.reverse(frames);
+        return frames;
     }
 
     /**

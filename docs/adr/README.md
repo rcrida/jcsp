@@ -153,3 +153,4 @@ section instead.
 | [0089](0089-per-node-work-follows-the-change-not-the-problem.md) | Per-node work follows the change, not the problem | Accepted |
 | [0090](0090-unary-constraints-are-applied-once-before-search.md) | Unary constraints are applied once, before search | Accepted |
 | [0091](0091-propagators-run-only-when-they-can-prune-cheapest-first.md) | Propagators run only when they can prune, cheapest first | Accepted (layer 1, part 4); layers 2 and 3 proposed |
+| [0092](0092-branch-and-bound-records-restart-nogoods.md) | Branch-and-bound records restart nogoods, and propagates them | Accepted |

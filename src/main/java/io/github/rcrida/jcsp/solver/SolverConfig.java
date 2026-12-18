@@ -124,15 +124,16 @@ public class SolverConfig {
     @Builder.Default int lubyUnit = DomWdegLubySearch.DEFAULT_LUBY_UNIT;
 
     /**
-     * Whether a run of the satisfaction chain's {@link DomWdegLubySearch} that is cut off at its
-     * restart budget remembers the branches it had refuted, so that later runs do not refute them
-     * again. Defaults to {@link RestartNogoods#ADAPTIVE}: remembered, and dropped again if they are
-     * not doing work. It lets the search prove an unsatisfiable instance that spends its restarts
-     * re-refuting the same space, at a small cost to the heavy-tailed satisfiable ones that the
-     * adaptive form mostly avoids -- see ADR-0057. {@link RestartNogoods#NONE} turns it off.
-     * Affects only what a restart repeats, never which assignments may be visited, so soundness and
-     * completeness are untouched. Independent of {@link #nogoodLearningEnabled}, which concerns the
-     * nogoods learned from each conflict.
+     * Whether a run cut off at its restart budget -- of the satisfaction chain's {@link
+     * DomWdegLubySearch}, or of branch-and-bound -- remembers the branches it had refuted, so that
+     * later runs do not refute them again. Defaults to {@link RestartNogoods#ADAPTIVE}: remembered,
+     * and dropped again if they are not doing work. It lets the search prove an unsatisfiable
+     * instance that spends its restarts re-refuting the same space, at a small cost to the
+     * heavy-tailed satisfiable ones that the adaptive form mostly avoids -- see ADR-0057, and ADR-0092
+     * for branch-and-bound. {@link RestartNogoods#NONE} turns it off. Affects only what a restart
+     * repeats, never which assignments may be visited, so soundness and completeness are untouched.
+     * Independent of {@link #nogoodLearningEnabled}, which concerns the nogoods learned from each
+     * conflict.
      */
     @Builder.Default @NonNull RestartNogoods restartNogoods = RestartNogoods.ADAPTIVE;
 
@@ -199,11 +200,10 @@ public class SolverConfig {
     }
 
     /**
-     * Whether the satisfaction chain's fixpoint must propagate nogoods: when they are learned from
-     * conflicts or recorded at restarts. Branch-and-bound's own search asks {@link #learningEnabled}
-     * instead, since it records no restart nogoods.
+     * Whether a search's fixpoint must propagate nogoods: when they are learned from conflicts or
+     * recorded at restarts, in either chain.
      */
-    boolean satisfactionPropagatesNogoods() {
+    boolean propagatesNogoods() {
         return learningEnabled() || restartNogoods.isEnabled();
     }
 }

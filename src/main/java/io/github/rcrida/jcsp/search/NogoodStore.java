@@ -156,13 +156,37 @@ public class NogoodStore {
      * non-empty by construction (see e.g. {@link io.github.rcrida.jcsp.constraints.nary.GroundNogoodConstraint#of}).
      */
     public void record(NogoodConstraint nogood) {
-        if (recordedAt.putIfAbsent(nogood, recordings.getAndIncrement()) == null) {
-            for (Variable<?> v : nogood.getVariables()) {
-                byVariable.computeIfAbsent(v, k -> ConcurrentHashMap.newKeySet()).add(nogood);
-            }
-            snapshot.set(null);
+        if (add(nogood)) {
             evictIfOverCap();
         }
+    }
+
+    /**
+     * Records every one of {@code batch} as {@link #record} would, but evicts once at the end rather
+     * than after each. Eviction always drops the worst nogood under one fixed order, so the survivors
+     * are the same either way -- the {@link #maxNogoods} best of all recorded -- while a batch far past
+     * the cap costs one sort instead of one per nogood.
+     */
+    public void recordAll(Collection<? extends NogoodConstraint> batch) {
+        boolean added = false;
+        for (NogoodConstraint nogood : batch) {
+            added |= add(nogood);
+        }
+        if (added) {
+            evictIfOverCap();
+        }
+    }
+
+    /** Adds {@code nogood} and indexes it by variable; {@code false} if it was already recorded. */
+    private boolean add(NogoodConstraint nogood) {
+        if (recordedAt.putIfAbsent(nogood, recordings.getAndIncrement()) != null) {
+            return false;
+        }
+        for (Variable<?> v : nogood.getVariables()) {
+            byVariable.computeIfAbsent(v, k -> ConcurrentHashMap.newKeySet()).add(nogood);
+        }
+        snapshot.set(null);
+        return true;
     }
 
     /**
