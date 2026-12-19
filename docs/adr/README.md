@@ -139,7 +139,7 @@ section instead.
 | [0075](0075-an-or-without-indicators.md) | An `or` without indicators | Rejected |
 | [0076](0076-a-scheduling-search-policy-measured-against-choco.md) | A scheduling search policy, measured against Choco | Proposed |
 | [0077](0077-choose-the-variable-heuristic-per-instance-at-restarts.md) | Choose the variable heuristic per instance, at restarts | Rejected |
-| [0078](0078-credit-the-constraint-that-failed.md) | Credit the constraint that failed | Rejected |
+| [0078](0078-credit-the-constraint-that-failed.md) | Credit the constraint that failed | Superseded by 0094 |
 | [0079](0079-packages-are-layered-and-acyclic.md) | Packages are layered and acyclic | Accepted |
 | [0080](0080-constraints-ac3-never-sees-do-their-own-forward-checking.md) | Constraints AC3 never sees do their own forward checking | Accepted |
 | [0081](0081-chocos-winning-search-arm-reproduced-in-jcsp.md) | Choco's winning search arm, reproduced in jcsp | Rejected |
@@ -155,3 +155,4 @@ section instead.
 | [0091](0091-propagators-run-only-when-they-can-prune-cheapest-first.md) | Propagators run only when they can prune, cheapest first | Accepted (layer 1, part 4); layers 2 and 3 proposed |
 | [0092](0092-branch-and-bound-records-restart-nogoods.md) | Branch-and-bound records restart nogoods, and propagates them | Accepted |
 | [0093](0093-indices-count-from-zero.md) | Indices count from zero | Accepted |
+| [0094](0094-credit-both-the-decision-and-the-constraint-that-failed.md) | Credit both the decision and the constraint that failed | Accepted |

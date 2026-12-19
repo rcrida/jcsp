@@ -37,9 +37,9 @@ public class CutsetFirstSelector implements AdaptiveVariableSelector {
         this(constraints, TieBreak.Factory.RANDOM.create(constraints));
     }
 
-    /** Breaks dom/wdeg's ties, in both phases, with {@code tieBreak}, crediting by {@link ConflictCredit#DECISION}. */
+    /** Breaks dom/wdeg's ties, in both phases, with {@code tieBreak}, crediting by {@link ConflictCredit#DEFAULT}. */
     public CutsetFirstSelector(@NonNull Set<Constraint> constraints, @NonNull TieBreak tieBreak) {
-        this(constraints, tieBreak, ConflictCredit.DECISION);
+        this(constraints, tieBreak, ConflictCredit.DEFAULT);
     }
 
     /** Breaks dom/wdeg's ties, in both phases, with {@code tieBreak}, and credits conflicts by {@code credit}. */

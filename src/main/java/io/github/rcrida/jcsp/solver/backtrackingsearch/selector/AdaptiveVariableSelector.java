@@ -49,9 +49,9 @@ public interface AdaptiveVariableSelector extends UnassignedVariableSelector {
         /** dom/wdeg alone, with no cutset tier, and the default tie-break -- see {@link DomWdegVariableSelector}. */
         Factory DOM_WDEG = domWdeg(TieBreak.Factory.DEFAULT);
 
-        /** {@link CutsetFirstSelector}, breaking dom/wdeg's ties with {@code tieBreaks}, crediting by {@link ConflictCredit#DECISION}. */
+        /** {@link CutsetFirstSelector}, breaking dom/wdeg's ties with {@code tieBreaks}, crediting by {@link ConflictCredit#DEFAULT}. */
         static @NonNull Factory cutsetFirst(TieBreak.@NonNull Factory tieBreaks) {
-            return cutsetFirst(tieBreaks, ConflictCredit.DECISION);
+            return cutsetFirst(tieBreaks, ConflictCredit.DEFAULT);
         }
 
         /** {@link CutsetFirstSelector}, breaking dom/wdeg's ties with {@code tieBreaks} and crediting conflicts by {@code credit}. */
@@ -59,9 +59,9 @@ public interface AdaptiveVariableSelector extends UnassignedVariableSelector {
             return constraints -> new CutsetFirstSelector(constraints, tieBreaks.create(constraints), credit);
         }
 
-        /** {@link DomWdegVariableSelector}, breaking its ties with {@code tieBreaks}, crediting by {@link ConflictCredit#DECISION}. */
+        /** {@link DomWdegVariableSelector}, breaking its ties with {@code tieBreaks}, crediting by {@link ConflictCredit#DEFAULT}. */
         static @NonNull Factory domWdeg(TieBreak.@NonNull Factory tieBreaks) {
-            return domWdeg(tieBreaks, ConflictCredit.DECISION);
+            return domWdeg(tieBreaks, ConflictCredit.DEFAULT);
         }
 
         /** {@link DomWdegVariableSelector}, breaking its ties with {@code tieBreaks} and crediting conflicts by {@code credit}. */

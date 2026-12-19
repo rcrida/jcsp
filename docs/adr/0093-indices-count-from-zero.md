@@ -68,4 +68,5 @@ The loss is accepted for the conventional numbering and a model that matches the
 on how dom/wdeg credits a failure rather than on this decision:
 [ADR-0078](0078-credit-the-constraint-that-failed.md) rejected crediting the constraint that failed on
 measurements taken while every element constraint's credit went to a copy, and that rule proves
-`TSPTW` again.
+`TSPTW` again. [ADR-0094](0094-credit-both-the-decision-and-the-constraint-that-failed.md) made
+crediting both the default.

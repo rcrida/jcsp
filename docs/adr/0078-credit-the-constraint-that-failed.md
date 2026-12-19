@@ -1,6 +1,6 @@
 # 0078. Credit the constraint that failed
 
-**Status**: Rejected
+**Status**: Superseded by [0094](0094-credit-both-the-decision-and-the-constraint-that-failed.md)
 
 ## Context
 

@@ -211,9 +211,9 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
         this(constraints, TieBreak.Factory.RANDOM.create(constraints));
     }
 
-    /** Credits conflicts by {@link ConflictCredit#DECISION}. */
+    /** Credits conflicts by {@link ConflictCredit#DEFAULT}. */
     public DomWdegVariableSelector(@NonNull Set<Constraint> constraints, @NonNull TieBreak tieBreak) {
-        this(constraints, tieBreak, ConflictCredit.DECISION);
+        this(constraints, tieBreak, ConflictCredit.DEFAULT);
     }
 
     /**

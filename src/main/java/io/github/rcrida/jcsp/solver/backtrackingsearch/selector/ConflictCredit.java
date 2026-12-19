@@ -10,12 +10,12 @@ import org.jspecify.annotations.NonNull;
  * rule dom/wdeg learns by. Like a selector, a rule changes only the order variables are branched
  * on, never which assignments a complete search visits.
  * <p>
- * {@link #DECISION}, the default, credits the constraints around the variable just assigned;
- * {@link #CULPRIT} credits the constraint that failed, as dom/wdeg was defined (Boussemart, Hemery,
- * Lecoutre &amp; Sais, ECAI 2004) and as Choco does; {@link #CA_CD} spreads that constraint's credit
- * over its variables, as ACE does. See <a
- * href="../../../../../../../../docs/adr/0078-credit-the-constraint-that-failed.md">ADR-0078</a> for
- * how they compared.
+ * {@link #DECISION} credits the constraints around the variable just assigned; {@link #CULPRIT}
+ * credits the constraint that failed, as dom/wdeg was defined (Boussemart, Hemery, Lecoutre &amp;
+ * Sais, ECAI 2004) and as Choco does; {@link #CA_CD} spreads that constraint's credit over its
+ * variables, as ACE does; {@link #DECISION_AND_CULPRIT}, the {@link #DEFAULT}, does the first two.
+ * See <a href="../../../../../../../../docs/adr/0094-credit-both-the-decision-and-the-constraint-that-failed.md">ADR-0094</a>
+ * for how they compared.
  */
 @FunctionalInterface
 public interface ConflictCredit {
@@ -44,6 +44,9 @@ public interface ConflictCredit {
         Culprit culprit = conflict.culprit();
         if (culprit != null) weights.increment(culprit.constraint());
     };
+
+    /** The rule a selector credits by unless given another: {@link #DECISION_AND_CULPRIT}. */
+    ConflictCredit DEFAULT = DECISION_AND_CULPRIT;
 
     /**
      * dom/wdeg^ca.cd (Wattez, Lecoutre, Paparrizou &amp; Tabary, ICTAI 2019): the constraint that
