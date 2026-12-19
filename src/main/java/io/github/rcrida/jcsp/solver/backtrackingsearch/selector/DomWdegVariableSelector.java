@@ -86,15 +86,22 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
     private final int[][] incident;
     /** Per constraint; each starts at 1 and is raised by {@link #onConflict}. */
     private final long[] weights;
+    /**
+     * Per constraint, per position in its {@link #scope}, the variable's own share of the weight on
+     * top of {@link #weights}, raised by a {@link ConflictCredit} that credits variables unequally;
+     * a row is {@code null} until it is first raised.
+     */
+    private final double[][] shares;
     /** Per variable: whether the assignment last {@linkplain #sync synced} holds it. */
     private final boolean[] assigned;
     /** Per constraint: how many of its variables the assignment last synced leaves unassigned. */
     private final int[] unassigned;
     /**
-     * Per variable: the summed {@link #weights} of its constraints with two or more unassigned
-     * variables, kept for every variable, assigned or not.
+     * Per variable: the summed {@link #weights} and own {@link #shares} of its constraints with two or
+     * more unassigned variables, kept for every variable, assigned or not. Whole numbers while no
+     * share is raised, so exact.
      */
-    private final long[] weightedDegree;
+    private final double[] weightedDegree;
     /** The variables {@link #assigned} marks, in the first {@link #heldCount} entries. */
     private final int[] held;
     private int heldCount;
@@ -167,14 +174,34 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
 
         @Override
         public boolean increment(@NonNull Constraint constraint) {
+            int ci = indexOf(constraint);
+            if (ci < 0) return false;
+            raise(ci);
+            return true;
+        }
+
+        @Override
+        public boolean increment(@NonNull Constraint constraint, @NonNull Share share) {
+            int ci = indexOf(constraint);
+            if (ci < 0) return false;
+            if (shares[ci] == null) shares[ci] = new double[scope[ci].length];
+            boolean counts = unassigned[ci] >= 2;
+            for (int k = 0; k < scope[ci].length; k++) {
+                double amount = share.of(variables[scope[ci][k]]);
+                shares[ci][k] += amount;
+                if (counts) weightedDegree[scope[ci][k]] += amount;
+            }
+            return true;
+        }
+
+        /** {@code constraint}'s position in {@link #scope}, or -1 if the weights hold no such instance. */
+        private int indexOf(Constraint constraint) {
             if (constraintIndex == null) {
                 constraintIndex = new IdentityHashMap<>();
                 for (int ci = 0; ci < structural.size(); ci++) constraintIndex.put(structural.get(ci), ci);
             }
             Integer ci = constraintIndex.get(constraint);
-            if (ci == null) return false;
-            raise(ci);
-            return true;
+            return ci == null ? -1 : ci;
         }
     };
     private @Nullable Variable<?> lastConflictVariable;
@@ -245,10 +272,11 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
         }
         weights = new long[scope.length];
         Arrays.fill(weights, 1L);
+        shares = new double[scope.length][];
         assigned = new boolean[variables.length];
         unassigned = new int[scope.length];
         for (int ci = 0; ci < scope.length; ci++) unassigned[ci] = scope[ci].length;
-        weightedDegree = new long[variables.length];
+        weightedDegree = new double[variables.length];
         recomputeWeightedDegrees();
         held = new int[variables.length];
         seenAt = new long[variables.length];
@@ -294,6 +322,7 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
     @Override
     public void onStagnation() {
         Arrays.fill(weights, 1L);
+        Arrays.fill(shares, null);
         recomputeWeightedDegrees();
         lastConflictVariable = null;
     }
@@ -542,7 +571,7 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
         int index = variables[variable].getIndex();
         free[index >>> 6] &= ~(1L << index);
         for (int ci : incident[variable]) {
-            if (unassigned[ci]-- == 2) addToWeightedDegrees(ci, -weights[ci]);
+            if (unassigned[ci]-- == 2) addToWeightedDegrees(ci, -1);
         }
     }
 
@@ -552,19 +581,24 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
         int index = variables[variable].getIndex();
         free[index >>> 6] |= 1L << index;
         for (int ci : incident[variable]) {
-            if (++unassigned[ci] == 2) addToWeightedDegrees(ci, weights[ci]);
+            if (++unassigned[ci] == 2) addToWeightedDegrees(ci, 1);
         }
     }
 
-    private void addToWeightedDegrees(int constraint, long amount) {
-        for (int v : scope[constraint]) weightedDegree[v] += amount;
+    /** Adds ({@code sign} 1) or removes ({@code sign} -1) {@code constraint}'s weight and shares. */
+    private void addToWeightedDegrees(int constraint, int sign) {
+        double[] share = shares[constraint];
+        for (int k = 0; k < scope[constraint].length; k++) {
+            double amount = weights[constraint] + (share == null ? 0 : share[k]);
+            weightedDegree[scope[constraint][k]] += sign * amount;
+        }
     }
 
     /** Sets {@link #weightedDegree} from scratch, from {@link #weights} and {@link #unassigned}. */
     private void recomputeWeightedDegrees() {
         Arrays.fill(weightedDegree, 0L);
         for (int ci = 0; ci < scope.length; ci++) {
-            if (unassigned[ci] >= 2) addToWeightedDegrees(ci, weights[ci]);
+            if (unassigned[ci] >= 2) addToWeightedDegrees(ci, 1);
         }
     }
 
@@ -572,7 +606,7 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
      * {@code variable}'s weighted degree in {@code assignment}: the summed weights of its constraints
      * with two or more unassigned variables. Only for tests.
      */
-    long weightedDegreeOf(@NonNull Variable<?> variable, @NonNull Assignment assignment) {
+    double weightedDegreeOf(@NonNull Variable<?> variable, @NonNull Assignment assignment) {
         sync(assignment);
         int index = slotOf(variable);
         return index < 0 ? 0 : weightedDegree[index];
@@ -584,8 +618,8 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
      * with two or more unassigned variables.
      */
     private double ratio(int variable, long domainSize) {
-        long wdeg = weightedDegree[variable];
-        return wdeg == 0 ? Double.MAX_VALUE : (double) domainSize / wdeg;
+        double wdeg = weightedDegree[variable];
+        return wdeg <= 0 ? Double.MAX_VALUE : domainSize / wdeg;
     }
 
     /** A constraint is "active" w.r.t. {@code variable} if it has at least one other variable

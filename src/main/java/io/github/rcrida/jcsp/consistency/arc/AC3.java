@@ -7,6 +7,7 @@ import lombok.val;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.consistency.ConsistencyResult;
 import io.github.rcrida.jcsp.consistency.ConstraintConsistency;
+import io.github.rcrida.jcsp.consistency.Culprit;
 import io.github.rcrida.jcsp.consistency.Narrowing;
 import io.github.rcrida.jcsp.domains.DomainOverlay;
 import io.github.rcrida.jcsp.constraints.Propagatable;
@@ -211,7 +212,7 @@ public class AC3 implements ConstraintConsistency {
                     val revisedD_i = optionalRevisedD_i.get();
                     if (revisedD_i.isEmpty()) {
                         log.debug("Domain of variable {} is empty after AC3", X_i);
-                        return ConsistencyResult.infeasible(null, binaryConstraint);
+                        return ConsistencyResult.infeasible(null, new Culprit(binaryConstraint, revisions.view()));
                     }
                     revisions.record(X_i, revisedD_i);
                     requeueNeighbours(queue, entriesByTarget, arc);
@@ -336,7 +337,7 @@ public class AC3 implements ConstraintConsistency {
                     if (revisedD_i.isEmpty()) {
                         val reason = Propagatable.allSingletonReason(List.of(X_i, X_j), revisions.view());
                         return ConsistencyResult.infeasible(reason.isEmpty() ? null : GroundNogoodConstraint.of(reason),
-                                binaryConstraint);
+                                new Culprit(binaryConstraint, revisions.view()));
                     }
                     revisions.record(X_i, revisedD_i);
                     requeueNeighbours(queue, entriesByTarget, arc);

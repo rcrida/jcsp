@@ -107,7 +107,7 @@ class InferenceTest {
                 wrapped.applyWithReason(csp, x, assignment, Set.of())}) {
             assertThat(result.isInfeasible()).isTrue();
             assertThat(result.reason()).isNull();
-            assertThat(result.culprit()).isSameAs(culprit);
+            assertThat(result.culprit().constraint()).isSameAs(culprit);
         }
         assertThat(wrapped.apply(csp, x, assignment)).isEmpty();
     }

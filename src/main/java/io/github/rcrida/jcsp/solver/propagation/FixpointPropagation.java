@@ -17,6 +17,7 @@ import lombok.extern.slf4j.Slf4j;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.control.Statistics;
 import io.github.rcrida.jcsp.consistency.ConsistencyResult;
+import io.github.rcrida.jcsp.consistency.Culprit;
 import io.github.rcrida.jcsp.consistency.ConstraintConsistency;
 import io.github.rcrida.jcsp.domains.DomainOverlay;
 import io.github.rcrida.jcsp.consistency.fixpoint.FixpointConsistency;
@@ -477,7 +478,7 @@ public class FixpointPropagation {
                 var result = runs[run].step(position);
                 if (result.isEmpty()) {
                     return ConsistencyResult.infeasible(explain ? runs[run].explain(position) : null,
-                            runs[run].constraintAt(position));
+                            new Culprit(runs[run].constraintAt(position), view));
                 }
                 var narrowed = result.get();
                 for (var narrowing : narrowed.entrySet()) {

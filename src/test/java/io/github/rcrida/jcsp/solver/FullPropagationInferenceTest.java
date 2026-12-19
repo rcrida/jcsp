@@ -182,10 +182,13 @@ class FullPropagationInferenceTest {
         ConsistencyResult withCulprit = inference.applyWithCulprit(csp, variable, assignment, Set.of());
         assertThat(withCulprit.isInfeasible()).isTrue();
         assertThat(withCulprit.reason()).isNull();
-        assertThat(withCulprit.culprit()).isSameAs(culprit);
+        assertThat(withCulprit.culprit().constraint()).isSameAs(culprit);
+        for (Variable<?> inScope : culprit.getVariables()) {
+            assertThat(withCulprit.culprit().domains().get(inScope)).as("the domains it failed on").isNotNull();
+        }
         ConsistencyResult withReason = inference.applyWithReason(csp, variable, assignment);
         assertThat(withReason.reason()).isNotNull();
-        assertThat(withReason.culprit()).isSameAs(culprit);
+        assertThat(withReason.culprit().constraint()).isSameAs(culprit);
         assertThat(inference.apply(csp, variable, assignment)).isEmpty();
     }
 
