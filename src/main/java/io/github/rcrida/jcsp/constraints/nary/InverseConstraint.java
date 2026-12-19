@@ -22,8 +22,8 @@ import java.util.Set;
  * Enforces that two arrays of integer variables are mutual inverses:
  * {@code f[i] == j ↔ invf[j] == i} for all {@code i}, indices and values both 0-based.
  * <p>
- * Both arrays must have the same length {@code n} and each variable's domain should
- * be a subset of {@code {0..n-1}}. Equivalent to MiniZinc's {@code inverse(f, invf)} over 0-based
+ * Both arrays must have the same length {@code n}. A value outside {@code {0..n-1}} names no
+ * position, so it satisfies nothing and propagation removes it. Equivalent to MiniZinc's {@code inverse(f, invf)} over 0-based
  * arrays, and to XCSP3's two-array {@code channel} with its default {@code startIndex} of 0.
  */
 @SuperBuilder
@@ -49,11 +49,17 @@ public class InverseConstraint extends NaryConstraint implements Propagatable {
             var fi = assignment.getValue(f.get(i));
             if (fi.isEmpty()) return true;
             int j = fi.get();
+            if (!inRange(j)) return false;
             var invfj = assignment.getValue(invf.get(j));
             if (invfj.isEmpty()) return true;
             if (!invfj.get().equals(i)) return false;
         }
         return true;
+    }
+
+    /** Whether {@code value} is a position in the arrays. */
+    private boolean inRange(int value) {
+        return value >= 0 && value < f.size();
     }
 
     @SuppressWarnings("unchecked")
@@ -62,7 +68,7 @@ public class InverseConstraint extends NaryConstraint implements Propagatable {
         return (DiscreteDomain<Integer>) updated.getOrDefault(v, domains.get(v));
     }
 
-    /** Pass 1: prune invf[j] — remove val if j ∉ dom(f[val]). */
+    /** Pass 1: prune invf[j] — remove val if it is no position, or if j ∉ dom(f[val]). */
     private PassOutcome invfPruningPass(Map<Variable<?>, Domain<?>> domains, Map<Variable<?>, Domain<?>> updated) {
         int n = f.size();
         for (int j = 0; j < n; j++) {
@@ -70,8 +76,10 @@ public class InverseConstraint extends NaryConstraint implements Propagatable {
             Set<Variable<?>> culprits = new HashSet<>();
             DiscreteDomain.Builder<Integer> builder = null;
             for (Integer val : invfDom.toList()) {
-                DiscreteDomain<Integer> fDom = currentDomain(f.get(val), domains, updated);
-                if (!fDom.contains(j)) {
+                if (!inRange(val)) {
+                    if (builder == null) builder = invfDom.toBuilder();
+                    builder.delete(val);
+                } else if (!currentDomain(f.get(val), domains, updated).contains(j)) {
                     if (builder == null) builder = invfDom.toBuilder();
                     builder.delete(val);
                     culprits.add(f.get(val));
@@ -91,7 +99,7 @@ public class InverseConstraint extends NaryConstraint implements Propagatable {
         return PassOutcome.FEASIBLE;
     }
 
-    /** Pass 2: prune f[i] — remove j if i ∉ dom(invf[j]) (using updated invf domains). */
+    /** Pass 2: prune f[i] — remove j if it is no position, or if i ∉ dom(invf[j]) (using updated invf domains). */
     private PassOutcome fPruningPass(Map<Variable<?>, Domain<?>> domains, Map<Variable<?>, Domain<?>> updated) {
         int n = f.size();
         for (int i = 0; i < n; i++) {
@@ -99,8 +107,10 @@ public class InverseConstraint extends NaryConstraint implements Propagatable {
             Set<Variable<?>> culprits = new HashSet<>();
             DiscreteDomain.Builder<Integer> builder = null;
             for (Integer j : fDom.toList()) {
-                DiscreteDomain<Integer> invfDom = currentDomain(invf.get(j), domains, updated);
-                if (!invfDom.contains(i)) {
+                if (!inRange(j)) {
+                    if (builder == null) builder = fDom.toBuilder();
+                    builder.delete(j);
+                } else if (!currentDomain(invf.get(j), domains, updated).contains(i)) {
                     if (builder == null) builder = fDom.toBuilder();
                     builder.delete(j);
                     culprits.add(invf.get(j));

@@ -157,6 +157,42 @@ public class InverseConstraintTest {
         assertThat(result.get().get(f0)).isEqualTo(NumericDiscreteDomain.of(2));
     }
 
+    // --- values that name no position ---
+
+    @Test
+    void aValueOutsideThePositionsSatisfiesNothing() {
+        assertThat(constraint.isSatisfiedBy(Assignment.builder().value(f0, 3).build())).isFalse();
+        assertThat(constraint.isSatisfiedBy(Assignment.builder().value(f0, -1).build())).isFalse();
+    }
+
+    @Test
+    void propagate_removesValuesOutsideThePositions_fromBothArrays() {
+        var wide = IntRangeDomain.of(-1, 3);
+        var domains = Map.<Variable<?>, Domain<?>>of(
+                f0, wide, f1, domain012(), f2, domain012(),
+                g0, domain012(), g1, wide, g2, domain012());
+        var result = constraint.propagate(domains);
+        assertThat(result).isPresent();
+        assertThat(result.get().get(f0)).isEqualTo(NumericDiscreteDomain.of(0, 1, 2));
+        assertThat(result.get().get(g1)).isEqualTo(NumericDiscreteDomain.of(0, 1, 2));
+    }
+
+    @Test
+    void aVariableHoldingOnlyValuesOutsideThePositions_failsCitingItselfAlone() {
+        // f0 = 5 is no position whatever the other variables hold, so f0 alone is the reason.
+        var outOfRange = NumericDiscreteDomain.of(5);
+        var invfDomains = Map.<Variable<?>, Domain<?>>of(
+                f0, domain012(), f1, domain012(), f2, domain012(),
+                g0, outOfRange, g1, domain012(), g2, domain012());
+        assertThat(constraint.propagate(invfDomains)).isEmpty();
+        assertThat(constraint.explainInfeasible(invfDomains)).contains(GroundNogoodConstraint.of(Map.of(g0, 5)));
+        var fDomains = Map.<Variable<?>, Domain<?>>of(
+                f0, outOfRange, f1, domain012(), f2, domain012(),
+                g0, domain012(), g1, domain012(), g2, domain012());
+        assertThat(constraint.propagate(fDomains)).isEmpty();
+        assertThat(constraint.explainInfeasible(fDomains)).contains(GroundNogoodConstraint.of(Map.of(f0, 5)));
+    }
+
     // --- explainInfeasible() ---
 
     @Test
