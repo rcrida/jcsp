@@ -41,6 +41,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -3106,21 +3107,53 @@ class Xcsp3ParserTest {
 
     // ---- circuit --------------------------------------------------------------------------------------------------------
 
-    @Test void circuit_buildsCircuitConstraint() throws IOException {
+    @Test void circuit_atTheDefaultStartIndex_postsOnTheInstancesOwnVariables() throws IOException {
         Xcsp3Instance instance = parseXml(
                 "<var id=\"s1\"> 0..3 </var><var id=\"s2\"> 0..3 </var><var id=\"s3\"> 0..3 </var><var id=\"s4\"> 0..3 </var>",
                 "<circuit><list startIndex=\"0\"> s1 s2 s3 s4 </list></circuit>");
-        assertThat(solutions(instance.csp())).isNotEmpty();
+        assertThat(instance.csp().getVariableDomains()).hasSize(4);
+        assertEverySubCircuit(solutions(instance.csp()), 0);
     }
 
-    @Test void circuitWithStartIndexOne_needsNoShift() throws IOException {
-        // startIndex="1" already matches jcsp's own 1-indexed circuitConstraint convention, so
-        // shiftVariable's offset==0 identity branch applies instead of building an auxiliary
-        // offset-linked variable.
+    @Test void circuitWithStartIndexOne_shiftsEverySuccessor() throws IOException {
+        // Successors numbered from 1 need a shifted copy each to reach jcsp's 0-based circuit: 4
+        // declared variables plus 4 copies, and the solutions read in the instance's own numbering.
         Xcsp3Instance instance = parseXml(
                 "<var id=\"s1\"> 1..4 </var><var id=\"s2\"> 1..4 </var><var id=\"s3\"> 1..4 </var><var id=\"s4\"> 1..4 </var>",
                 "<circuit><list startIndex=\"1\"> s1 s2 s3 s4 </list></circuit>");
-        assertThat(solutions(instance.csp())).isNotEmpty();
+        assertThat(instance.csp().getVariableDomains()).hasSize(8);
+        assertEverySubCircuit(solutions(instance.csp()), 1);
+    }
+
+    /**
+     * {@code solutions} are exactly the 20 sub-circuits over s1..s4 numbered from {@code startIndex}:
+     * the nodes that are not their own successor form one non-empty cycle (6 of two nodes, 8 of
+     * three, 6 of four). A successor read one position off breaks the cycle or the count.
+     */
+    private static void assertEverySubCircuit(Set<Assignment> solutions, int startIndex) {
+        Set<List<Integer>> found = new HashSet<>();
+        for (Assignment a : solutions) {
+            int[] next = new int[4];
+            for (int node = 0; node < 4; node++) next[node] = digitOf(a, "s" + (node + 1)) - startIndex;
+            int start = -1;
+            int inCycle = 0;
+            for (int node = 0; node < 4; node++) {
+                if (next[node] != node) {
+                    inCycle++;
+                    start = node;
+                }
+            }
+            assertThat(start).as("a non-empty circuit").isNotNegative();
+            int length = 0;
+            int node = start;
+            do {
+                node = next[node];
+                length++;
+            } while (node != start && length <= 4);
+            assertThat(length).as("one cycle through every node that is not its own successor").isEqualTo(inCycle);
+            found.add(Arrays.stream(next).boxed().toList());
+        }
+        assertThat(found).hasSize(20);
     }
 
     // ---- binPacking -----------------------------------------------------------------------------------------------------

@@ -10,7 +10,10 @@ What changes for a caller in each release that changed anything visible. Newest 
 - **`inverseConstraint(f, invf)`** (`InverseConstraint`): `f[i] == j ↔ invf[j] == i`, with values in `0..n-1`.
 - **`circuitConstraint(successors)`** (`CircuitConstraint`) and **`subCircuitConstraint(successors)`** (`SubCircuitConstraint`): node `i` is `successors.get(i)` and its value is the next node's position, in `0..n-1`. In a sub-circuit, `successors.get(i) == i` means node `i` sits out.
 
-A 7.x model that keeps its 1-based domains finds no solution where index `n` was needed, and may find solutions that read one entry too far to the left. Parsed XCSP3 instances need no change: the parser now posts these constraints directly on a 0-based instance's variables instead of on a shifted copy of each, so their search can differ.
+A 7.x model that keeps its 1-based domains finds no solution where index `n` was needed, and may find solutions that read one entry to the right of the intended one. Parsed XCSP3 instances need no change: the parser now posts these constraints directly on a 0-based instance's variables instead of on a shifted copy of each, so their search can differ.
+
+- **A two-list XCSP3 `channel` whose lists have different `startIndex` values** is now read as the XCSP3 checker reads it: a value of one list is a position in the other. It was read one position off, and could fail with an exception.
+- **`inverseConstraint` removes a value outside `0..n-1`** instead of throwing, as `elementConstraint` does.
 
 **Branch-and-bound records restart nogoods**, under the same `SolverConfig.restartNogoods` the satisfaction chain uses, and its fixpoint then propagates nogoods ([ADR-0092](adr/0092-branch-and-bound-records-restart-nogoods.md)). Solutions and optima are unchanged; search order changes. `RestartNogoods.NONE` restores the 7.0.0 behaviour.
 
