@@ -2809,24 +2809,20 @@ class Xcsp3ParserTest {
         assertThat(solutions(instance.csp())).hasSize(6);
     }
 
-    @Test void channelTwoArrays_differentStartIndices_shiftsIndependently() throws IOException {
-        // list1 already 1-based (startIndex 1, offset 0 -- shiftVariable's identity branch) while
-        // list2 is 0-based (startIndex 0, offset 1 -- the real shift branch), exercising both
-        // shiftVariable branches within the same constraint.
+    @Test void channelTwoArrays_differentStartIndices_shiftEachListsValuesByTheOthersStartIndex() throws IOException {
+        // x is numbered from 1 and y from 0, so x's values are positions in y (0..1) and y's values
+        // positions in x (1..2): x[i] == j <-> y[j] == i. The solution checker in xcsp3-tools reads
+        // it the same way. Shifting each list by its own startIndex instead would read x's values
+        // as positions from -1.
         Xcsp3Instance instance = parseXml(
-                "<array id=\"x\" size=\"[2]\"> 1..2 </array><array id=\"y\" size=\"[2]\"> 0..1 </array>",
+                "<array id=\"x\" size=\"[2]\"> 0..1 </array><array id=\"y\" size=\"[2]\"> 1..2 </array>",
                 "<channel><list startIndex=\"1\"> x[] </list><list startIndex=\"0\"> y[] </list></channel>");
         Set<Assignment> sols = solutions(instance.csp());
         for (Assignment a : sols) {
-            // x[i] (1-based value, i 0-based) == j <-> y[j] (0-based value, j 0-based) == i
-            int x0 = digitOf(a, "x[0]");
-            int x1 = digitOf(a, "x[1]");
-            int y0 = digitOf(a, "y[0]");
-            int y1 = digitOf(a, "y[1]");
-            int[] x = {x0, x1};
-            int[] y = {y0, y1};
-            for (int i = 0; i < 2; i++) {
-                assertThat(y[x[i] - 1]).isEqualTo(i);
+            int[] x = {digitOf(a, "x[0]"), digitOf(a, "x[1]")};
+            int[] y = {digitOf(a, "y[0]"), digitOf(a, "y[1]")};
+            for (int position = 1; position <= 2; position++) {
+                assertThat(y[x[position - 1]]).isEqualTo(position);
             }
         }
         assertThat(sols).hasSize(2);

@@ -2231,13 +2231,15 @@ final class Xcsp3CallbackHandler implements XCallbacks2 {
 
     /**
      * Two-array form: {@code list1[i] == j <-> list2[j] == i} -- exactly {@link InverseConstraint}'s
-     * own definition, once both arrays are shifted (independently, since each carries its own
-     * {@code startIndex}) to the 0-based values it requires.
+     * own definition, once both arrays' values are shifted to 0-based. {@code i} counts {@code list1}
+     * from {@code startIndex1} and {@code j} counts {@code list2} from {@code startIndex2}, so a value
+     * of {@code list1}, which is a position in {@code list2}, shifts by {@code startIndex2}, and a
+     * value of {@code list2} by {@code startIndex1}.
      */
     @Override
     public void buildCtrChannel(String id, XVarInteger[] list1, int startIndex1, XVarInteger[] list2, int startIndex2) {
-        List<Variable<Integer>> f = Arrays.stream(list1).map(v -> zeroBasedIndex(v, startIndex1)).toList();
-        List<Variable<Integer>> invf = Arrays.stream(list2).map(v -> zeroBasedIndex(v, startIndex2)).toList();
+        List<Variable<Integer>> f = Arrays.stream(list1).map(v -> zeroBasedIndex(v, startIndex2)).toList();
+        List<Variable<Integer>> invf = Arrays.stream(list2).map(v -> zeroBasedIndex(v, startIndex1)).toList();
         addOrReify(InverseConstraint.of(f, invf), id);
     }
 
