@@ -16,6 +16,7 @@ import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -27,8 +28,8 @@ import java.util.Set;
  * Variable selector implementing the dom/wdeg heuristic (Boussemart et al. 2004).
  * <p>
  * Each constraint carries a weight initialised to 1. When MAC inference causes a domain
- * wipeout, the weights of all active constraints on the failing variable are incremented
- * (see {@link #onConflict}). The selector picks the unassigned variable with the
+ * wipeout, the {@link ConflictCredit} raises some of them (see {@link #onConflict}): by default,
+ * those of all active constraints on the decision variable. The selector picks the unassigned variable with the
  * smallest ratio of {@code domainSize / weightedDegree}, where weighted degree is the sum
  * of weights of constraints that involve the variable and at least one other unassigned
  * variable. Variables with no active constraints get ratio {@code Double.MAX_VALUE} and are
@@ -145,11 +146,47 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
         }
     };
     private final TieBreak tieBreak;
+    private final ConflictCredit credit;
+    /**
+     * Each indexed constraint's position in {@link #scope}, by identity: a culprit is the instance
+     * propagation ran, which is the instance this selector was built from. Built on the first
+     * {@link ConstraintWeights#increment}, so a rule that never asks costs nothing.
+     */
+    private @Nullable IdentityHashMap<Constraint, Integer> constraintIndex;
+    private final List<Constraint> structural;
+    /** {@link #weights} as {@link #credit} sees them. */
+    private final ConstraintWeights weightsView = new ConstraintWeights() {
+        @Override
+        public void incrementActiveOn(@NonNull Variable<?> variable, @NonNull Assignment assignment) {
+            int index = slotOf(variable);
+            if (index < 0) return;
+            for (int ci : incident[index]) {
+                if (isActive(ci, index, assignment)) raise(ci);
+            }
+        }
+
+        @Override
+        public boolean increment(@NonNull Constraint constraint) {
+            if (constraintIndex == null) {
+                constraintIndex = new IdentityHashMap<>();
+                for (int ci = 0; ci < structural.size(); ci++) constraintIndex.put(structural.get(ci), ci);
+            }
+            Integer ci = constraintIndex.get(constraint);
+            if (ci == null) return false;
+            raise(ci);
+            return true;
+        }
+    };
     private @Nullable Variable<?> lastConflictVariable;
 
     /** Breaks ties with {@link TieBreak.Factory#RANDOM}. */
     public DomWdegVariableSelector(@NonNull Set<Constraint> constraints) {
         this(constraints, TieBreak.Factory.RANDOM.create(constraints));
+    }
+
+    /** Credits conflicts by {@link ConflictCredit#DECISION}. */
+    public DomWdegVariableSelector(@NonNull Set<Constraint> constraints, @NonNull TieBreak tieBreak) {
+        this(constraints, tieBreak, ConflictCredit.DECISION);
     }
 
     /**
@@ -160,9 +197,11 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
      * structural constraints (before any nogood has been learned), so this is a no-op there —
      * the filter exists for direct/test construction with a nogood already present.
      */
-    public DomWdegVariableSelector(@NonNull Set<Constraint> constraints, @NonNull TieBreak tieBreak) {
+    public DomWdegVariableSelector(@NonNull Set<Constraint> constraints, @NonNull TieBreak tieBreak,
+                                   @NonNull ConflictCredit credit) {
         this.tieBreak = tieBreak;
-        List<Constraint> structural = constraints.stream().filter(c -> !(c instanceof NogoodConstraint)).toList();
+        this.credit = credit;
+        structural = constraints.stream().filter(c -> !(c instanceof NogoodConstraint)).toList();
         int highest = -1;
         for (Constraint constraint : structural) {
             for (Variable<?> v : constraint.getVariables()) {
@@ -218,22 +257,19 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
     }
 
     /**
-     * Increments the weight of every constraint that involves {@code variable} and at least
-     * one other variable that is still unassigned in {@code nextAssignment} (the assignment
-     * after {@code variable} was assigned) -- dom/wdeg's response to
+     * Raises the weights {@link ConflictCredit} picks for {@code conflict} -- dom/wdeg's response to
      * {@link AdaptiveVariableSelector#onConflict}, which MAC inference returning empty raises.
      */
     @Override
-    public void onConflict(@NonNull Variable<?> variable, @NonNull Assignment nextAssignment) {
-        int index = slotOf(variable);
-        if (index < 0) return;
-        for (int ci : incident[index]) {
-            if (isActive(ci, index, nextAssignment)) {
-                weights[ci]++;
-                if (unassigned[ci] >= 2) {
-                    for (int v : scope[ci]) weightedDegree[v]++;
-                }
-            }
+    public void onConflict(@NonNull Conflict conflict) {
+        credit.credit(conflict, weightsView);
+    }
+
+    /** Raises constraint {@code ci}'s weight by one, and the weighted degrees it counts towards. */
+    private void raise(int ci) {
+        weights[ci]++;
+        if (unassigned[ci] >= 2) {
+            for (int v : scope[ci]) weightedDegree[v]++;
         }
     }
 
@@ -555,7 +591,7 @@ public class DomWdegVariableSelector implements AdaptiveVariableSelector {
     /** A constraint is "active" w.r.t. {@code variable} if it has at least one other variable
      *  still unassigned in {@code assignment}. Callers only ever pass a constraint drawn from
      *  {@code variable}'s own {@link #incident} entry, so it's already guaranteed to involve it and
-     *  to not be a {@link NogoodConstraint}. Only {@link #onConflict} asks, which is rare beside
+     *  to not be a {@link NogoodConstraint}. Only {@link #onConflict}'s credit asks, which is rare beside
      *  {@link #select}, so it questions the {@link Assignment} directly. */
     private boolean isActive(int constraint, int variable, @NonNull Assignment assignment) {
         for (int v : scope[constraint]) {

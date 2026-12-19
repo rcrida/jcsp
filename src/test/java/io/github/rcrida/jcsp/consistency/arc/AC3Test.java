@@ -86,9 +86,9 @@ public class AC3Test {
         val stopped = AC3.INSTANCE.narrow(problem, DomainOverlay.of(problem.getVariableDomains(), cancelled), cancelled, null,
                 cancellation);
 
-        assertThat(narrowed).contains(Set.of(left, right));
+        assertThat(narrowed.changed()).isEqualTo(Set.of(left, right));
         assertThat(running.get(left)).isEqualTo(NumericDiscreteDomain.of(0, 2));
-        assertThat(stopped).contains(Set.of());
+        assertThat(stopped.changed()).isEqualTo(Set.of());
         assertThat(cancelled).isEmpty();
     }
 

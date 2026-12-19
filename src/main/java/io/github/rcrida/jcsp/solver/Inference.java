@@ -60,12 +60,26 @@ public interface Inference {
     }
 
     /**
+     * {@link #apply(ConstraintSatisfactionProblem, Variable, Assignment, Set)} as a {@link
+     * ConsistencyResult} that, on failure, names its {@linkplain ConsistencyResult#culprit() culprit}
+     * when this inference knows it, and never a reason: it costs what {@code apply} does. The default
+     * names no culprit.
+     */
+    default ConsistencyResult applyWithCulprit(ConstraintSatisfactionProblem problem, Variable<?> variable,
+                                               Assignment assignment, Set<Variable<?>> alsoChanged) {
+        return apply(problem, variable, assignment, alsoChanged)
+                .map(ConsistencyResult::feasible)
+                .orElseGet(() -> ConsistencyResult.infeasible(null));
+    }
+
+    /**
      * Wraps {@code delegate} so {@link #applyWithReason} never derives a reason on failure (a
      * {@code null} one, not this interface's default assignment-wide fallback), letting a caller
      * that always calls {@code applyWithReason} still get a true zero-explanation-cost path -- the
      * returned wrapper calls {@code delegate}'s plain {@link #apply}, never {@code
      * delegate.applyWithReason}, so whatever (possibly non-trivial) reason-derivation {@code
-     * delegate} itself might otherwise do is skipped entirely, not just discarded.
+     * delegate} itself might otherwise do is skipped entirely, not just discarded. A failure still
+     * names the culprit {@code delegate}'s {@link #applyWithCulprit} reports, which costs nothing.
      */
     static Inference withoutReasonTracking(Inference delegate) {
         return new Inference() {
@@ -78,9 +92,7 @@ public interface Inference {
             @Override
             public ConsistencyResult applyWithReason(ConstraintSatisfactionProblem problem,
                                                       Variable<?> variable, Assignment assignment) {
-                return apply(problem, variable, assignment)
-                        .map(ConsistencyResult::feasible)
-                        .orElseGet(() -> ConsistencyResult.infeasible(null));
+                return delegate.applyWithCulprit(problem, variable, assignment, Set.of());
             }
 
             // Both seeded variants are forwarded rather than left to their defaults, which would
@@ -98,9 +110,14 @@ public interface Inference {
             public ConsistencyResult applyWithReason(ConstraintSatisfactionProblem problem,
                                                       Variable<?> variable, Assignment assignment,
                                                       Set<Variable<?>> alsoChanged) {
-                return apply(problem, variable, assignment, alsoChanged)
-                        .map(ConsistencyResult::feasible)
-                        .orElseGet(() -> ConsistencyResult.infeasible(null));
+                return delegate.applyWithCulprit(problem, variable, assignment, alsoChanged);
+            }
+
+            @Override
+            public ConsistencyResult applyWithCulprit(ConstraintSatisfactionProblem problem,
+                                                       Variable<?> variable, Assignment assignment,
+                                                       Set<Variable<?>> alsoChanged) {
+                return delegate.applyWithCulprit(problem, variable, assignment, alsoChanged);
             }
         };
     }

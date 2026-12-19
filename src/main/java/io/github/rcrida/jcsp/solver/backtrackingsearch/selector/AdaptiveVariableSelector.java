@@ -49,14 +49,24 @@ public interface AdaptiveVariableSelector extends UnassignedVariableSelector {
         /** dom/wdeg alone, with no cutset tier, and the default tie-break -- see {@link DomWdegVariableSelector}. */
         Factory DOM_WDEG = domWdeg(TieBreak.Factory.DEFAULT);
 
-        /** {@link CutsetFirstSelector}, breaking dom/wdeg's ties with {@code tieBreaks}. */
+        /** {@link CutsetFirstSelector}, breaking dom/wdeg's ties with {@code tieBreaks}, crediting by {@link ConflictCredit#DECISION}. */
         static @NonNull Factory cutsetFirst(TieBreak.@NonNull Factory tieBreaks) {
-            return constraints -> new CutsetFirstSelector(constraints, tieBreaks.create(constraints));
+            return cutsetFirst(tieBreaks, ConflictCredit.DECISION);
         }
 
-        /** {@link DomWdegVariableSelector}, breaking its ties with {@code tieBreaks}. */
+        /** {@link CutsetFirstSelector}, breaking dom/wdeg's ties with {@code tieBreaks} and crediting conflicts by {@code credit}. */
+        static @NonNull Factory cutsetFirst(TieBreak.@NonNull Factory tieBreaks, @NonNull ConflictCredit credit) {
+            return constraints -> new CutsetFirstSelector(constraints, tieBreaks.create(constraints), credit);
+        }
+
+        /** {@link DomWdegVariableSelector}, breaking its ties with {@code tieBreaks}, crediting by {@link ConflictCredit#DECISION}. */
         static @NonNull Factory domWdeg(TieBreak.@NonNull Factory tieBreaks) {
-            return constraints -> new DomWdegVariableSelector(constraints, tieBreaks.create(constraints));
+            return domWdeg(tieBreaks, ConflictCredit.DECISION);
+        }
+
+        /** {@link DomWdegVariableSelector}, breaking its ties with {@code tieBreaks} and crediting conflicts by {@code credit}. */
+        static @NonNull Factory domWdeg(TieBreak.@NonNull Factory tieBreaks, @NonNull ConflictCredit credit) {
+            return constraints -> new DomWdegVariableSelector(constraints, tieBreaks.create(constraints), credit);
         }
 
         AdaptiveVariableSelector createSelector(@NonNull Set<Constraint> constraints);
@@ -74,14 +84,12 @@ public interface AdaptiveVariableSelector extends UnassignedVariableSelector {
     }
 
     /**
-     * Inference wiped out a domain after {@code variable} was assigned, producing
-     * {@code nextAssignment} -- the conflict is attributable to the constraints on {@code variable}
-     * that still have some other unassigned variable to be wrong about. Raised only for an
+     * Inference wiped out a domain after {@link Conflict#decision()} was assigned. Raised only for an
      * inference failure, not for a value the search rejected by checking it directly, and always
      * alongside {@link #onValueRejected} for the same rejection: an implementation that reacts to
      * both should expect to see both.
      */
-    default void onConflict(@NonNull Variable<?> variable, @NonNull Assignment nextAssignment) {
+    default void onConflict(@NonNull Conflict conflict) {
     }
 
     /**

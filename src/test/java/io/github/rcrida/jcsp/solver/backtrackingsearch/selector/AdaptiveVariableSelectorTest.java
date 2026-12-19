@@ -39,7 +39,7 @@ class AdaptiveVariableSelectorTest {
                 .build();
         Assignment empty = Assignment.empty();
 
-        RANKING_ONLY.onConflict(a, empty);
+        RANKING_ONLY.onConflict(new Conflict(a, empty));
         RANKING_ONLY.onValueRejected(a);
         RANKING_ONLY.onRestart(new Random(1));
         RANKING_ONLY.onRestart(null);

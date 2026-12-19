@@ -7,6 +7,7 @@ import lombok.val;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.consistency.ConsistencyResult;
 import io.github.rcrida.jcsp.consistency.ConstraintConsistency;
+import io.github.rcrida.jcsp.consistency.Narrowing;
 import io.github.rcrida.jcsp.domains.DomainOverlay;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.binary.BinaryConstraint;
@@ -107,7 +108,7 @@ public class AC3 implements ConstraintConsistency {
 
     @Override
     public Optional<ConstraintSatisfactionProblem> apply(ConstraintSatisfactionProblem problem) {
-        return run(problem, new ArrayDeque<>(arcIndex(problem).allEntries()));
+        return Optional.ofNullable(run(problem, new ArrayDeque<>(arcIndex(problem).allEntries())).problem());
     }
 
     /**
@@ -151,12 +152,12 @@ public class AC3 implements ConstraintConsistency {
     @Override
     public Optional<ConstraintSatisfactionProblem> apply(ConstraintSatisfactionProblem problem,
                                                           @Nullable Set<Variable<?>> changedSinceLastRun) {
-        return run(problem, seedQueue(problem, changedSinceLastRun));
+        return Optional.ofNullable(run(problem, seedQueue(problem, changedSinceLastRun)).problem());
     }
 
     /** Revises {@code queue}'s arcs, and every arc a revision makes revisable, to arc consistency. */
     public Optional<ConstraintSatisfactionProblem> applyQueue(ConstraintSatisfactionProblem problem, Queue<Arc> queue) {
-        return run(problem, toEntries(problem, queue));
+        return Optional.ofNullable(run(problem, toEntries(problem, queue)).problem());
     }
 
     /** {@code queue}'s arcs as this problem's {@link ArcEntry}s, in order. */
@@ -169,20 +170,26 @@ public class AC3 implements ConstraintConsistency {
 
     /**
      * {@link #apply(ConstraintSatisfactionProblem, Set)} in place, stopping between arcs once {@code
-     * cancellation} is cancelled: a single pass over large tables can run for minutes.
+     * cancellation} is cancelled: a single pass over large tables can run for minutes. A failure
+     * names the binary constraint whose revision emptied a domain.
      */
     @Override
-    public Optional<Set<Variable<?>>> narrow(ConstraintSatisfactionProblem csp,
-                                             Map<Variable<?>, Domain<?>> view,
-                                             Map<Variable<?>, Domain<?>> updates,
-                                             @Nullable Set<Variable<?>> changedSinceLastRun,
-                                             Cancellation cancellation) {
-        return ConstraintConsistency.narrowByApplying(csp, updates,
-                before -> run(before, seedQueue(before, changedSinceLastRun), cancellation));
+    public Narrowing narrow(ConstraintSatisfactionProblem csp,
+                            Map<Variable<?>, Domain<?>> view,
+                            Map<Variable<?>, Domain<?>> updates,
+                            @Nullable Set<Variable<?>> changedSinceLastRun,
+                            Cancellation cancellation) {
+        ConstraintSatisfactionProblem before = csp.withDomains(updates);
+        ConsistencyResult result = run(before, seedQueue(before, changedSinceLastRun), cancellation);
+        return result.isInfeasible() ? Narrowing.failedBy(result.culprit())
+                : Narrowing.changedOnly(ConstraintConsistency.writeBack(before, result.problem(), updates));
     }
 
-    /** {@link #applyQueue} over a queue of entries, so that taking an arc off it needs no lookup. */
-    Optional<ConstraintSatisfactionProblem> run(ConstraintSatisfactionProblem problem, Queue<ArcEntry> queue) {
+    /**
+     * {@link #applyQueue} over a queue of entries, so that taking an arc off it needs no lookup; a
+     * failure names the binary constraint whose revision emptied a domain, and no reason.
+     */
+    ConsistencyResult run(ConstraintSatisfactionProblem problem, Queue<ArcEntry> queue) {
         return run(problem, queue, Cancellation.NEVER);
     }
 
@@ -190,8 +197,8 @@ public class AC3 implements ConstraintConsistency {
      * {@link #run(ConstraintSatisfactionProblem, Queue)}, returning the narrowing made so far once
      * {@code cancellation} is cancelled: sound, but not arc consistent.
      */
-    private Optional<ConstraintSatisfactionProblem> run(ConstraintSatisfactionProblem problem, Queue<ArcEntry> queue,
-                                                        Cancellation cancellation) {
+    private ConsistencyResult run(ConstraintSatisfactionProblem problem, Queue<ArcEntry> queue,
+                                  Cancellation cancellation) {
         val entriesByTarget = arcIndex(problem).entriesByTarget();
         val revisions = new Revisions(problem);
         while (!queue.isEmpty() && !cancellation.isCancelled()) {
@@ -204,14 +211,14 @@ public class AC3 implements ConstraintConsistency {
                     val revisedD_i = optionalRevisedD_i.get();
                     if (revisedD_i.isEmpty()) {
                         log.debug("Domain of variable {} is empty after AC3", X_i);
-                        return Optional.empty();
+                        return ConsistencyResult.infeasible(null, binaryConstraint);
                     }
                     revisions.record(X_i, revisedD_i);
                     requeueNeighbours(queue, entriesByTarget, arc);
                 }
             }
         }
-        return Optional.of(revisions.finish(problem));
+        return ConsistencyResult.feasible(revisions.finish(problem));
     }
 
     /**
@@ -328,7 +335,8 @@ public class AC3 implements ConstraintConsistency {
                     val revisedD_i = optionalRevisedD_i.get();
                     if (revisedD_i.isEmpty()) {
                         val reason = Propagatable.allSingletonReason(List.of(X_i, X_j), revisions.view());
-                        return ConsistencyResult.infeasible(reason.isEmpty() ? null : GroundNogoodConstraint.of(reason));
+                        return ConsistencyResult.infeasible(reason.isEmpty() ? null : GroundNogoodConstraint.of(reason),
+                                binaryConstraint);
                     }
                     revisions.record(X_i, revisedD_i);
                     requeueNeighbours(queue, entriesByTarget, arc);

@@ -21,6 +21,7 @@ import io.github.rcrida.jcsp.solver.SolverCancelledException;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.order.DomainValuesOrderer;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.order.PhaseMemory;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.selector.AdaptiveVariableSelector;
+import io.github.rcrida.jcsp.solver.backtrackingsearch.selector.Conflict;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.selector.DomWdegVariableSelector;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.Builder;
@@ -355,7 +356,7 @@ public class DomWdegLubySearch implements Solver {
                                                                     AdaptiveVariableSelector selector) {
         ConsistencyResult inferred = inference.applyWithReason(cspWithNogoods, variable, next);
         if (inferred.isInfeasible()) {
-            selector.onConflict(variable, next);
+            selector.onConflict(new Conflict(variable, next, inferred.culprit()));
             selector.onValueRejected(variable);
             if (inferred.reason() != null) {
                 nogoodStore.record(inferred.reason());

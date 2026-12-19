@@ -81,7 +81,7 @@ class DomWdegVariableSelectorTest {
         var selector = selectorFor(csp);
         assertThat(selector.select(csp, Assignment.empty())).isEqualTo(v3);
 
-        selector.onConflict(v1, assigned(v1));
+        selector.onConflict(new Conflict(v1, assigned(v1)));
 
         assertThat(selector.select(csp, Assignment.empty())).isEqualTo(v2);
     }
@@ -90,7 +90,7 @@ class DomWdegVariableSelectorTest {
     void onStagnationRevertsAccumulatedWeightsToTheirInitialValue() {
         var csp = new Problem().variable(v1, 10).variable(v2, 8).variable(v3, 3).differ(v1, v2).differ(v2, v3).build();
         var selector = selectorFor(csp);
-        selector.onConflict(v1, assigned(v1));
+        selector.onConflict(new Conflict(v1, assigned(v1)));
         assertThat(selector.select(csp, Assignment.empty())).isEqualTo(v2);
 
         selector.onStagnation();
@@ -119,7 +119,7 @@ class DomWdegVariableSelectorTest {
         var csp = new Problem().variable(v3, 2).variable(v2, 100).variable(v1, 2).differ(v1, v2).differ(v2, v3).build();
         var selector = selectorFor(csp);
 
-        selector.onConflict(v2, assigned(v2, v3));
+        selector.onConflict(new Conflict(v2, assigned(v2, v3)));
 
         assertThat(selector.select(csp, Assignment.empty())).isEqualTo(v1);
     }
@@ -129,7 +129,7 @@ class DomWdegVariableSelectorTest {
         var csp = new Problem().variable(v1, 10).variable(v2, 8).variable(v3, 3).differ(v1, v2).build();
         var selector = selectorFor(csp);
 
-        selector.onConflict(v3, assigned(v3));
+        selector.onConflict(new Conflict(v3, assigned(v3)));
 
         // v1: 10/1, v2: 8/1, v3: unweighted -> v2 stays the best weighted choice.
         assertThat(selector.select(csp, Assignment.empty())).isEqualTo(v2);
@@ -170,7 +170,7 @@ class DomWdegVariableSelectorTest {
         constraints.add(nogood);
         var selector = new DomWdegVariableSelector(constraints);
 
-        selector.onConflict(v1, assigned(v1));
+        selector.onConflict(new Conflict(v1, assigned(v1)));
 
         assertThat(selector.select(csp, Assignment.empty())).isEqualTo(v2);
     }
@@ -317,7 +317,7 @@ class DomWdegVariableSelectorTest {
         Unindexed unindexed = new Unindexed("u");
 
         for (Variable<?> outsider : java.util.List.of(v2, later, sameIndexAsV1, unindexed)) {
-            selector.onConflict(outsider, Assignment.empty());
+            selector.onConflict(new Conflict(outsider, Assignment.empty()));
         }
         Map<Variable<?>, Object> values = new LinkedHashMap<>();
         values.put(v2, 1);
@@ -424,7 +424,7 @@ class DomWdegVariableSelectorTest {
                     path.forEach(v -> values.put(v, 1));
                     values.put(failing, 1);
                     Assignment next = Assignment.of(values);
-                    selector.onConflict(failing, next);
+                    selector.onConflict(new Conflict(failing, next));
                     for (Constraint c : constraints) {
                         if (c.getVariables().contains(failing) && c.getVariables().stream()
                                 .anyMatch(v -> v != failing && !next.isAssigned(v))) {
@@ -530,8 +530,8 @@ class DomWdegVariableSelectorTest {
                 var problem = random.nextBoolean() ? csp : narrowed;
                 if (random.nextInt(4) == 0) {
                     Variable<Integer> failing = weighed.get(random.nextInt(weighed.size()));
-                    trail.onConflict(failing, child);
-                    walk.onConflict(failing, child);
+                    trail.onConflict(new Conflict(failing, child));
+                    walk.onConflict(new Conflict(failing, child));
                 }
 
                 assertThat(trail.select(problem, child, parent, added)).as("trial %d step %d", trial, step)

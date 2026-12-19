@@ -40,6 +40,7 @@ import io.github.rcrida.jcsp.solver.backtrackingsearch.RestartNogoods;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.order.DomainValuesOrderer;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.order.PhaseMemory;
 import io.github.rcrida.jcsp.solver.backtrackingsearch.selector.AdaptiveVariableSelector;
+import io.github.rcrida.jcsp.solver.backtrackingsearch.selector.Conflict;
 import io.github.rcrida.jcsp.solver.optimization.lp.DualCertificate;
 import io.github.rcrida.jcsp.solver.optimization.lp.LpBound;
 import io.github.rcrida.jcsp.solver.optimization.lp.LpModelBuilder;
@@ -1125,7 +1126,7 @@ public class BranchAndBoundSolver implements Solver {
                                                                      AdaptiveVariableSelector selector) {
         ConsistencyResult inferred = inference.applyWithReason(cspWithNogoods, variable, next, boundVariables);
         if (inferred.isInfeasible()) {
-            selector.onConflict(variable, next);
+            selector.onConflict(new Conflict(variable, next, inferred.culprit()));
             selector.onValueRejected(variable);
             if (inferred.reason() != null) {
                 nogoodStore.record(inferred.reason());

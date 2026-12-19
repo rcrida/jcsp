@@ -413,6 +413,9 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
          * failed on: a nogood, or {@code null} if none can be given.
          */
         @Nullable NogoodConstraint explain(int position);
+
+        /** The constraint queued at {@code position}. */
+        Constraint constraintAt(int position);
     }
 
     /**
@@ -549,6 +552,11 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
         @Override
         public @Nullable NogoodConstraint explain(int position) {
             return reasonFor(cache.filtered().get(position), view);
+        }
+
+        @Override
+        public Constraint constraintAt(int position) {
+            return cache.filtered().get(position);
         }
 
         private void enqueue(int index) {

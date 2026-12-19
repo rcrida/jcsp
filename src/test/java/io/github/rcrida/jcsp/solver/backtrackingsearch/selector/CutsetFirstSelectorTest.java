@@ -74,8 +74,8 @@ class CutsetFirstSelectorTest {
         assertThat(selector.select(csp, Assignment.empty())).isEqualTo(domWdeg.select(csp, Assignment.empty()));
 
         Assignment bAssigned = Assignment.of(Map.of(b, 1));
-        selector.onConflict(b, bAssigned);
-        domWdeg.onConflict(b, bAssigned);
+        selector.onConflict(new Conflict(b, bAssigned));
+        domWdeg.onConflict(new Conflict(b, bAssigned));
         assertThat(selector.select(csp, Assignment.empty())).isEqualTo(domWdeg.select(csp, Assignment.empty()));
 
         selector.onValueRejected(c);

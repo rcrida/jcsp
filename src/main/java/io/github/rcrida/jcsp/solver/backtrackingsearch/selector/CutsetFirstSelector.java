@@ -37,9 +37,15 @@ public class CutsetFirstSelector implements AdaptiveVariableSelector {
         this(constraints, TieBreak.Factory.RANDOM.create(constraints));
     }
 
-    /** Breaks dom/wdeg's ties, in both phases, with {@code tieBreak}. */
+    /** Breaks dom/wdeg's ties, in both phases, with {@code tieBreak}, crediting by {@link ConflictCredit#DECISION}. */
     public CutsetFirstSelector(@NonNull Set<Constraint> constraints, @NonNull TieBreak tieBreak) {
-        this.domWdeg = new DomWdegVariableSelector(constraints, tieBreak);
+        this(constraints, tieBreak, ConflictCredit.DECISION);
+    }
+
+    /** Breaks dom/wdeg's ties, in both phases, with {@code tieBreak}, and credits conflicts by {@code credit}. */
+    public CutsetFirstSelector(@NonNull Set<Constraint> constraints, @NonNull TieBreak tieBreak,
+                               @NonNull ConflictCredit credit) {
+        this.domWdeg = new DomWdegVariableSelector(constraints, tieBreak, credit);
         Set<Variable<?>> variables = new HashSet<>();
         for (Constraint constraint : constraints) {
             if (!(constraint instanceof NogoodConstraint)) variables.addAll(constraint.getVariables());
@@ -67,8 +73,8 @@ public class CutsetFirstSelector implements AdaptiveVariableSelector {
     }
 
     @Override
-    public void onConflict(@NonNull Variable<?> variable, @NonNull Assignment nextAssignment) {
-        domWdeg.onConflict(variable, nextAssignment);
+    public void onConflict(@NonNull Conflict conflict) {
+        domWdeg.onConflict(conflict);
     }
 
     @Override

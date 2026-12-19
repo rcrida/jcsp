@@ -33,6 +33,15 @@ public class MAC {
      *         is successful and maintains consistency; otherwise, an empty {@link Optional}.
      */
     public Optional<ConstraintSatisfactionProblem> apply(ConstraintSatisfactionProblem problem, Variable<?> variable, Valuation assignment) {
+        return Optional.ofNullable(applyWithCulprit(problem, variable, assignment).problem());
+    }
+
+    /**
+     * {@link #apply}, naming on failure the binary constraint whose revision emptied a domain; no
+     * reason is derived, so it costs what {@link #apply} does.
+     */
+    public ConsistencyResult applyWithCulprit(ConstraintSatisfactionProblem problem, Variable<?> variable,
+                                              Valuation assignment) {
         return AC3.INSTANCE.run(
                 problem.withDomain(variable, assignedDomain(variable, assignment)),
                 seedQueue(problem, variable, assignment));

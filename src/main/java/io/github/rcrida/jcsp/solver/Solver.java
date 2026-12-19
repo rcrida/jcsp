@@ -105,29 +105,37 @@ public interface Solver {
                 public Optional<ConstraintSatisfactionProblem> apply(ConstraintSatisfactionProblem problem,
                                                                       Variable<?> variable, Assignment assignment,
                                                                       Set<Variable<?>> alsoChanged) {
+                    return Optional.ofNullable(applyWithCulprit(problem, variable, assignment, alsoChanged).problem());
+                }
+
+                @Override
+                public ConsistencyResult applyWithCulprit(ConstraintSatisfactionProblem problem,
+                                                          Variable<?> variable, Assignment assignment,
+                                                          Set<Variable<?>> alsoChanged) {
                     if (MAC.revisesNothing(problem, variable, assignment)) {
                         // MAC would only narrow `variable`, so give that narrowing to the fixpoint
                         // rather than building a whole problem to carry it.
                         Domain<?> assigned = MAC.assignedDomain(variable, assignment);
                         Set<Variable<?>> narrowed = assigned.equals(problem.getVariableDomains().get(variable))
                                 ? Set.of() : Set.of(variable);
-                        return fixpointPropagation.applyFixpoint(problem, Map.of(variable, assigned),
+                        return fixpointPropagation.applyFixpointWithCulprit(problem, Map.of(variable, assigned),
                                 seed(narrowed, alsoChanged), alsoChanged,
                                 assignment.listener(), assignment.getStatistics(), assignment.cancellation());
                     }
                     // MAC's narrowings go to the fixpoint as updates over `problem`, not as the problem
                     // MAC built: that one carries none of `problem`'s propagator states.
-                    return MAC.INSTANCE.apply(problem, variable, assignment).flatMap(afterMac -> {
-                        Set<Variable<?>> narrowed = FixpointPropagation.changedVariables(
-                                problem.getVariableDomains(), afterMac.getVariableDomains());
-                        Map<Variable<?>, Domain<?>> macUpdates = new LinkedHashMap<>();
-                        for (Variable<?> changed : narrowed) {
-                            macUpdates.put(changed, afterMac.getVariableDomains().get(changed));
-                        }
-                        return fixpointPropagation.applyFixpoint(problem, macUpdates, seed(narrowed, alsoChanged),
-                                alsoChanged,
-                                assignment.listener(), assignment.getStatistics(), assignment.cancellation());
-                    });
+                    ConsistencyResult macResult = MAC.INSTANCE.applyWithCulprit(problem, variable, assignment);
+                    if (macResult.isInfeasible()) return macResult;
+                    ConstraintSatisfactionProblem afterMac = macResult.problem();
+                    Set<Variable<?>> narrowed = FixpointPropagation.changedVariables(
+                            problem.getVariableDomains(), afterMac.getVariableDomains());
+                    Map<Variable<?>, Domain<?>> macUpdates = new LinkedHashMap<>();
+                    for (Variable<?> changed : narrowed) {
+                        macUpdates.put(changed, afterMac.getVariableDomains().get(changed));
+                    }
+                    return fixpointPropagation.applyFixpointWithCulprit(problem, macUpdates, seed(narrowed, alsoChanged),
+                            alsoChanged,
+                            assignment.listener(), assignment.getStatistics(), assignment.cancellation());
                 }
 
                 @Override
@@ -143,14 +151,14 @@ public interface Solver {
                     ConsistencyResult macResult = MAC.INSTANCE.applyWithReason(problem, variable, assignment);
                     if (macResult.isInfeasible()) {
                         return macResult.reason() != null ? macResult
-                                : ConsistencyResult.infeasible(GroundNogoodConstraint.of(assignment));
+                                : ConsistencyResult.infeasible(GroundNogoodConstraint.of(assignment), macResult.culprit());
                     }
                     ConstraintSatisfactionProblem afterMac = macResult.problem();
                     ConsistencyResult fixpointResult = fixpointPropagation.applyFixpointWithReason(afterMac,
                             seed(problem, afterMac, alsoChanged),
                             assignment.listener(), assignment.getStatistics(), assignment.cancellation());
                     if (fixpointResult.isInfeasible() && fixpointResult.reason() == null) {
-                        return ConsistencyResult.infeasible(GroundNogoodConstraint.of(assignment));
+                        return ConsistencyResult.infeasible(GroundNogoodConstraint.of(assignment), fixpointResult.culprit());
                     }
                     return fixpointResult;
                 }

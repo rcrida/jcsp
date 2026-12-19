@@ -401,11 +401,24 @@ public class FixpointPropagation {
             @NonNull ConstraintSatisfactionProblem csp, @NonNull Map<Variable<?>, Domain<?>> initialUpdates,
             @Nullable Set<Variable<?>> initialSeed, @Nullable Set<Variable<?>> declared,
             @NonNull SolverListener listener, @NonNull Statistics statistics, @NonNull Cancellation cancellation) {
+        return Optional.ofNullable(applyFixpointWithCulprit(csp, initialUpdates, initialSeed, declared,
+                listener, statistics, cancellation).problem());
+    }
+
+    /**
+     * {@link #applyFixpoint(ConstraintSatisfactionProblem, Map, Set, Set, SolverListener, Statistics,
+     * Cancellation)}, naming on failure the {@linkplain ConsistencyResult#culprit() culprit} when the
+     * failing pass knows it: the constraint that failed, or the binary constraint whose arc revision
+     * emptied a domain. Derives no reason, so it costs what that method does.
+     */
+    public ConsistencyResult applyFixpointWithCulprit(
+            @NonNull ConstraintSatisfactionProblem csp, @NonNull Map<Variable<?>, Domain<?>> initialUpdates,
+            @Nullable Set<Variable<?>> initialSeed, @Nullable Set<Variable<?>> declared,
+            @NonNull SolverListener listener, @NonNull Statistics statistics, @NonNull Cancellation cancellation) {
         log.debug("applyFixpoint");
         checkCancelled(statistics, cancellation);
-        ConsistencyResult result = schedule(csp, initialUpdates, initialSeed, declared,
+        return schedule(csp, initialUpdates, initialSeed, declared,
                 observed(log.isDebugEnabled(), listener), statistics, cancellation, false);
-        return Optional.ofNullable(result.problem());
     }
 
     /**
@@ -431,7 +444,8 @@ public class FixpointPropagation {
      * {@code listener}, when not {@code null}, hears of each narrowing before the cancellation is
      * checked, so a listener that cancels stops the fixpoint at once. With {@code explain}, a
      * failure carries the reason its constraint or propagator gives, and a failure in the nogood
-     * pass is counted by {@link Statistics#incrementNogoodRejections}.
+     * pass is counted by {@link Statistics#incrementNogoodRejections}. Either way a failure names its
+     * {@linkplain ConsistencyResult#culprit() culprit} when the failing pass knows it.
      */
     private ConsistencyResult schedule(
             ConstraintSatisfactionProblem csp, Map<Variable<?>, Domain<?>> initialUpdates,
@@ -462,7 +476,8 @@ public class FixpointPropagation {
                 int position = PropagationQueue.position(entry);
                 var result = runs[run].step(position);
                 if (result.isEmpty()) {
-                    return ConsistencyResult.infeasible(explain ? runs[run].explain(position) : null);
+                    return ConsistencyResult.infeasible(explain ? runs[run].explain(position) : null,
+                            runs[run].constraintAt(position));
                 }
                 var narrowed = result.get();
                 for (var narrowing : narrowed.entrySet()) {
@@ -482,17 +497,18 @@ public class FixpointPropagation {
                 otherQueued[i] = false;
                 var propagator = propagators.get(i);
                 var dirty = otherDirty[i].take();
-                var changed = propagator.narrow(csp, view, updates, dirty, cancellation);
-                if (changed.isEmpty()) {
+                var narrowing = propagator.narrow(csp, view, updates, dirty, cancellation);
+                if (narrowing.isInfeasible()) {
                     return explain ? explainFailure(propagator, csp.withDomains(updates), dirty, statistics)
-                            : ConsistencyResult.infeasible(null);
+                            : ConsistencyResult.infeasible(null, narrowing.culprit());
                 }
+                Set<Variable<?>> changed = narrowing.changed();
                 int self = propagator.convergesInternally() ? i : -1;
-                for (Variable<?> variable : changed.get()) {
+                for (Variable<?> variable : changed) {
                     wake(coverage, runs, otherQueued, otherDirty, variable, DomainEvent.ANY, self);
                 }
-                if (listener != null && !changed.get().isEmpty()) {
-                    notifyProgress(propagator, changed.get(), updates, listener);
+                if (listener != null && !changed.isEmpty()) {
+                    notifyProgress(propagator, changed, updates, listener);
                 }
             }
             checkCancelled(statistics, cancellation);
@@ -505,7 +521,7 @@ public class FixpointPropagation {
 
     /**
      * The failure of {@code propagator}, a propagator other than a {@link FixpointConsistency}, on
-     * {@code current}, with the reason its own {@link ConstraintConsistency#applyWithReason} gives
+     * {@code current}, with the reason and culprit its own {@link ConstraintConsistency#applyWithReason} gives
      * there; counted when it is the nogood pass. Asked again with the same {@code dirty} set its
      * failing pass was given, so it repeats that pass rather than every arc or nogood, and only on
      * the failing path: its narrowing gives no reason. AC3 leaves {@code current} as it found it
@@ -514,7 +530,8 @@ public class FixpointPropagation {
     private static ConsistencyResult explainFailure(ConstraintConsistency propagator, ConstraintSatisfactionProblem current,
                                                     @Nullable Set<Variable<?>> dirty, Statistics statistics) {
         if (propagator == NogoodFixpointConsistency.INSTANCE) statistics.incrementNogoodRejections();
-        return ConsistencyResult.infeasible(propagator.applyWithReason(current, dirty).reason());
+        ConsistencyResult replayed = propagator.applyWithReason(current, dirty);
+        return ConsistencyResult.infeasible(replayed.reason(), replayed.culprit());
     }
 
     /**

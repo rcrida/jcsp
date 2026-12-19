@@ -79,27 +79,36 @@ public interface ConstraintConsistency {
             ConstraintSatisfactionProblem csp, Map<Variable<?>, Domain<?>> updates,
             Function<ConstraintSatisfactionProblem, Optional<ConstraintSatisfactionProblem>> pass) {
         ConstraintSatisfactionProblem before = csp.withDomains(updates);
-        return pass.apply(before).map(after -> {
-            Set<Variable<?>> changed = changedVariables(before.getVariableDomains(), after.getVariableDomains());
-            for (Variable<?> variable : changed) {
-                updates.put(variable, after.getVariableDomains().get(variable));
-            }
-            return changed;
-        });
+        return pass.apply(before).map(after -> writeBack(before, after, updates));
+    }
+
+    /**
+     * Writes into {@code updates} each domain {@code after} narrowed from {@code before}, and returns
+     * the variables it narrowed, as {@link #changedVariables} does.
+     */
+    static Set<Variable<?>> writeBack(ConstraintSatisfactionProblem before, ConstraintSatisfactionProblem after,
+                                      Map<Variable<?>, Domain<?>> updates) {
+        Set<Variable<?>> changed = changedVariables(before.getVariableDomains(), after.getVariableDomains());
+        for (Variable<?> variable : changed) {
+            updates.put(variable, after.getVariableDomains().get(variable));
+        }
+        return changed;
     }
 
     /**
      * {@link #narrow(ConstraintSatisfactionProblem, Map, Map, Set)}, for a pass long enough to
-     * consult {@code cancellation} as it goes. Such a pass may stop early once it is cancelled,
-     * returning the sound but incomplete narrowing it has made, so a caller must check {@code
-     * cancellation} afterwards rather than treat the result as a fixpoint. The default ignores it.
+     * consult {@code cancellation} as it goes, and reporting on failure the constraint that failed
+     * when the pass knows it. Such a pass may stop early once it is cancelled, returning the sound
+     * but incomplete narrowing it has made, so a caller must check {@code cancellation} afterwards
+     * rather than treat the result as a fixpoint. The default ignores {@code cancellation} and names
+     * no culprit.
      */
-    default Optional<Set<Variable<?>>> narrow(ConstraintSatisfactionProblem csp,
-                                              Map<Variable<?>, Domain<?>> view,
-                                              Map<Variable<?>, Domain<?>> updates,
-                                              @Nullable Set<Variable<?>> changedSinceLastRun,
-                                              Cancellation cancellation) {
-        return narrow(csp, view, updates, changedSinceLastRun);
+    default Narrowing narrow(ConstraintSatisfactionProblem csp,
+                             Map<Variable<?>, Domain<?>> view,
+                             Map<Variable<?>, Domain<?>> updates,
+                             @Nullable Set<Variable<?>> changedSinceLastRun,
+                             Cancellation cancellation) {
+        return Narrowing.of(narrow(csp, view, updates, changedSinceLastRun));
     }
 
     /**

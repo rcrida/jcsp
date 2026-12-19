@@ -3,7 +3,9 @@ package io.github.rcrida.jcsp.solver;
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.consistency.ConsistencyResult;
+import io.github.rcrida.jcsp.constraints.Constraint;
 import io.github.rcrida.jcsp.constraints.Operator;
+import io.github.rcrida.jcsp.constraints.nary.AllDiffConstraint;
 import io.github.rcrida.jcsp.constraints.nary.GroundNogoodConstraint;
 import io.github.rcrida.jcsp.constraints.nary.RangeNogoodConstraint;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
@@ -143,5 +145,51 @@ class FullPropagationInferenceTest {
         assertThat(result.isInfeasible()).isFalse();
         assertThat(result.problem()).isEqualTo(
                 Solver.Factory.FULL_PROPAGATION_INFERENCE.apply(csp, x, assignment).orElseThrow());
+    }
+
+    @Test
+    void aFailureNamesTheConstraintThatFailed_whereverItIsDetected() {
+        // MAC: x != y empties y. Fixpoint, scheduled constraint: AllDiff's Hall violation. Fixpoint,
+        // AC3 after another pass: the sum fixes s to 2, then s != t empties t.
+        Variable<Integer> x = F.create("x"), y = F.create("y");
+        var mac = ConstraintSatisfactionProblem.builder()
+                .variableDomain(x, IntRangeDomain.of(1, 2)).variableDomain(y, IntRangeDomain.of(1, 1))
+                .notEqualsConstraint(x, y).build();
+        assertNamesCulprit(mac, x, Assignment.of(Map.of(x, 1)), mac.getConstraints().iterator().next());
+
+        Variable<Integer> a = F.create("a"), b = F.create("b"), c = F.create("c"), w = F.create("w");
+        var hall = ConstraintSatisfactionProblem.builder()
+                .variableDomain(w, IntRangeDomain.of(3, 4))
+                .variableDomain(a, IntRangeDomain.of(1, 3)).variableDomain(b, IntRangeDomain.of(1, 3))
+                .variableDomain(c, IntRangeDomain.of(1, 3))
+                .notEqualsConstraint(w, a).notEqualsConstraint(w, b).notEqualsConstraint(w, c)
+                .allDiffConstraint(Set.of(a, b, c)).build();
+        assertNamesCulprit(hall, w, Assignment.of(Map.of(w, 3)), only(hall, AllDiffConstraint.class));
+
+        Variable<Integer> v = F.create("v"), s = F.create("s"), t = F.create("t");
+        var arc = ConstraintSatisfactionProblem.builder()
+                .variableDomain(v, IntRangeDomain.of(1, 2)).variableDomain(s, IntRangeDomain.of(0, 3))
+                .variableDomain(t, IntRangeDomain.of(2, 2))
+                .sumConstraint(Set.of(v, s), Operator.EQ, 3)
+                .notEqualsConstraint(s, t).build();
+        assertNamesCulprit(arc, v, Assignment.of(Map.of(v, 1)),
+                arc.getConstraints().stream().filter(k -> k.getVariables().contains(t)).findFirst().orElseThrow());
+    }
+
+    private static void assertNamesCulprit(ConstraintSatisfactionProblem csp, Variable<?> variable, Assignment assignment,
+                                           Constraint culprit) {
+        var inference = Solver.Factory.FULL_PROPAGATION_INFERENCE;
+        ConsistencyResult withCulprit = inference.applyWithCulprit(csp, variable, assignment, Set.of());
+        assertThat(withCulprit.isInfeasible()).isTrue();
+        assertThat(withCulprit.reason()).isNull();
+        assertThat(withCulprit.culprit()).isSameAs(culprit);
+        ConsistencyResult withReason = inference.applyWithReason(csp, variable, assignment);
+        assertThat(withReason.reason()).isNotNull();
+        assertThat(withReason.culprit()).isSameAs(culprit);
+        assertThat(inference.apply(csp, variable, assignment)).isEmpty();
+    }
+
+    private static Constraint only(ConstraintSatisfactionProblem csp, Class<?> type) {
+        return csp.getConstraints().stream().filter(type::isInstance).findFirst().orElseThrow();
     }
 }

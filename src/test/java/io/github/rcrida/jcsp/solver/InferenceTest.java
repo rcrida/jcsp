@@ -74,4 +74,41 @@ class InferenceTest {
         assertThat(result.isInfeasible()).isTrue();
         assertThat(result.reason()).isEqualTo(GroundNogoodConstraint.of(assignment));
     }
+
+    @Test
+    void applyWithCulprit_defaultDelegatesToApply_namingNoCulprit() {
+        Variable<Integer> x = VF.create("culpritDefaultX");
+        var csp = ConstraintSatisfactionProblem.builder().variableDomain(x, IntRangeDomain.of(1, 2)).build();
+        var assignment = Assignment.of(Map.of(x, 1));
+
+        assertThat(NO_OP.applyWithCulprit(csp, x, assignment, Set.of()).problem()).isEqualTo(csp);
+        ConsistencyResult failed = ALWAYS_FAILS.applyWithCulprit(csp, x, assignment, Set.of());
+        assertThat(failed.isInfeasible()).isTrue();
+        assertThat(failed.reason()).isNull();
+        assertThat(failed.culprit()).isNull();
+    }
+
+    @Test
+    void withoutReasonTracking_passesTheDelegatesCulpritOn() {
+        Variable<Integer> x = VF.create("culpritWrappedX");
+        Variable<Integer> y = VF.create("culpritWrappedY");
+        var csp = ConstraintSatisfactionProblem.builder()
+                .variableDomain(x, IntRangeDomain.of(1, 2))
+                .variableDomain(y, IntRangeDomain.of(1, 1))
+                .notEqualsConstraint(x, y)
+                .build();
+        var culprit = csp.getConstraints().iterator().next();
+        var assignment = Assignment.of(Map.of(x, 1));
+        Inference wrapped = Inference.withoutReasonTracking(Solver.Factory.FULL_PROPAGATION_INFERENCE);
+
+        for (ConsistencyResult result : new ConsistencyResult[] {
+                wrapped.applyWithCulprit(csp, x, assignment, Set.of()),
+                wrapped.applyWithReason(csp, x, assignment),
+                wrapped.applyWithReason(csp, x, assignment, Set.of())}) {
+            assertThat(result.isInfeasible()).isTrue();
+            assertThat(result.reason()).isNull();
+            assertThat(result.culprit()).isSameAs(culprit);
+        }
+        assertThat(wrapped.apply(csp, x, assignment)).isEmpty();
+    }
 }

@@ -15,6 +15,12 @@ A 7.x model that keeps its 1-based domains finds no solution where index `n` was
 - **A two-list XCSP3 `channel` whose lists have different `startIndex` values** is now read as the XCSP3 checker reads it: a value of one list is a position in the other. It was read one position off, and could fail with an exception.
 - **`inverseConstraint` removes a value outside `0..n-1`** instead of throwing, as `elementConstraint` does.
 
+**dom/wdeg's conflict credit is pluggable.** A `ConflictCredit` (new, in `solver.backtrackingsearch.selector`) decides which constraint weights an inference failure raises; `AdaptiveVariableSelector.Factory.cutsetFirst` and `domWdeg` take one as a second argument, and the default, `ConflictCredit.DECISION`, is the old behaviour. To report the constraint that failed, three signatures change:
+
+- **`AdaptiveVariableSelector.onConflict(Conflict)`** replaces `onConflict(Variable, Assignment)`. A `Conflict` (new) carries the decision variable, the assignment and the culprit, if known.
+- **`ConsistencyResult` has a third component, `culprit`**: the constraint whose propagation emptied a domain, or `null`. Code that constructs the record directly, or deconstructs it in a pattern, needs the extra component; the `feasible` and `infeasible` factories are unchanged.
+- **`ConstraintConsistency.narrow(csp, view, updates, changed, cancellation)` returns a `Narrowing`** (new) instead of `Optional<Set<Variable<?>>>`, so a failing pass can name its culprit. Only a pass that overrides this overload, as `AC3` does, is affected.
+
 **Branch-and-bound records restart nogoods**, under the same `SolverConfig.restartNogoods` the satisfaction chain uses, and its fixpoint then propagates nogoods ([ADR-0092](adr/0092-branch-and-bound-records-restart-nogoods.md)). Solutions and optima are unchanged; search order changes. `RestartNogoods.NONE` restores the 7.0.0 behaviour.
 
 ## Upgrading from 6.6.0
