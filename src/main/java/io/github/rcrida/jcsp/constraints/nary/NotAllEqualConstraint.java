@@ -3,6 +3,7 @@ package io.github.rcrida.jcsp.constraints.nary;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.domains.DomainEvent;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.SuperBuilder;
@@ -115,6 +116,15 @@ public class NotAllEqualConstraint<T> extends UniformNaryConstraint<T> implement
     public String getRelation() {
         return "NotAllEqual" + getVariables().stream().map(Object::toString).sorted()
                 .collect(Collectors.joining(", ", "(", ")"));
+    }
+
+    /**
+     * {@inheritDoc} It prunes, or fails, only once all but at most one variable is a single value,
+     * which only a variable becoming one can bring about.
+     */
+    @Override
+    public int wakeEvents(@NonNull Variable<?> variable) {
+        return DomainEvent.INSTANTIATE;
     }
 
     /** {@inheritDoc} Generalised arc consistency. */

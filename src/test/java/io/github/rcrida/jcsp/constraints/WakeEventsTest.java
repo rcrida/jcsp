@@ -5,6 +5,7 @@ import io.github.rcrida.jcsp.constraints.binary.BinaryComparatorConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryNotEqualsConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryOffsetConstraint;
 import io.github.rcrida.jcsp.constraints.nary.LinearBoundConstraint;
+import io.github.rcrida.jcsp.constraints.nary.NotAllEqualConstraint;
 import io.github.rcrida.jcsp.constraints.nary.RelationLogicConstraint;
 import io.github.rcrida.jcsp.constraints.nary.RelationLogicConstraint.Literal;
 import io.github.rcrida.jcsp.constraints.nary.RelationLogicConstraint.ValueLiteral;
@@ -148,6 +149,12 @@ class WakeEventsTest {
     }
 
     @Test
+    void notAllEqual() {
+        check(random -> NotAllEqualConstraint.of(new LinkedHashSet<>(this.<Integer>variables(2 + random.nextInt(3)))),
+                WakeEventsTest::smallDomain);
+    }
+
+    @Test
     void sumBound() {
         check(random -> SumBoundConstraint.of(new LinkedHashSet<>(this.<Integer>variables(2 + random.nextInt(9))),
                 operator(random), random.nextInt(40)));
@@ -262,6 +269,12 @@ class WakeEventsTest {
         List<Integer> values = new ArrayList<>();
         for (int v = min; v <= max; v++) if (v == min || v == max || random.nextBoolean()) values.add(v);
         return NumericDiscreteDomain.of(values.toArray(Integer[]::new));
+    }
+
+    /** One to three values within [0, 2], so variables often share a single value. */
+    private static Domain<Integer> smallDomain(Random random) {
+        int min = random.nextInt(3);
+        return IntRangeDomain.of(min, Math.min(2, min + random.nextInt(3)));
     }
 
     /** A sub-interval of [-4, 8], or a point. */

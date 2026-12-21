@@ -125,6 +125,7 @@ The overrides, built in three increments:
 | `BinaryComparatorConstraint` `x < y` / `x ≤ y` | `MIN` on `x`, `MAX` on `y` (mirrored for `>`); both for `=` |
 | `BinaryOffsetConstraint` | as the comparator, plus `INSTANTIATE`, after which a single value forward checks the other side |
 | `RelationLogicConstraint` | `MIN \| MAX` on an ordering literal's variables; `ANY` on an `EQ`/`NEQ` literal's, value or variable |
+| `NotAllEqualConstraint` (added later) | `INSTANTIATE`: it acts once every variable but one is fixed |
 
 The mask is fixed per constraint and variable. `FixpointConsistency`'s filter cache stores it per
 variable, aligned with the incidence index's positions, and a run's `wake(variable, events)`
@@ -526,6 +527,15 @@ Hadamard went from −15% to −4.5%, its product being re-queued again; Slant-0
 GraphColoring-games120 turned out bimodal on both builds (`main` 9.4–17.8 s, this 10.2–17.1 s over
 five runs each) and joins the excluded instances; its "+13%" above was the two speeds. Sat-flat200
 (+26%) and StillLife-wastage (+16%) remain.
+
+### Later: `NotAllEqualConstraint`
+
+Its GAC prunes nothing until all but one variable is fixed, so it now wakes only on `INSTANTIATE`.
+The corpora's Ramsey instances finish in 0.3s either way. On edge-colourings of K_n with no
+monochromatic triangle, one `NotAllEqual` per triangle, seeds 1-5: K_33 in 4 colours went from 23.2s
+to 13.1s in total, each node 32-47% cheaper on every run over a second, and K_16 in 3 colours from
+1.18s to 0.88s. Pruning per fixpoint is unchanged, but node counts moved from 185x fewer to 9x more:
+skipped runs change which constraint meets a conflict first, and with it where the weight goes.
 
 ## Rejected alternatives
 
