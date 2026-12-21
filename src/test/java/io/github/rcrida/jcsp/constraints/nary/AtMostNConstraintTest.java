@@ -73,6 +73,11 @@ public class AtMostNConstraintTest {
     }
 
     @Test
+    void isIdempotent() {
+        assertThat(constraint2.isIdempotent()).isTrue();
+    }
+
+    @Test
     void testToString() {
         assertThat(constraint2.toString()).isEqualTo("<(v1, v2, v3, v4), AtMost2>");
     }

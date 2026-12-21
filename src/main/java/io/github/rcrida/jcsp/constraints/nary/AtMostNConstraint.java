@@ -79,4 +79,10 @@ public class AtMostNConstraint extends UniformNaryConstraint<Boolean> implements
         }
         return GroundNogoodConstraint.fromReason(reason);
     }
+
+    /** {@inheritDoc} The variables it forces false leave none possibly true once {@code n} are. */
+    @Override
+    public boolean isIdempotent() {
+        return true;
+    }
 }
