@@ -294,3 +294,44 @@ without any of it being able to affect correctness.
 The seeding phase costs time that branch-and-bound would otherwise have. The corpus says that is
 worth paying (nothing more than 3s slower, 44s saved overall), but it is paid on every optimization
 solve, and a problem whose first solution is already optimal pays it for nothing.
+
+### Re-measured on 8.0.0
+
+8.0.0 changed branch-and-bound's search: restart nogoods
+([ADR-0092](0092-branch-and-bound-records-restart-nogoods.md)), 0-based models
+([ADR-0093](0093-indices-count-from-zero.md)) and culprit credit
+([ADR-0094](0094-credit-both-the-decision-and-the-constraint-that-failed.md)). The seeder was then
+measured on the benchmark's 37 optimization instances, at 60s with seeds 1-3, in three variants run
+side by side:
+
+| Seeder | Optima proved | Answered | Time to a shared proof |
+|---|---:|---:|---:|
+| First solution and probes (the default) | 74 | 108 | — |
+| First solution only (`maxProbes(0)`) | 74 | 108 | 5% less |
+| None | 73 | 107 | 10% less |
+
+The last column is a geometric mean over the optima both variants prove.
+
+Where an objective at 60s differs from the default's, dropping the probes made it worse 8 times out
+of 12, and dropping the seeder 12 times out of 16. The default lost only on KMedian-aux-pmed04, on
+TestScheduling-t050, and on one seed of LinearArrangement-MinLA06, which it lost to no seeder:
+
+| Instance | First solution and probes | First solution only | None |
+|---|---|---|---|
+| GeneralizedMKP-OR05x250 (max) | 54206 / 53322 / 54494 | 50755 / 37545 / 42160 | 37777 / 42567 / 37132 |
+| LinearArrangement-MinLA06 (min) | 1325 / 1751 / 1570 | 1325 / 1751 / 1570 | 1952 / 1572 / 1945 |
+| CyclicBandwidth-caterpillar19 (min) | 67 / 37 / 22 | 67 / 55 / 22 | 74 / 85 / 28 |
+
+A trace of every probe in the default's 111 runs counted 279 improvements (85.5s in total), 65
+refutations (16.8s) and 41 inconclusive probes (87.9s). Of the inconclusive time:
+
+- 7.7s fell on instances that branch-and-bound then proved, at most 0.6s in any one run.
+- 80.2s fell on instances that end at 60s anyway, mostly on two of them:
+  - KMedian, which spends 6-9s on one probe;
+  - TestScheduling-t050, which spends up to 14.6s on one probe, and 51.9s on probes in all on one
+    seed.
+
+So when a proof is slower with probes, as Spot5's 22s against 6s is on one seed, the probes' own
+time is not the cause. Branch-and-bound started from a different incumbent and followed a different
+search. Lowering `probeRestartBudget`, or capping the probes' share of the time limit, would help
+only those two time-limited instances, so the design stays as it is.
