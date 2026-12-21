@@ -126,6 +126,7 @@ The overrides, built in three increments:
 | `BinaryOffsetConstraint` | as the comparator, plus `INSTANTIATE`, after which a single value forward checks the other side |
 | `RelationLogicConstraint` | `MIN \| MAX` on an ordering literal's variables; `ANY` on an `EQ`/`NEQ` literal's, value or variable |
 | `NotAllEqualConstraint` (added later) | `INSTANTIATE`: it acts once every variable but one is fixed |
+| `CircuitConstraint` (added later) | `INSTANTIATE`: its passes read only fixed successors, once its first run has removed the self-loops |
 
 The mask is fixed per constraint and variable. `FixpointConsistency`'s filter cache stores it per
 variable, aligned with the incidence index's positions, and a run's `wake(variable, events)`
@@ -536,6 +537,14 @@ monochromatic triangle, one `NotAllEqual` per triangle, seeds 1-5: K_33 in 4 col
 to 13.1s in total, each node 32-47% cheaper on every run over a second, and K_16 in 3 colours from
 1.18s to 0.88s. Pruning per fixpoint is unchanged, but node counts moved from 185x fewer to 9x more:
 skipped runs change which constraint meets a conflict first, and with it where the weight goes.
+
+### Later: `CircuitConstraint`
+
+Its passes read only fixed successors, so it too wakes only on `INSTANTIATE`. On closed knight's
+tours of a 12x12 board, one `circuit` and nothing else, seeds 1-10: 13.6s to 11.7s in total, with
+the same node count on every seed, since no other constraint competes for a conflict. The corpora's
+`Tpp-3-3-20-1` and `Mario-easy-4` keep their node counts and times. Larger boards time out at 60s
+either way.
 
 ## Rejected alternatives
 

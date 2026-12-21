@@ -4,6 +4,7 @@ import io.github.rcrida.jcsp.constraints.binary.AbsoluteDifferenceConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryComparatorConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryNotEqualsConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryOffsetConstraint;
+import io.github.rcrida.jcsp.constraints.nary.CircuitConstraint;
 import io.github.rcrida.jcsp.constraints.nary.LinearBoundConstraint;
 import io.github.rcrida.jcsp.constraints.nary.NotAllEqualConstraint;
 import io.github.rcrida.jcsp.constraints.nary.RelationLogicConstraint;
@@ -42,6 +43,7 @@ class WakeEventsTest {
     private static final Operator[] OPERATORS = Operator.values();
     private static final Operator[] ORDERINGS = {Operator.LT, Operator.LEQ, Operator.GT, Operator.GEQ};
     private static final int TRIALS = 4000;
+    private static final int CIRCUIT_NODES = 5;
 
     private Variable.Factory factory = new Variable.Factory();
 
@@ -146,6 +148,11 @@ class WakeEventsTest {
         if (random.nextBoolean()) return new ValueLiteral(pool.get(first), operator, values.get());
         int second = (first + 1 + random.nextInt(pool.size() - 1)) % pool.size();
         return new VariableLiteral(pool.get(first), operator, pool.get(second));
+    }
+
+    @Test
+    void circuit() {
+        check(random -> CircuitConstraint.of(variables(CIRCUIT_NODES)), WakeEventsTest::successorDomain);
     }
 
     @Test
@@ -268,6 +275,14 @@ class WakeEventsTest {
         if (random.nextBoolean()) return IntRangeDomain.of(min, max);
         List<Integer> values = new ArrayList<>();
         for (int v = min; v <= max; v++) if (v == min || v == max || random.nextBoolean()) values.add(v);
+        return NumericDiscreteDomain.of(values.toArray(Integer[]::new));
+    }
+
+    /** A random non-empty set of a {@link #CIRCUIT_NODES}-node circuit's successors, a node's own index included. */
+    private static Domain<Integer> successorDomain(Random random) {
+        List<Integer> values = new ArrayList<>();
+        for (int v = 0; v < CIRCUIT_NODES; v++) if (random.nextInt(2) == 0) values.add(v);
+        if (values.isEmpty()) values.add(random.nextInt(CIRCUIT_NODES));
         return NumericDiscreteDomain.of(values.toArray(Integer[]::new));
     }
 

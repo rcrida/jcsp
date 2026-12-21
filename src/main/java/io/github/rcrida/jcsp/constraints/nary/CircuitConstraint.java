@@ -8,6 +8,7 @@ import io.github.rcrida.jcsp.constraints.BinaryDecomposable;
 import io.github.rcrida.jcsp.constraints.binary.BinaryConstraint;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.domains.DomainEvent;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.Singular;
@@ -227,6 +228,16 @@ public class CircuitConstraint extends NaryConstraint implements Propagatable, B
     @Override
     public String getRelation() {
         return "circuit(n=" + successors.size() + ")";
+    }
+
+    /**
+     * {@inheritDoc} Each pass acts on successors that are single values: one fixed successor is
+     * removed from the others, and a chain of them must not close early. Self-loops go on the first
+     * run and cannot return, so only a successor becoming a single value gives it anything new.
+     */
+    @Override
+    public int wakeEvents(@NonNull Variable<?> variable) {
+        return DomainEvent.INSTANTIATE;
     }
 
     @Override
