@@ -59,7 +59,7 @@ Solver.Factory.INSTANCE.createSolver(csp).getSolutions().forEach(System.out::pri
 <dependency>
     <groupId>io.github.rcrida</groupId>
     <artifactId>jcsp</artifactId>
-    <version>7.0.0</version>
+    <version>8.0.0</version>
 </dependency>
 ```
 

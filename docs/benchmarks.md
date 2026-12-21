@@ -33,6 +33,60 @@ so a rerun of the same build on the same machine explores the same search, but t
 few percent between runs, and a sub-second time by much more. Compare releases on the same
 machine; "Answered" counts a solution, an optimum or a proof of unsatisfiability.
 
+## 8.0.0
+
+Apple M5 (10 cores, 32 GB), JDK 25.0.2.
+
+| Folder | Instances | Answered | Solve time (s) |
+|---|---:|---:|---:|
+| heldout/gap | 16 | 14 | 659.0 |
+| heldout/perf | 19 | 19 | 116.3 |
+| heldout/quick | 26 | 26 | 27.5 |
+| measured/gap | 7 | 5 | 273.3 |
+| measured/perf | 13 | 13 | 90.6 |
+| measured/quick | 16 | 16 | 13.6 |
+| **Total** | 97 | 93 | 1180.4 |
+
+24 of the 37 optimization instances were proven optimal, as before. 7.0.0, rerun back to back on the
+same machine, answers 92 in 1101.1s. Three changes reorder the search, so no table at one seed is
+a fair comparison:
+
+- branch-and-bound records restart nogoods
+  ([ADR-0092](adr/0092-branch-and-bound-records-restart-nogoods.md));
+- indices count from zero, so element, channel and circuit constraints are posted on the instance's
+  own variables ([ADR-0093](adr/0093-indices-count-from-zero.md));
+- dom/wdeg also credits the constraint that failed
+  ([ADR-0094](adr/0094-credit-both-the-decision-and-the-constraint-that-failed.md)).
+
+At this seed NonTransitiveDice-15-15-4 is now answered and RotatingRostering-044-2-3 is not.
+GracefulGraph-K03-P08, FRB-40-19, Hadamard-21 and NumberPartitioning-140 each take 12–20s longer;
+Spot5-0054, BlockedQueens-50, PegSolitaireTable, Pentominoes-05-24 and MagicHexagon-05 are faster.
+
+Over seeds 1–3 (291 runs, three builds side by side), the release is ahead of 7.0.0 on every total.
+The middle build is 7.0.0 with restart nogoods:
+
+| Build | Answered | Optima proved | Solve time (s) |
+|---|---:|---:|---:|
+| 7.0.0 | 276 | 73 | 3830 |
+| 7.0.0 + restart nogoods | 276 | 75 | 3668 |
+| 8.0.0 | 277 | 74 | 3733 |
+
+On the instances both answer, the release is 4.5% faster than 7.0.0 (geometric mean).
+
+TSPTW-n020w080-1 is proved on three of these seeds with restart nogoods, and on two in the release.
+The release answers MagicHexagon-05 and PegSolitaireTable on all three seeds, and
+TilingRythmicCanons1-24 on two of three.
+
+Where the optimum isn't proved, objectives at 60s improve on:
+
+- LinearArrangement-MinLA06: 1325 / 1751 / 1572 against 1819 / 2029 / 1627;
+- TankAllocation1-1200: 300 on every seed;
+- Rcpsp-j120-01-08.
+
+**Known loss:** CyclicBandwidth-caterpillar19 ends worse on every seed, 67 / 37 / 23 against
+30 / 30 / 19, which is the cost of crediting the failing constraint. TestScheduling-t050 ends far
+worse on seed 3.
+
 ## 7.0.0
 
 Apple M5 (10 cores, 32 GB), JDK 25.0.2.
