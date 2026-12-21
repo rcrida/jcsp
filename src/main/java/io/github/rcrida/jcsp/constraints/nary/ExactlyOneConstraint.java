@@ -17,9 +17,9 @@ import java.util.Optional;
  *
  * <p>Extends {@link AtMostOneConstraint}: for partial assignments it behaves identically
  * (at most one true), and only when all variables are assigned does it additionally require
- * that exactly one is {@code true}. The inherited pairwise-NAND binary decomposition
- * provides AC3 propagation for the "at most one" half; {@link #propagate} layers "at least
- * one" reasoning on top via the shared {@link AtMostOneConstraint#classify} helper.
+ * that exactly one is {@code true}. {@link #propagate} layers "at least one" reasoning on the
+ * "at most one" half via the shared {@link AtMostOneConstraint#classify} helper; both halves are
+ * GAC, so like its parent it propagates its pairwise-NAND decomposition itself.
  */
 @SuperBuilder
 public class ExactlyOneConstraint extends AtMostOneConstraint {

@@ -64,6 +64,25 @@ public class AtMostOneConstraintTest {
     }
 
     @Test
+    void decomposition_overThreeVariables_isPropagatedByTheConstraintItself() {
+        var pair = AtMostOneConstraint.builder().variables(Set.of(variable1, variable2)).build();
+        var single = AtMostOneConstraint.builder().variables(Set.of(variable1)).build();
+
+        assertThat(constraint.propagatesItsDecomposition()).isTrue();
+        assertThat(pair.propagatesItsDecomposition()).isFalse();
+        assertThat(pair.hasBinaryDecomposition()).isTrue();
+        assertThat(single.hasBinaryDecomposition()).isFalse();
+        assertThat(constraint.mayDecomposeInto(io.github.rcrida.jcsp.constraints.binary.BinaryLogicConstraint.class)).isTrue();
+        assertThat(constraint.mayDecomposeInto(io.github.rcrida.jcsp.constraints.binary.BinaryNotEqualsConstraint.class)).isFalse();
+        assertThat(single.mayDecomposeInto(io.github.rcrida.jcsp.constraints.binary.BinaryLogicConstraint.class)).isFalse();
+    }
+
+    @Test
+    void isIdempotent() {
+        assertThat(constraint.isIdempotent()).isTrue();
+    }
+
+    @Test
     void testToString() {
         assertThat(constraint.toString()).isEqualTo("<(variable1, variable2, variable3), AtMostOne>");
     }

@@ -1130,8 +1130,8 @@ public class ConstraintSatisfactionProblem {
         }
 
         /**
-         * Constrain a set of boolean variables so that at most one is {@code true}.
-         * Implemented as pairwise binary constraints — each pair cannot both be {@code true}.
+         * Constrain a set of boolean variables so that at most one is {@code true}, propagated
+         * to generalised arc consistency.
          * Suitable for use with {@link io.github.rcrida.jcsp.domains.BooleanDomain}.
          *
          * @param variables the boolean variables to constrain
@@ -1329,7 +1329,7 @@ public class ConstraintSatisfactionProblem {
 
         /**
          * Constrain a set of boolean variables so that at most {@code n} are {@code true}.
-         * For N=1, prefer {@link #atMostOneConstraint(Set)}, which provides an AC3-compatible
+         * For N=1, prefer {@link #atMostOneConstraint(Set)}, which also provides a pairwise
          * binary decomposition. Suitable for use with {@link io.github.rcrida.jcsp.domains.BooleanDomain}.
          *
          * @param variables the boolean variables to constrain
@@ -1362,8 +1362,7 @@ public class ConstraintSatisfactionProblem {
 
         /**
          * Constrain a set of boolean variables so that exactly one is {@code true}.
-         * Implemented as pairwise binary constraints — each pair cannot both be {@code true},
-         * and an overall constraint when all variables are assigned that exactly one is {@code true}.
+         * Propagated to generalised arc consistency.
          * Suitable for use with {@link io.github.rcrida.jcsp.domains.BooleanDomain}.
          *
          * @param variables the boolean variables to constrain

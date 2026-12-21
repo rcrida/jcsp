@@ -20,8 +20,8 @@ import java.util.Optional;
  * This constraint ensures that at most {@code n} of the involved variables are {@code true}.
  * Suitable for use with {@link io.github.rcrida.jcsp.domains.BooleanDomain}.
  *
- * <p>For the specific case of N=1, prefer {@link AtMostOneConstraint}, which provides an
- * AC3-compatible binary decomposition into pairwise not-both-true constraints.
+ * <p>For the specific case of N=1, prefer {@link AtMostOneConstraint}, which also provides a
+ * binary decomposition into pairwise not-both-true constraints, for cutset splitting and local search.
  */
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true)

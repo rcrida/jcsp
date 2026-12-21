@@ -1,6 +1,5 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
-import io.github.rcrida.jcsp.search.Assignment;
 import lombok.experimental.SuperBuilder;
 import lombok.val;
 import io.github.rcrida.jcsp.constraints.Propagatable;
@@ -27,12 +26,9 @@ import java.util.Set;
  * This constraint ensures that at most one of the involved variables is assigned {@code true}.
  * Suitable for use with {@link io.github.rcrida.jcsp.domains.BooleanDomain}.
  * <p>
- * Implements {@link Propagatable} (as does {@link ExactlyOneConstraint}) in addition to the
- * inherited pairwise-NAND {@link BinaryDecomposable} decomposition: without it, a violation of
- * this constraint is only ever caught by {@link Assignment#isConsistent}'s
- * direct {@code isSatisfiedBy} check, never by propagation — and search-time dom/wdeg weight
- * updates and nogood learning are both gated on a propagation-detected domain wipeout, so a
- * constraint that never propagates never contributes to either, regardless of solver configuration.
+ * {@link #propagate} is generalised arc consistency, so over three or more variables it {@linkplain
+ * #propagatesItsDecomposition() propagates} its pairwise-NAND decomposition itself, and AC3 is given
+ * none of the decomposition's quadratically many arcs.
  */
 @SuperBuilder
 public class AtMostOneConstraint extends UniformNaryConstraint<Boolean> implements BinaryDecomposable, Propagatable {
@@ -61,6 +57,25 @@ public class AtMostOneConstraint extends UniformNaryConstraint<Boolean> implemen
             }
         }
         return binaryConstraints;
+    }
+
+    /**
+     * Over three or more variables, {@link #propagate}'s GAC subsumes arc consistency on the pairwise
+     * NANDs. Over two, the single pair stays an arc, so a tree-structured problem keeps it.
+     */
+    @Override
+    public boolean propagatesItsDecomposition() {
+        return getVariables().size() > 2;
+    }
+
+    @Override
+    public boolean hasBinaryDecomposition() {
+        return getVariables().size() >= 2;
+    }
+
+    @Override
+    public boolean mayDecomposeInto(Class<?> type) {
+        return getVariables().size() >= 2 && type.isAssignableFrom(BinaryLogicConstraint.class);
     }
 
     /** Classification of this constraint's variables against current domain state: how many are
@@ -119,5 +134,11 @@ public class AtMostOneConstraint extends UniformNaryConstraint<Boolean> implemen
             if (!dom.contains(Boolean.FALSE)) reason.put(var, Boolean.TRUE);
         }
         return GroundNogoodConstraint.fromReason(reason);
+    }
+
+    /** {@inheritDoc} The variables it forces false leave none possibly true besides the one that is. */
+    @Override
+    public boolean isIdempotent() {
+        return true;
     }
 }

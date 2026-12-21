@@ -83,3 +83,11 @@ A future `BinaryDecomposable` whose own propagation subsumes arc consistency on 
 should override `propagatesItsDecomposition()` too, along with the two cheap queries. A caller that
 needs the pairs must use `getAllBinaryConstraints()`, which is costly for a wide constraint the first
 time it is called, never the arc views.
+
+`AtMostOneConstraint`, and with it `ExactlyOneConstraint`, joined the three later on the same terms:
+its propagation is GAC, so over three or more variables its pairwise NANDs are no longer arcs. No
+XCSP3 instance builds either constraint, so the corpora cannot measure it; on a boolean n-queens
+model (rows and columns `ExactlyOne`, diagonals `AtMostOne`), seeds 1-5, building the problem went
+from 0.17s to 0.05s at n=50 and from 0.62s to 0.11s at n=80, and solving from 11.0s to 4.4s and from
+73.8s to 35.5s in total. Each node costs about a third as much; node counts moved both ways, from
+2.7x fewer to 3.1x more, as the n-ary constraint now takes the weight the pairs did.
