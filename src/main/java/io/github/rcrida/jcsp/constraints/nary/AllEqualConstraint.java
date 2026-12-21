@@ -15,7 +15,6 @@ import org.jspecify.annotations.NonNull;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -39,7 +38,8 @@ import java.util.stream.Collectors;
  * along an {@code n}-long chain (a real cost for, e.g., a 300-variable {@code allEqual}). Because
  * the decomposition is lossless, {@link #getAsBinaryConstraints} still offers it — {@link
  * LocalSolver local search}'s per-pair conflict scoring benefits from
- * the finer granularity a single n-ary check can't give it.
+ * the finer granularity a single n-ary check can't give it. Over three or more variables it is no
+ * AC3 arc, since {@link #propagate} already does everything the chain would.
  */
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true)
@@ -64,11 +64,36 @@ public class AllEqualConstraint<T> extends UniformNaryConstraint<T> implements P
     @SuppressWarnings({"unchecked", "rawtypes"})
     public Set<BinaryConstraint<?, ?>> getAsBinaryConstraints() {
         List<Variable<T>> vars = new ArrayList<>((Set<Variable<T>>) (Set<?>) getVariables());
-        Set<BinaryConstraint<?, ?>> pairs = new HashSet<>();
+        Set<BinaryConstraint<?, ?>> pairs = new LinkedHashSet<>();
         for (int i = 0; i + 1 < vars.size(); i++) {
             pairs.add(BinaryEqualsConstraint.of((Variable) vars.get(i), (Variable) vars.get(i + 1)));
         }
         return pairs;
+    }
+
+    /**
+     * Over three or more variables, {@link #propagate}'s GAC subsumes arc consistency on the
+     * equality chain. Over two, the single pair stays an arc, so a tree-structured problem keeps it.
+     */
+    @Override
+    public boolean propagatesItsDecomposition() {
+        return getVariables().size() > 2;
+    }
+
+    @Override
+    public boolean hasBinaryDecomposition() {
+        return getVariables().size() >= 2;
+    }
+
+    @Override
+    public boolean mayDecomposeInto(Class<?> type) {
+        return getVariables().size() >= 2 && type.isAssignableFrom(BinaryEqualsConstraint.class);
+    }
+
+    /** {@inheritDoc} Every variable is left with the same values, which leaves the intersection unchanged. */
+    @Override
+    public boolean isIdempotent() {
+        return true;
     }
 
     /**

@@ -91,3 +91,10 @@ model (rows and columns `ExactlyOne`, diagonals `AtMostOne`), seeds 1-5, buildin
 from 0.17s to 0.05s at n=50 and from 0.62s to 0.11s at n=80, and solving from 11.0s to 4.4s and from
 73.8s to 35.5s in total. Each node costs about a third as much; node counts moved both ways, from
 2.7x fewer to 3.1x more, as the n-ary constraint now takes the weight the pairs did.
+
+`AllEqualConstraint` followed: its one-pass intersection is GAC, so its equality chain, n-1 arcs
+rather than quadratically many, is no longer AC3's either. The corpora's one `allEqual` instance,
+`Domino-300-300`, is solved by propagation at the root either way. On random graph colouring with
+each of 100 nodes a group of m variables under `allEqual` (5 colours, seeds 1-5), the total solve
+went from 21.7s to 9.0s at m=20 and from 58.1s to 16.9s at m=40, each node 15-58% cheaper on every
+run long enough to time; node counts moved both ways, from 20x fewer to 24x more.

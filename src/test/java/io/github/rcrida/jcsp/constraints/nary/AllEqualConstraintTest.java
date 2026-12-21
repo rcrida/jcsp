@@ -68,6 +68,28 @@ public class AllEqualConstraintTest {
         assertThat(c.getAsBinaryConstraints()).isEmpty();
     }
 
+    @Test
+    void decomposition_overThreeVariables_isPropagatedByTheConstraintItself() {
+        Variable<Integer> x1 = F.create("x1"), x2 = F.create("x2"), x3 = F.create("x3");
+        var triple = AllEqualConstraint.of(Set.of(x1, x2, x3));
+        var pair = AllEqualConstraint.of(Set.of(x1, x2));
+        var single = AllEqualConstraint.of(Set.of(x1));
+
+        assertThat(triple.propagatesItsDecomposition()).isTrue();
+        assertThat(pair.propagatesItsDecomposition()).isFalse();
+        assertThat(pair.hasBinaryDecomposition()).isTrue();
+        assertThat(single.hasBinaryDecomposition()).isFalse();
+        assertThat(triple.mayDecomposeInto(io.github.rcrida.jcsp.constraints.binary.BinaryEqualsConstraint.class)).isTrue();
+        assertThat(triple.mayDecomposeInto(io.github.rcrida.jcsp.constraints.binary.BinaryNotEqualsConstraint.class)).isFalse();
+        assertThat(single.mayDecomposeInto(io.github.rcrida.jcsp.constraints.binary.BinaryEqualsConstraint.class)).isFalse();
+    }
+
+    @Test
+    void isIdempotent() {
+        Variable<Integer> x1 = F.create("x1"), x2 = F.create("x2");
+        assertThat(AllEqualConstraint.of(Set.of(x1, x2)).isIdempotent()).isTrue();
+    }
+
     // --- propagate() ---
 
     @Test
