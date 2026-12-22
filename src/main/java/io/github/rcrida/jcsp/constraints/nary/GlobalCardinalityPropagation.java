@@ -4,6 +4,8 @@ import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.variables.Variable;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -12,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * The flow-with-lower-bounds machinery shared by {@link GlobalCardinalityConstraint} (fixed
@@ -253,7 +256,43 @@ final class GlobalCardinalityPropagation {
      */
     record FlowResult<T>(FlowNetwork<T> network, MaxFlow flow, boolean feasible,
                           int[][] candidateEdges, int superSource,
-                          int sinkOriginal, int untrackedToSinkEdge, int[] excessEdgeByTrackedIndex) {}
+                          int sinkOriginal, int untrackedToSinkEdge, int[] excessEdgeByTrackedIndex) {
+        /**
+         * The candidate node each variable's flow runs to, by position in {@link Shape#vars()}: a
+         * {@code hint} for the next {@link #computeFlow}. Only for a {@link #feasible} flow, in which
+         * every variable carries exactly one unit.
+         */
+        int[] placements() {
+            int[][] varAdj = network.varAdj();
+            int[] placed = new int[varAdj.length];
+            for (int i = 0; i < varAdj.length; i++) {
+                int k = 0;
+                while (!flow.hasFlow(candidateEdges[i][k])) k++;
+                placed[i] = varAdj[i][k];
+            }
+            return placed;
+        }
+    }
+
+    /**
+     * A constraint's last {@link FlowResult#placements()}, which its next {@link #computeFlow}
+     * starts from, since a search node narrows only a few domains. Only a hint -- any maximum flow
+     * gives the same feasibility and the same filtering -- so a stale or racing one costs time,
+     * never correctness. Callers explaining a failure pass none, so the subset a min-cut cites
+     * doesn't depend on what was propagated before.
+     */
+    static final class Placements {
+        private final AtomicReference<int[]> last = new AtomicReference<>();
+
+        int @Nullable [] get() {
+            return last.get();
+        }
+
+        /** Keeps a {@link FlowResult#feasible} flow's placements for the next call. */
+        void remember(FlowResult<?> result) {
+            last.set(result.placements());
+        }
+    }
 
     /**
      * Builds the reduced flow-with-lower-bounds network (the standard supersource/supersink
@@ -267,7 +306,8 @@ final class GlobalCardinalityPropagation {
      * (skipped when {@code lo_v == hi_v}, the exact-count case, where it would be zero-capacity
      * anyway).
      */
-    static <T> FlowResult<T> computeFlow(Shape<T> shape, int[] lo, int[] hi, Map<Variable<?>, Domain<?>> domains) {
+    static <T> FlowResult<T> computeFlow(Shape<T> shape, int[] lo, int[] hi, Map<Variable<?>, Domain<?>> domains,
+                                         int @Nullable [] hint) {
         FlowNetwork<T> network = buildNetwork(shape, lo, hi, domains);
         int n = network.vars().size();
         int t = network.trackedValues().size();
@@ -317,8 +357,10 @@ final class GlobalCardinalityPropagation {
         int required = n + sumLo;
         int achieved = greedyWarmStart(flow, network.varAdj(), candidateEdges, sourceToVarEdge, trackedToSuperSinkEdge,
                 sourceToSinkOriginalEdge, sinkToSourceEdge, sourceToSuperSinkEdge, n,
-                untrackedToSinkEdge, excessEdgeByTrackedIndex)
-                + flow.maxflow(superSource, superSink);
+                untrackedToSinkEdge, excessEdgeByTrackedIndex, hint);
+        // required is the supersource's whole capacity, so a flow that reaches it is already maximum,
+        // and the search would only sweep once more to find no path.
+        if (achieved < required) achieved += flow.maxflow(superSource, superSink);
 
         return new FlowResult<>(network, flow, achieved == required, candidateEdges, superSource,
                 sinkOriginal, untrackedToSinkEdge, excessEdgeByTrackedIndex);
@@ -344,17 +386,24 @@ final class GlobalCardinalityPropagation {
      * Which <em>particular</em> maximum flow is reached does change, and
      * {@link #findViolatingSubset} reads a min-cut off it, so an infeasible network can now cite a
      * different (equally valid) violating subset than it did before.
+     * <p>
+     * Each variable tries its {@code hint} candidate first, where it has one: the previous flow's
+     * placement, which mostly still fits, so the search is left little or nothing.
      *
+     * @param hint by variable, the candidate node to try first; {@code null} for none
      * @return how much flow was placed, to be added to what {@link MaxFlow#maxflow} finds next
      */
     private static int greedyWarmStart(MaxFlow flow, int[][] varAdj, int[][] candidateEdges,
                                             int[] sourceToVarEdge, int[] trackedToSuperSinkEdge,
                                             int sourceToSinkOriginalEdge, int sinkToSourceEdge,
                                             int sourceToSuperSinkEdge, int n,
-                                            int untrackedToSinkEdge, int[] excessEdgeByTrackedIndex) {
+                                            int untrackedToSinkEdge, int[] excessEdgeByTrackedIndex,
+                                            int @Nullable [] hint) {
         int placed = 0;
+        int[] first = hintedPositions(varAdj, hint);
         for (int i = 0; i < n; i++) {
-            for (int k = 0; k < varAdj[i].length; k++) {
+            for (int step = 0; step < varAdj[i].length; step++) {
+                int k = tryOrder(step, first[i]);
                 // Candidates are numbered from n, tracked values first, so this is the tracked index
                 // and equals t exactly for the merged untracked node -- the one candidate this shape
                 // doesn't cover, since its route to the sink runs through sinkOriginal. Left to the
@@ -372,7 +421,8 @@ final class GlobalCardinalityPropagation {
         // value's capacity above its minimum.
         for (int i = 0; i < n; i++) {
             if (!flow.hasResidualCapacity(sourceToVarEdge[i])) continue;
-            for (int k = 0; k < varAdj[i].length; k++) {
+            for (int step = 0; step < varAdj[i].length; step++) {
+                int k = tryOrder(step, first[i]);
                 int trackedIndex = varAdj[i][k] - n;
                 int toSink = trackedIndex == trackedToSuperSinkEdge.length
                         ? untrackedToSinkEdge : excessEdgeByTrackedIndex[trackedIndex];
@@ -384,6 +434,31 @@ final class GlobalCardinalityPropagation {
             }
         }
         return placed;
+    }
+
+    /**
+     * By variable, the position in its candidates of its {@code hint} node, or {@code 0} where there
+     * is no hint or the node is no longer a candidate: trying position 0 first is the unhinted order.
+     * A hint comes from the same constraint, so it has one entry per variable.
+     */
+    private static int[] hintedPositions(int[][] varAdj, int @Nullable [] hint) {
+        int[] first = new int[varAdj.length];
+        if (hint == null) return first;
+        for (int i = 0; i < varAdj.length; i++) {
+            for (int k = 0; k < varAdj[i].length; k++) {
+                if (varAdj[i][k] == hint[i]) {
+                    first[i] = k;
+                    break;
+                }
+            }
+        }
+        return first;
+    }
+
+    /** The candidate position to try at {@code step}: {@code first}, then the rest in order without it. */
+    private static int tryOrder(int step, int first) {
+        if (step == 0) return first;
+        return step <= first ? step - 1 : step;
     }
 
     /**

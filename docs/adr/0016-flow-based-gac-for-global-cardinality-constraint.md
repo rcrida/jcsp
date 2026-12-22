@@ -86,3 +86,11 @@ else `RangeNogoodConstraint#fromCurrentBounds`).
   instances checked against exhaustive brute-force GAC) rather than hand-picked cases alone —
   worth reusing this pattern for any future propagator complex enough that hand-verification of
   every edge case isn't practical.
+- Each call starts from the constraint's previous flow: every variable tries the value it was last
+  placed on before its other candidates, and the augmenting-path search is skipped when that greedy
+  placement already carries the whole flow, which makes it maximum. As with `AllDiffConstraint`'s
+  matching hint, the filtering doesn't depend on which maximum flow is found, and
+  `explainInfeasible` starts from no hint, so what it cites doesn't depend on earlier calls. Node
+  counts are unchanged; `BinPacking-mdd-n1c1w4a` went from 16.6s to 13.5s and
+  `BinPacking-tab-n1c1w4a` from 12.3s to 9.8s, the share profiling put on the search. Rebuilding the
+  network on every call costs as much again and is untouched.

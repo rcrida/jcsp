@@ -369,6 +369,8 @@ public class GlobalCardinalityConstraintTest {
             if (sumQuotas > n) continue; // structurally over-committed; GlobalCardinalityConstraint.of() now rejects this
 
             var constraint = GlobalCardinalityConstraint.of(new java.util.HashSet<>(vars), cardinalities);
+            // A flow found over other domains, so the call checked below starts from a stale placement.
+            constraint.propagate(randomDomains(vars, palette, random));
             boolean bruteForceFeasible = anyCompletionSatisfies(domLists, cardinalities, new Color[n], -1, null, 0);
             var result = constraint.propagate(domains);
 
@@ -392,6 +394,20 @@ public class GlobalCardinalityConstraintTest {
                         trial, i, domLists, cardinalities).isEqualTo(expected);
             }
         }
+    }
+
+    /** A random non-empty domain over {@code palette} for each of {@code vars}. */
+    private static Map<Variable<?>, Domain<?>> randomDomains(List<Variable<Color>> vars, List<Color> palette,
+                                                             java.util.Random random) {
+        Map<Variable<?>, Domain<?>> domains = new HashMap<>();
+        for (Variable<Color> v : vars) {
+            List<Color> dom = new ArrayList<>();
+            while (dom.isEmpty()) {
+                for (Color c : palette) if (random.nextBoolean()) dom.add(c);
+            }
+            domains.put(v, EnumDomain.of(dom.get(0), dom.subList(1, dom.size()).toArray(new Color[0])));
+        }
+        return domains;
     }
 
     /**
@@ -569,6 +585,8 @@ public class GlobalCardinalityConstraintTest {
             if (sumLo > n) continue; // structurally over-committed; ofRange() now rejects this
 
             var constraint = GlobalCardinalityConstraint.ofRange(new java.util.HashSet<>(vars), ranges);
+            // A flow found over other domains, so the call checked below starts from a stale placement.
+            constraint.propagate(randomDomains(vars, palette, random));
             boolean bruteForceFeasible = anyCompletionSatisfiesRange(domLists, ranges, new Color[n], -1, null, 0);
             var result = constraint.propagate(domains);
 
