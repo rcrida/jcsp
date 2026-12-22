@@ -542,12 +542,17 @@ skipped runs change which constraint meets a conflict first, and with it where t
 
 Its passes read only fixed successors, so it too wakes only on `INSTANTIATE`. On closed knight's
 tours of a 12x12 board, one `circuit` and nothing else, seeds 1-10: 13.6s to 11.7s in total, with
-the same node count on every seed, since no other constraint competes for a conflict. The corpora's
-`Tpp-3-3-20-1` and `Mario-easy-4` keep their node counts and times. Larger boards time out at 60s
-either way.
+the same node count on every seed, since no other constraint competes for a conflict. Larger boards
+time out at 60s either way. No corpus instance builds one: XCSP3's `circuit` is a sub-circuit
+(ADR-0027).
 
 ## Rejected alternatives
 
+- **`INSTANTIATE` only for `SubCircuitConstraint`**, as for `CircuitConstraint`: sound, since its passes
+  also read only fixed successors, but built and reverted. Most of its narrowing already comes from
+  instantiations, so it skipped few runs: on knight sub-circuits through random mandatory squares,
+  seeds 1-5, node counts were unchanged and totals moved within noise (8x8 +10%, 6x6 -5%), while
+  `Mario-easy-4` went from 39,686 nodes to 60,474 and from 0.87s to 1.03s.
 - **Passing exact events through every change set.** Every `Set<Variable<?>>` of changed variables
   would become a map from variable to events: between passes, out of `narrow`, and from search into
   the fixpoint. That is a broad change to signatures. Comparing with the start of the fixpoint is
