@@ -2,6 +2,7 @@ package io.github.rcrida.jcsp.constraints.nary;
 
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.domains.PropagatorState;
 import io.github.rcrida.jcsp.variables.Variable;
 
 import org.jspecify.annotations.Nullable;
@@ -14,7 +15,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * The flow-with-lower-bounds machinery shared by {@link GlobalCardinalityConstraint} (fixed
@@ -50,39 +50,73 @@ final class GlobalCardinalityPropagation {
      * Built once per constraint and handed to every {@link #computeFlow}, which would otherwise
      * rebuild it, value index and all, on every call.
      */
-    record Shape<T>(List<Variable<T>> vars, List<T> trackedValues, Map<T, Integer> trackedIndex) {
+    record Shape<T>(List<Variable<T>> vars, List<T> trackedValues, Map<T, Integer> trackedIndex,
+                    Map<Variable<?>, Integer> positions) {
         static <T> Shape<T> of(Set<Variable<T>> variables, List<T> trackedValues) {
             Map<T, Integer> trackedIndex = new HashMap<>();
             for (int k = 0; k < trackedValues.size(); k++) trackedIndex.put(trackedValues.get(k), k);
-            return new Shape<>(List.copyOf(variables), List.copyOf(trackedValues), trackedIndex);
+            List<Variable<T>> vars = List.copyOf(variables);
+            Map<Variable<?>, Integer> positions = new HashMap<>();
+            for (int i = 0; i < vars.size(); i++) positions.put(vars.get(i), i);
+            return new Shape<>(vars, List.copyOf(trackedValues), trackedIndex, positions);
         }
     }
 
-    @SuppressWarnings("unchecked")
-    private static <T> FlowNetwork<T> buildNetwork(Shape<T> shape, int[] lo, int[] hi,
-                                                     Map<Variable<?>, Domain<?>> domains) {
-        List<Variable<T>> vars = shape.vars();
-        List<T> trackedValues = shape.trackedValues();
-        Map<T, Integer> trackedIndex = shape.trackedIndex();
-        int n = vars.size();
-        int untrackedNode = n + trackedValues.size();
+    /**
+     * What a cardinality constraint keeps between calls: each counted variable's candidate nodes, so
+     * a call rebuilds only the rows of variables that changed, and the last flow's {@linkplain
+     * FlowResult#placements placements}, which the next flow starts from. Rows are never changed in
+     * place, only replaced, so a copy shares them.
+     */
+    public static final class FlowState implements PropagatorState {
+        private final int[][] rows;
+        private int @Nullable [] placements;
 
-        int[][] varAdj = new int[n][];
-        for (int i = 0; i < n; i++) {
-            DiscreteDomain<T> dom = (DiscreteDomain<T>) domains.get(vars.get(i));
-            int[] adj = new int[dom.size() + 1];
-            int size = 0;
-            boolean sawUntracked = false;
-            for (T val : dom.asCollection()) {
-                Integer idx = trackedIndex.get(val);
-                if (idx != null) adj[size++] = n + idx;
-                else sawUntracked = true;
-            }
-            if (sawUntracked) adj[size++] = untrackedNode;
-            varAdj[i] = Arrays.copyOf(adj, size);
+        private FlowState(int[][] rows, int @Nullable [] placements) {
+            this.rows = rows;
+            this.placements = placements;
         }
 
-        return new FlowNetwork<>(vars, trackedValues, varAdj, lo, hi);
+        @Override
+        public FlowState copy() {
+            return new FlowState(rows.clone(), placements);
+        }
+
+        /** Keeps a {@link FlowResult#feasible} flow's placements for the next call. */
+        void remember(FlowResult<?> result) {
+            placements = result.placements();
+        }
+    }
+
+    /** Every counted variable's row, read from {@code domains}, and no placements yet. */
+    static <T> FlowState initialState(Shape<T> shape, Map<Variable<?>, Domain<?>> domains) {
+        int[][] rows = new int[shape.vars().size()][];
+        for (int i = 0; i < rows.length; i++) rows[i] = row(shape, i, domains);
+        return new FlowState(rows, null);
+    }
+
+    /** Rebuilds {@code variable}'s row from {@code domains}; nothing if it is not counted. */
+    static <T> void update(FlowState state, Shape<T> shape, Variable<?> variable, Map<Variable<?>, Domain<?>> domains) {
+        Integer i = shape.positions().get(variable);
+        if (i != null) state.rows[i] = row(shape, i, domains);
+    }
+
+    /** The candidate nodes of counted variable {@code i}: its tracked values, then the untracked node if it has any. */
+    @SuppressWarnings("unchecked")
+    private static <T> int[] row(Shape<T> shape, int i, Map<Variable<?>, Domain<?>> domains) {
+        int n = shape.vars().size();
+        int untrackedNode = n + shape.trackedValues().size();
+        DiscreteDomain<T> dom = (DiscreteDomain<T>) domains.get(shape.vars().get(i));
+        int[] adj = new int[dom.size() + 1];
+        int size = 0;
+        boolean sawUntracked = false;
+        for (T val : dom.asCollection()) {
+            Integer idx = shape.trackedIndex().get(val);
+            if (idx != null) adj[size++] = n + idx;
+            else sawUntracked = true;
+        }
+        if (sawUntracked) adj[size++] = untrackedNode;
+        return Arrays.copyOf(adj, size);
     }
 
     /**
@@ -275,26 +309,6 @@ final class GlobalCardinalityPropagation {
     }
 
     /**
-     * A constraint's last {@link FlowResult#placements()}, which its next {@link #computeFlow}
-     * starts from, since a search node narrows only a few domains. Only a hint -- any maximum flow
-     * gives the same feasibility and the same filtering -- so a stale or racing one costs time,
-     * never correctness. Callers explaining a failure pass none, so the subset a min-cut cites
-     * doesn't depend on what was propagated before.
-     */
-    static final class Placements {
-        private final AtomicReference<int[]> last = new AtomicReference<>();
-
-        int @Nullable [] get() {
-            return last.get();
-        }
-
-        /** Keeps a {@link FlowResult#feasible} flow's placements for the next call. */
-        void remember(FlowResult<?> result) {
-            last.set(result.placements());
-        }
-    }
-
-    /**
      * Builds the reduced flow-with-lower-bounds network (the standard supersource/supersink
      * elimination of edge lower bounds) and computes max-flow feasibility.
      * <p>
@@ -306,9 +320,9 @@ final class GlobalCardinalityPropagation {
      * (skipped when {@code lo_v == hi_v}, the exact-count case, where it would be zero-capacity
      * anyway).
      */
-    static <T> FlowResult<T> computeFlow(Shape<T> shape, int[] lo, int[] hi, Map<Variable<?>, Domain<?>> domains,
-                                         int @Nullable [] hint) {
-        FlowNetwork<T> network = buildNetwork(shape, lo, hi, domains);
+    static <T> FlowResult<T> computeFlow(Shape<T> shape, int[] lo, int[] hi, FlowState state) {
+        FlowNetwork<T> network = new FlowNetwork<>(shape.vars(), shape.trackedValues(), state.rows, lo, hi);
+        int @Nullable [] hint = state.placements;
         int n = network.vars().size();
         int t = network.trackedValues().size();
         int untrackedNode = network.untrackedNode();

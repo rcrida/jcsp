@@ -61,6 +61,8 @@ Quick and perf tiers, 74 instances under `-XX:hashCode=2`: the same answer, node
   whose MAC pass narrowed something read every state afresh (`CountConstraint.initialState` was 12% of
   RotatingRostering).
 - Another constraint becomes incremental by implementing `IncrementalPropagatable`; nothing else changes.
+- `GlobalCardinalityConstraint` and `GlobalCardinalityVariableConstraint` keep their flow network's candidate rows
+  and last flow ([ADR-0016](0016-flow-based-gac-for-global-cardinality-constraint.md)).
 - `PropagatorStates` drops a propagator's states filed under an older key once a run files any under a newer one, so
   replacing branch-and-bound's objective cut does not accumulate stale states.
 

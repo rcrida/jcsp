@@ -1,6 +1,7 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
 import io.github.rcrida.jcsp.constraints.PropagationCost;
+import io.github.rcrida.jcsp.constraints.IncrementalPropagatable;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.variables.Variable;
@@ -9,7 +10,6 @@ import lombok.Getter;
 import lombok.Singular;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NonNull;
-import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -59,7 +59,8 @@ import java.util.stream.Collectors;
  */
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true)
-public class GlobalCardinalityConstraint<T> extends UniformNaryConstraint<T> implements Propagatable {
+public class GlobalCardinalityConstraint<T> extends UniformNaryConstraint<T>
+        implements IncrementalPropagatable<GlobalCardinalityPropagation.FlowState> {
     /** A tracked value's permitted occurrence count, inclusive on both ends ({@code min <= max}). */
     public record OccurrenceRange(int min, int max) {
         public OccurrenceRange {
@@ -125,15 +126,21 @@ public class GlobalCardinalityConstraint<T> extends UniformNaryConstraint<T> imp
      * GlobalCardinalityVariableConstraint}, whose only difference is where {@code lo}/{@code hi}
      * come from (a variable's current bounds, re-read fresh each call, rather than this fixed map).
      */
-    private GlobalCardinalityPropagation.FlowResult<T> computeFlow(@NonNull Map<Variable<?>, Domain<?>> domains,
-                                                                   int @Nullable [] hint) {
+    private GlobalCardinalityPropagation.FlowResult<T> computeFlow(GlobalCardinalityPropagation.FlowState state) {
         Network<T> network = network();
-        return GlobalCardinalityPropagation.computeFlow(network.shape(), network.lo(), network.hi(), domains, hint);
+        return GlobalCardinalityPropagation.computeFlow(network.shape(), network.lo(), network.hi(), state);
     }
 
-    /** The last flow {@link #propagate} found, which the next starts from. */
-    @EqualsAndHashCode.Exclude private final GlobalCardinalityPropagation.Placements placements =
-            new GlobalCardinalityPropagation.Placements();
+    @Override
+    public GlobalCardinalityPropagation.FlowState initialState(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        return GlobalCardinalityPropagation.initialState(network().shape(), domains);
+    }
+
+    @Override
+    public void update(GlobalCardinalityPropagation.@NonNull FlowState state, @NonNull Variable<?> variable,
+                       @NonNull Map<Variable<?>, Domain<?>> domains) {
+        GlobalCardinalityPropagation.update(state, network().shape(), variable, domains);
+    }
 
     /** The domain-independent part of {@link #computeFlow}, which depends only on this constraint. */
     private record Network<T>(GlobalCardinalityPropagation.Shape<T> shape, int[] lo, int[] hi) {}
@@ -168,9 +175,16 @@ public class GlobalCardinalityConstraint<T> extends UniformNaryConstraint<T> imp
      */
     @Override
     public Optional<Map<Variable<?>, Domain<?>>> propagate(@NonNull Map<Variable<?>, Domain<?>> domains) {
-        GlobalCardinalityPropagation.FlowResult<T> result = computeFlow(domains, placements.get());
+        return propagateFrom(domains, initialState(domains));
+    }
+
+    /** {@link #propagate}, from the candidates and last flow kept in {@code state}. */
+    @Override
+    public Optional<Map<Variable<?>, Domain<?>>> propagateFrom(@NonNull Map<Variable<?>, Domain<?>> domains,
+                                                                GlobalCardinalityPropagation.@NonNull FlowState state) {
+        GlobalCardinalityPropagation.FlowResult<T> result = computeFlow(state);
         if (!result.feasible()) return Optional.empty();
-        placements.remember(result);
+        state.remember(result);
         return Optional.of(GlobalCardinalityPropagation.propagateFromFlow(result, cardinalityRanges.keySet(), domains));
     }
 
@@ -180,7 +194,7 @@ public class GlobalCardinalityConstraint<T> extends UniformNaryConstraint<T> imp
      * GlobalCardinalityVariableConstraint}.
      */
     private Optional<List<Variable<?>>> findViolatingSubset(@NonNull Map<Variable<?>, Domain<?>> domains) {
-        return GlobalCardinalityPropagation.findViolatingSubset(computeFlow(domains, null));
+        return GlobalCardinalityPropagation.findViolatingSubset(computeFlow(initialState(domains)));
     }
 
     /**

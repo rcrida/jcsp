@@ -2,6 +2,7 @@ package io.github.rcrida.jcsp.constraints.nary;
 
 import io.github.rcrida.jcsp.constraints.PropagationCost;
 import io.github.rcrida.jcsp.assignments.Valuation;
+import io.github.rcrida.jcsp.constraints.IncrementalPropagatable;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.NumericBounds;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
@@ -12,7 +13,6 @@ import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NonNull;
-import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -55,7 +55,8 @@ import java.util.stream.Collectors;
  */
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true)
-public class GlobalCardinalityVariableConstraint<T> extends NaryConstraint implements Propagatable {
+public class GlobalCardinalityVariableConstraint<T> extends NaryConstraint
+        implements IncrementalPropagatable<GlobalCardinalityPropagation.FlowState> {
     @Getter @NonNull private final Set<Variable<T>> countedVariables;
     @Getter @NonNull private final Map<T, Variable<Integer>> targets;
 
@@ -108,7 +109,7 @@ public class GlobalCardinalityVariableConstraint<T> extends NaryConstraint imple
      * GlobalCardinalityConstraint#computeFlow}, which reads a fixed range instead.
      */
     private GlobalCardinalityPropagation.FlowResult<T> computeFlow(@NonNull Map<Variable<?>, Domain<?>> domains,
-                                                                   int @Nullable [] hint) {
+                                                                   GlobalCardinalityPropagation.FlowState state) {
         List<T> trackedValues = shape().trackedValues();
         int[] lo = new int[trackedValues.size()];
         int[] hi = new int[trackedValues.size()];
@@ -117,12 +118,25 @@ public class GlobalCardinalityVariableConstraint<T> extends NaryConstraint imple
             lo[k] = (int) Math.round(NumericBounds.min(targetDomain));
             hi[k] = (int) Math.round(NumericBounds.max(targetDomain));
         }
-        return GlobalCardinalityPropagation.computeFlow(shape(), lo, hi, domains, hint);
+        return GlobalCardinalityPropagation.computeFlow(shape(), lo, hi, state);
     }
 
-    /** The last flow {@link #propagate} found, which the next starts from. */
-    @EqualsAndHashCode.Exclude private final GlobalCardinalityPropagation.Placements placements =
-            new GlobalCardinalityPropagation.Placements();
+    /** The counted variables' candidates; the targets' bounds are read afresh by {@link #computeFlow}. */
+    @Override
+    public GlobalCardinalityPropagation.FlowState initialState(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        return GlobalCardinalityPropagation.initialState(shape(), domains);
+    }
+
+    @Override
+    public void update(GlobalCardinalityPropagation.@NonNull FlowState state, @NonNull Variable<?> variable,
+                       @NonNull Map<Variable<?>, Domain<?>> domains) {
+        GlobalCardinalityPropagation.update(state, shape(), variable, domains);
+    }
+
+    @Override
+    public Optional<Map<Variable<?>, Domain<?>>> propagate(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        return propagateFrom(domains, initialState(domains));
+    }
 
     /**
      * Two independent, individually-sound passes, both reading {@code domains} as handed in (never
@@ -171,11 +185,12 @@ public class GlobalCardinalityVariableConstraint<T> extends NaryConstraint imple
      * just each pass's own pre-merge result.
      */
     @Override
-    public Optional<Map<Variable<?>, Domain<?>>> propagate(@NonNull Map<Variable<?>, Domain<?>> domains) {
+    public Optional<Map<Variable<?>, Domain<?>>> propagateFrom(@NonNull Map<Variable<?>, Domain<?>> domains,
+                                                                GlobalCardinalityPropagation.@NonNull FlowState state) {
         List<T> trackedValues = shape().trackedValues();
-        GlobalCardinalityPropagation.FlowResult<T> result = computeFlow(domains, placements.get());
+        GlobalCardinalityPropagation.FlowResult<T> result = computeFlow(domains, state);
         if (!result.feasible()) return Optional.empty();
-        placements.remember(result);
+        state.remember(result);
 
         Map<Variable<?>, Domain<?>> updates = new HashMap<>(
                 GlobalCardinalityPropagation.propagateFromFlow(result, targets.keySet(), domains));
@@ -227,7 +242,7 @@ public class GlobalCardinalityVariableConstraint<T> extends NaryConstraint imple
      */
     @Override
     public Optional<NogoodConstraint> explainInfeasible(@NonNull Map<Variable<?>, Domain<?>> domains) {
-        return GlobalCardinalityPropagation.findViolatingSubset(computeFlow(domains, null)).flatMap(zVars -> {
+        return GlobalCardinalityPropagation.findViolatingSubset(computeFlow(domains, initialState(domains))).flatMap(zVars -> {
             List<Variable<?>> cited = new ArrayList<>(zVars);
             cited.addAll(targets.values());
             Map<Variable<?>, Object> ground = Propagatable.allSingletonReason(cited, domains);

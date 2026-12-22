@@ -67,6 +67,25 @@ class GlobalCardinalityVariableConstraintTest {
     }
 
     @Test
+    void propagateFrom_updatedState_matchesPropagate() {
+        // The state is read with v3 free and redCount wide, then told v3 lost RED and redCount
+        // fell to 2, which forces v1 and v2 to RED.
+        var c = GlobalCardinalityVariableConstraint.of(Set.of(v1, v2, v3), Map.of(Color.RED, redCount));
+        var before = Map.<Variable<?>, Domain<?>>of(
+                v1, RED_GREEN, v2, RED_GREEN, v3, ALL, redCount, IntRangeDomain.of(0, 3));
+        var state = c.initialState(before);
+        assertThat(c.propagateFrom(before, state)).isPresent();
+        var after = Map.<Variable<?>, Domain<?>>of(
+                v1, RED_GREEN, v2, RED_GREEN, v3, GREEN_BLUE, redCount, IntRangeDomain.of(2, 2));
+        c.update(state, v3, after);
+        c.update(state, redCount, after);
+        var result = c.propagateFrom(after, state);
+        assertThat(result).isEqualTo(c.propagate(after));
+        assertThat(result.get().get(v1)).isEqualTo(RED_ONLY);
+        assertThat(result.get().get(v2)).isEqualTo(RED_ONLY);
+    }
+
+    @Test
     void propagate_narrowsTargetVariable_toDefinitePossibleRange() {
         // v1 is pinned RED (definite); v2, v3 could be RED or GREEN (possible). redCount's own
         // domain (0..3) narrows to [1,3] -- at least the one definite RED, at most all three.

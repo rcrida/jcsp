@@ -369,10 +369,14 @@ public class GlobalCardinalityConstraintTest {
             if (sumQuotas > n) continue; // structurally over-committed; GlobalCardinalityConstraint.of() now rejects this
 
             var constraint = GlobalCardinalityConstraint.of(new java.util.HashSet<>(vars), cardinalities);
-            // A flow found over other domains, so the call checked below starts from a stale placement.
-            constraint.propagate(randomDomains(vars, palette, random));
+            // A state found over other domains and brought up to date, so the call checked below
+            // starts from stale placements and rebuilt candidates.
+            var state = constraint.initialState(randomDomains(vars, palette, random));
+            constraint.propagateFrom(randomDomains(vars, palette, random), state);
+            for (Variable<Color> v : vars) constraint.update(state, v, domains);
             boolean bruteForceFeasible = anyCompletionSatisfies(domLists, cardinalities, new Color[n], -1, null, 0);
-            var result = constraint.propagate(domains);
+            var result = constraint.propagateFrom(domains, state);
+            assertThat(result).isEqualTo(constraint.propagate(domains));
 
             if (!bruteForceFeasible) {
                 assertThat(result).as("trial %d: expected infeasible, domains=%s, cardinalities=%s",
@@ -585,10 +589,14 @@ public class GlobalCardinalityConstraintTest {
             if (sumLo > n) continue; // structurally over-committed; ofRange() now rejects this
 
             var constraint = GlobalCardinalityConstraint.ofRange(new java.util.HashSet<>(vars), ranges);
-            // A flow found over other domains, so the call checked below starts from a stale placement.
-            constraint.propagate(randomDomains(vars, palette, random));
+            // A state found over other domains and brought up to date, so the call checked below
+            // starts from stale placements and rebuilt candidates.
+            var state = constraint.initialState(randomDomains(vars, palette, random));
+            constraint.propagateFrom(randomDomains(vars, palette, random), state);
+            for (Variable<Color> v : vars) constraint.update(state, v, domains);
             boolean bruteForceFeasible = anyCompletionSatisfiesRange(domLists, ranges, new Color[n], -1, null, 0);
-            var result = constraint.propagate(domains);
+            var result = constraint.propagateFrom(domains, state);
+            assertThat(result).isEqualTo(constraint.propagate(domains));
 
             if (!bruteForceFeasible) {
                 assertThat(result).as("trial %d: expected infeasible, domains=%s, ranges=%s",

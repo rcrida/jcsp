@@ -86,11 +86,17 @@ else `RangeNogoodConstraint#fromCurrentBounds`).
   instances checked against exhaustive brute-force GAC) rather than hand-picked cases alone —
   worth reusing this pattern for any future propagator complex enough that hand-verification of
   every edge case isn't practical.
-- Each call starts from the constraint's previous flow: every variable tries the value it was last
-  placed on before its other candidates, and the augmenting-path search is skipped when that greedy
-  placement already carries the whole flow, which makes it maximum. As with `AllDiffConstraint`'s
-  matching hint, the filtering doesn't depend on which maximum flow is found, and
-  `explainInfeasible` starts from no hint, so what it cites doesn't depend on earlier calls. Node
-  counts are unchanged; `BinPacking-mdd-n1c1w4a` went from 16.6s to 13.5s and
-  `BinPacking-tab-n1c1w4a` from 12.3s to 9.8s, the share profiling put on the search. Rebuilding the
-  network on every call costs as much again and is untouched.
+- Each flow starts from the last one: every variable tries the value it was last placed on before its
+  other candidates, and the augmenting-path search is skipped when that greedy placement already
+  carries the whole flow, which makes it maximum. Both constraints are `IncrementalPropagatable`
+  ([ADR-0085](0085-incremental-propagator-state-is-handed-over-with-the-domains.md)): the state is
+  each counted variable's candidate nodes, rebuilt only for the variables that changed, and the
+  last flow's placements, so a search node starts from its parent's flow, not from whichever node
+  the constraint last ran at. The filtering doesn't depend on which maximum flow is found, and
+  `propagate` and `explainInfeasible` start from a fresh state. On all 15 corpus instances with a
+  cardinality constraint, every call came through a fixpoint that keeps states. Node counts are
+  unchanged; against a fresh flow on every call, `BinPacking-mdd-n1c1w4a` went from 16.6s to 11.7s,
+  `BinPacking-tab-n1c1w4a` from 12.3s to 9.1s and `SolitaireBattleship-15-15-7-3_c22` from 10.6s to
+  9.5s. A first version kept the last placements on the constraint instead, as `AllDiffConstraint`
+  keeps its matching; it got 13.5s, 9.8s and 10.4s, since it neither followed the search tree nor
+  saved rebuilding the candidates.
