@@ -19,7 +19,6 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 /**
@@ -55,9 +54,8 @@ public class NaryStarredTuplesConstraint extends NaryConstraint implements Incre
     /** The tuples, each naming only its non-starred cells: a scope variable missing from a tuple is starred there. */
     @Getter @Singular Set<Map<Variable<?>, Object>> tuples;
 
-    /** {@link #tuples} indexed for {@link #propagate}, built on first use, as {@link NaryTuplesConstraint} does. */
-    @EqualsAndHashCode.Exclude
-    private final AtomicReference<TupleSupportIndex> supportIndex = new AtomicReference<>();
+    /** {@link #tuples} indexed for {@link #propagate} when this constraint is built, as {@link NaryTuplesConstraint} does. */
+    @EqualsAndHashCode.Exclude TupleSupportIndex supportIndex;
 
     /** Tuples that each name every variable of the scope, with {@link #STAR} for a starred cell. */
     public static NaryStarredTuplesConstraint of(@NonNull Set<Map<Variable<?>, Object>> tuples) {
@@ -139,10 +137,12 @@ public class NaryStarredTuplesConstraint extends NaryConstraint implements Incre
     }
 
     private TupleSupportIndex supportIndex() {
-        TupleSupportIndex existing = supportIndex.get();
-        if (existing != null) return existing;
-        supportIndex.compareAndSet(null, TupleSupportIndex.of(getVariables(), tuples, Map::get));
-        return supportIndex.get();
+        return supportIndex;
+    }
+
+    /** Derives {@link #supportIndex} from this constraint's own fields, when it is built. */
+    private TupleSupportIndex buildSupportIndex() {
+        return TupleSupportIndex.of(getVariables(), tuples, Map::get);
     }
 
     /** Mirrors {@link NaryTuplesConstraint#explainInfeasible}'s own reasoning exactly. */
@@ -174,5 +174,26 @@ public class NaryStarredTuplesConstraint extends NaryConstraint implements Incre
     @Override
     public boolean isIdempotent() {
         return true;
+    }
+
+    /** Hides the derived fields' setters: {@link NaryStarredTuplesConstraintBuilderImpl#build} sets them. */
+    public abstract static class NaryStarredTuplesConstraintBuilder<C extends NaryStarredTuplesConstraint, B extends NaryStarredTuplesConstraintBuilder<C, B>>
+            extends NaryConstraint.NaryConstraintBuilder<C, B> {
+        private B supportIndex(TupleSupportIndex supportIndex) {
+            this.supportIndex = supportIndex;
+            return self();
+        }
+    }
+
+    private static final class NaryStarredTuplesConstraintBuilderImpl
+            extends NaryStarredTuplesConstraintBuilder<NaryStarredTuplesConstraint, NaryStarredTuplesConstraintBuilderImpl> {
+        /** Builds a draft to read the normalised fields from, derives what they determine, then builds. */
+        @Override
+        public NaryStarredTuplesConstraint build() {
+            NaryStarredTuplesConstraintBuilder<?, ?> builder = this;
+            NaryStarredTuplesConstraint draft = new NaryStarredTuplesConstraint(this);
+            builder.supportIndex(draft.buildSupportIndex());
+            return new NaryStarredTuplesConstraint(this);
+        }
     }
 }

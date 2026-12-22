@@ -16,7 +16,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * An n-ary constraint that counts how many variables in a set take a specific value,
@@ -35,15 +34,11 @@ public class CountConstraint<T> extends UniformNaryConstraint<T> implements Incr
     @NonNull private final Operator operator;
     private final int n;
 
-    /** {@link #getVariables()} in a fixed order, built on first use; derived, so outside identity. */
-    @EqualsAndHashCode.Exclude
-    private final AtomicReference<ValueCount.Scope> scope = new AtomicReference<>();
+    /** {@link #getVariables()} in a fixed order, derived when this constraint is built, so outside identity. */
+    @EqualsAndHashCode.Exclude ValueCount.Scope scope = new ValueCount.Scope(getVariables());
 
     private ValueCount.Scope scope() {
-        ValueCount.Scope existing = scope.get();
-        if (existing != null) return existing;
-        scope.compareAndSet(null, new ValueCount.Scope(getVariables()));
-        return scope.get();
+        return scope;
     }
 
     public static <T> CountConstraint<T> of(@NonNull Set<Variable<T>> variables,

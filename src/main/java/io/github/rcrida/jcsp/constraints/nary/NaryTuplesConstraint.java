@@ -18,7 +18,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 /**
@@ -56,28 +55,25 @@ public class NaryTuplesConstraint extends NaryConstraint implements IncrementalP
      * own fresh, empty cache). The live tuples a fixpoint keeps between calls are a {@link LiveTuples}
      * state handed over with the domains instead.
      */
-    @EqualsAndHashCode.Exclude
-    private final AtomicReference<TupleSupportIndex> supportIndex = new AtomicReference<>();
+    @EqualsAndHashCode.Exclude TupleSupportIndex supportIndex;
 
     /**
      * {@link BinaryTableSupport}'s value-indexed support when this is a two-variable table of
-     * integers, else empty; built once, on first propagation, like {@link #supportIndex}.
+     * integers, else empty; built with this constraint, like {@link #supportIndex}.
      */
-    @EqualsAndHashCode.Exclude
-    private final AtomicReference<Optional<BinaryTableSupport>> binarySupport = new AtomicReference<>();
+    @EqualsAndHashCode.Exclude Optional<BinaryTableSupport> binarySupport;
 
     private Optional<BinaryTableSupport> binarySupport() {
-        Optional<BinaryTableSupport> existing = binarySupport.get();
-        if (existing != null) return existing;
-        binarySupport.compareAndSet(null, BinaryTableSupport.of(List.copyOf(getVariables()), tuples));
-        return binarySupport.get();
+        return binarySupport;
+    }
+
+    /** Derives {@link #binarySupport} from this constraint's own fields, when it is built. */
+    private Optional<BinaryTableSupport> buildBinarySupport() {
+        return BinaryTableSupport.of(List.copyOf(getVariables()), tuples);
     }
 
     private TupleSupportIndex supportIndex() {
-        TupleSupportIndex existing = supportIndex.get();
-        if (existing != null) return existing;
-        supportIndex.compareAndSet(null, buildSupportIndex());
-        return supportIndex.get();
+        return supportIndex;
     }
 
     private TupleSupportIndex buildSupportIndex() {
@@ -196,5 +192,31 @@ public class NaryTuplesConstraint extends NaryConstraint implements IncrementalP
     @Override
     public boolean isIdempotent() {
         return true;
+    }
+
+    /** Hides the derived fields' setters: {@link NaryTuplesConstraintBuilderImpl#build} sets them. */
+    public abstract static class NaryTuplesConstraintBuilder<C extends NaryTuplesConstraint, B extends NaryTuplesConstraintBuilder<C, B>>
+            extends NaryConstraint.NaryConstraintBuilder<C, B> {
+        private B supportIndex(TupleSupportIndex supportIndex) {
+            this.supportIndex = supportIndex;
+            return self();
+        }
+        private B binarySupport(Optional<BinaryTableSupport> binarySupport) {
+            this.binarySupport = binarySupport;
+            return self();
+        }
+    }
+
+    private static final class NaryTuplesConstraintBuilderImpl
+            extends NaryTuplesConstraintBuilder<NaryTuplesConstraint, NaryTuplesConstraintBuilderImpl> {
+        /** Builds a draft to read the normalised fields from, derives what they determine, then builds. */
+        @Override
+        public NaryTuplesConstraint build() {
+            NaryTuplesConstraintBuilder<?, ?> builder = this;
+            NaryTuplesConstraint draft = new NaryTuplesConstraint(this);
+            builder.supportIndex(draft.buildSupportIndex());
+            builder.binarySupport(draft.buildBinarySupport());
+            return new NaryTuplesConstraint(this);
+        }
     }
 }

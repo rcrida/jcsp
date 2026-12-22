@@ -16,7 +16,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * An n-ary constraint requiring a sequence of variables to spell out a word accepted by a
@@ -34,9 +33,8 @@ public class RegularConstraint extends NaryConstraint implements Propagatable {
     @Singular("sequenceVar") private final List<Variable<?>> sequence;
     private final Automaton<?> automaton;
 
-    /** {@link #automaton}'s transitions as arrays, built on first propagation and shared by every call. */
-    @EqualsAndHashCode.Exclude
-    private final AtomicReference<AutomatonTable> table = new AtomicReference<>();
+    /** {@link #automaton}'s transitions as arrays, built with this constraint and shared by every call. */
+    @EqualsAndHashCode.Exclude AutomatonTable table;
 
     public static <T> RegularConstraint of(@NonNull List<Variable<T>> sequence, @NonNull Automaton<T> automaton) {
         assert !sequence.isEmpty() : "RegularConstraint requires a non-empty sequence";
@@ -205,10 +203,12 @@ public class RegularConstraint extends NaryConstraint implements Propagatable {
     }
 
     private AutomatonTable table() {
-        AutomatonTable existing = table.get();
-        if (existing != null) return existing;
-        table.compareAndSet(null, new AutomatonTable(automaton));
-        return table.get();
+        return table;
+    }
+
+    /** Derives {@link #table} from this constraint's own fields, when it is built. */
+    private AutomatonTable buildTable() {
+        return new AutomatonTable(automaton);
     }
 
     @Override
@@ -228,5 +228,26 @@ public class RegularConstraint extends NaryConstraint implements Propagatable {
     @Override
     public boolean isIdempotent() {
         return sequence.size() == getNumVariables();
+    }
+
+    /** Hides the derived fields' setters: {@link RegularConstraintBuilderImpl#build} sets them. */
+    public abstract static class RegularConstraintBuilder<C extends RegularConstraint, B extends RegularConstraintBuilder<C, B>>
+            extends NaryConstraint.NaryConstraintBuilder<C, B> {
+        private B table(AutomatonTable table) {
+            this.table = table;
+            return self();
+        }
+    }
+
+    private static final class RegularConstraintBuilderImpl
+            extends RegularConstraintBuilder<RegularConstraint, RegularConstraintBuilderImpl> {
+        /** Builds a draft to read the normalised fields from, derives what they determine, then builds. */
+        @Override
+        public RegularConstraint build() {
+            RegularConstraintBuilder<?, ?> builder = this;
+            RegularConstraint draft = new RegularConstraint(this);
+            builder.table(draft.buildTable());
+            return new RegularConstraint(this);
+        }
     }
 }

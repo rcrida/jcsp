@@ -190,4 +190,9 @@ public abstract class BinaryConstraint<L, R> implements Constraint {
     public String toString() {
         return "<(" + left + ", " + right + "), " + getRelation() + ">";
     }
+
+    /** Declared so that subclasses' builders can name it before Lombok fills it in. */
+    public abstract static class BinaryConstraintBuilder<L, R, C extends BinaryConstraint<L, R>,
+            B extends BinaryConstraintBuilder<L, R, C, B>> {
+    }
 }

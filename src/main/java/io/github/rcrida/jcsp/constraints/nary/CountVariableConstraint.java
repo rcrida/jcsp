@@ -21,7 +21,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * An n-ary constraint that compares the number of {@link #countedVariables} taking {@link #value}
@@ -44,15 +43,16 @@ public class CountVariableConstraint<T> extends NaryConstraint implements Increm
     @Getter @NonNull private final Operator operator;
     @Getter @NonNull private final Variable<Integer> target;
 
-    /** {@link #countedVariables} in a fixed order, built on first use; derived, so outside identity. */
-    @EqualsAndHashCode.Exclude
-    private final AtomicReference<ValueCount.Scope> scope = new AtomicReference<>();
+    /** {@link #countedVariables} in a fixed order, derived when this constraint is built, so outside identity. */
+    @EqualsAndHashCode.Exclude ValueCount.Scope scope;
 
     private ValueCount.Scope scope() {
-        ValueCount.Scope existing = scope.get();
-        if (existing != null) return existing;
-        scope.compareAndSet(null, new ValueCount.Scope(countedVariables));
-        return scope.get();
+        return scope;
+    }
+
+    /** Derives {@link #scope} from this constraint's own fields, when it is built. */
+    private ValueCount.Scope buildScope() {
+        return new ValueCount.Scope(countedVariables);
     }
 
     public static <T> CountVariableConstraint<T> of(@NonNull Set<Variable<T>> countedVariables,
@@ -235,6 +235,24 @@ public class CountVariableConstraint<T> extends NaryConstraint implements Increm
         public B countedVariables(Set<Variable<T>> countedVariables) {
             this.countedVariables = Scope.byIndex(countedVariables);
             return self();
+        }
+
+        /** Set only by {@link CountVariableConstraintBuilderImpl#build}, from what the rest derives. */
+        private B scope(ValueCount.Scope scope) {
+            this.scope = scope;
+            return self();
+        }
+    }
+
+    private static final class CountVariableConstraintBuilderImpl<T>
+            extends CountVariableConstraintBuilder<T, CountVariableConstraint<T>, CountVariableConstraintBuilderImpl<T>> {
+        /** Builds a draft to read the normalised fields from, derives what they determine, then builds. */
+        @Override
+        public CountVariableConstraint<T> build() {
+            CountVariableConstraintBuilder<T, ?, ?> builder = this;
+            CountVariableConstraint<T> draft = new CountVariableConstraint<>(this);
+            builder.scope(draft.buildScope());
+            return new CountVariableConstraint<>(this);
         }
     }
 }

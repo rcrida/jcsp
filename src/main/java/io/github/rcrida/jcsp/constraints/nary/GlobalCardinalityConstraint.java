@@ -19,7 +19,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 /**
@@ -127,44 +126,59 @@ public class GlobalCardinalityConstraint<T> extends UniformNaryConstraint<T>
      * come from (a variable's current bounds, re-read fresh each call, rather than this fixed map).
      */
     private GlobalCardinalityPropagation.FlowResult<T> computeFlow(GlobalCardinalityPropagation.FlowState state) {
-        Network<T> network = network();
         return GlobalCardinalityPropagation.computeFlow(network.shape(), network.lo(), network.hi(), state);
     }
 
     @Override
     public GlobalCardinalityPropagation.FlowState initialState(@NonNull Map<Variable<?>, Domain<?>> domains) {
-        return GlobalCardinalityPropagation.initialState(network().shape(), domains);
+        return GlobalCardinalityPropagation.initialState(network.shape(), domains);
     }
 
     @Override
     public void update(GlobalCardinalityPropagation.@NonNull FlowState state, @NonNull Variable<?> variable,
                        @NonNull Map<Variable<?>, Domain<?>> domains) {
-        GlobalCardinalityPropagation.update(state, network().shape(), variable, domains);
+        GlobalCardinalityPropagation.update(state, network.shape(), variable, domains);
     }
 
     /** The domain-independent part of {@link #computeFlow}, which depends only on this constraint. */
     private record Network<T>(GlobalCardinalityPropagation.Shape<T> shape, int[] lo, int[] hi) {}
 
-    /** Built on first use and kept: neither the variables nor the ranges ever change. */
-    @EqualsAndHashCode.Exclude private final AtomicReference<Network<T>> network = new AtomicReference<>();
+    /** Derived from the variables and ranges when this constraint is built. */
+    @EqualsAndHashCode.Exclude Network<T> network;
 
     @SuppressWarnings("unchecked")
-    private Network<T> network() {
-        Network<T> built = network.get();
-        if (built == null) {
-            List<T> trackedValues = new ArrayList<>(cardinalityRanges.keySet());
-            int[] lo = new int[trackedValues.size()];
-            int[] hi = new int[trackedValues.size()];
-            for (int k = 0; k < trackedValues.size(); k++) {
-                OccurrenceRange range = cardinalityRanges.get(trackedValues.get(k));
-                lo[k] = range.min();
-                hi[k] = range.max();
-            }
-            built = new Network<>(GlobalCardinalityPropagation.Shape.of(
-                    (Set<Variable<T>>) (Set<?>) getVariables(), trackedValues), lo, hi);
-            network.set(built);
+    private static <T> Network<T> networkOf(GlobalCardinalityConstraint<T> constraint) {
+        Map<T, OccurrenceRange> ranges = constraint.cardinalityRanges;
+        List<T> trackedValues = new ArrayList<>(ranges.keySet());
+        int[] lo = new int[trackedValues.size()];
+        int[] hi = new int[trackedValues.size()];
+        for (int k = 0; k < trackedValues.size(); k++) {
+            OccurrenceRange range = ranges.get(trackedValues.get(k));
+            lo[k] = range.min();
+            hi[k] = range.max();
         }
-        return built;
+        return new Network<>(GlobalCardinalityPropagation.Shape.of(
+                (Set<Variable<T>>) (Set<?>) constraint.getVariables(), trackedValues), lo, hi);
+    }
+
+    /** Hides the derived {@link #network} from callers: {@link GlobalCardinalityConstraintBuilderImpl#build} sets it. */
+    public abstract static class GlobalCardinalityConstraintBuilder<T, C extends GlobalCardinalityConstraint<T>,
+            B extends GlobalCardinalityConstraintBuilder<T, C, B>> extends UniformNaryConstraint.UniformNaryConstraintBuilder<T, C, B> {
+        private B network(Network<T> network) {
+            this.network = network;
+            return self();
+        }
+    }
+
+    private static final class GlobalCardinalityConstraintBuilderImpl<T> extends GlobalCardinalityConstraintBuilder<T,
+            GlobalCardinalityConstraint<T>, GlobalCardinalityConstraintBuilderImpl<T>> {
+        /** Builds a draft to read the normalised fields from, derives {@link #network} from it, then builds. */
+        @Override
+        public GlobalCardinalityConstraint<T> build() {
+            GlobalCardinalityConstraintBuilder<T, ?, ?> builder = this;
+            builder.network(networkOf(new GlobalCardinalityConstraint<>(this)));
+            return new GlobalCardinalityConstraint<>(this);
+        }
     }
 
     /**

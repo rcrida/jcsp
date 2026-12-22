@@ -19,7 +19,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Enforces that two arrays of integer variables are mutual inverses:
@@ -41,9 +40,8 @@ public class InverseConstraint extends NaryConstraint
         implements IncrementalPropagatable<AllDiffConstraint.MatchingState> {
     @NonNull private final List<Variable<Integer>> f;
     @NonNull private final List<Variable<Integer>> invf;
-    /** The {@link AllDiffConstraint} over {@link #f}, built on first use; its state is this constraint's. */
-    @EqualsAndHashCode.Exclude
-    private final AtomicReference<AllDiffConstraint<Integer>> permutation = new AtomicReference<>();
+    /** The {@link AllDiffConstraint} over {@link #f}, built with this constraint; its state is this constraint's. */
+    @EqualsAndHashCode.Exclude AllDiffConstraint<Integer> permutation;
 
     public static InverseConstraint of(@NonNull List<Variable<Integer>> f,
                                        @NonNull List<Variable<Integer>> invf) {
@@ -144,12 +142,12 @@ public class InverseConstraint extends NaryConstraint
     }
 
     private AllDiffConstraint<Integer> permutation() {
-        AllDiffConstraint<Integer> cached = permutation.get();
-        if (cached == null) {
-            cached = AllDiffConstraint.<Integer>builder().variables(new LinkedHashSet<>(f)).build();
-            permutation.set(cached);
-        }
-        return cached;
+        return permutation;
+    }
+
+    /** Derives {@link #permutation} from this constraint's own fields, when it is built. */
+    private AllDiffConstraint<Integer> buildPermutation() {
+        return AllDiffConstraint.<Integer>builder().variables(new LinkedHashSet<>(f)).build();
     }
 
     /**
@@ -256,5 +254,26 @@ public class InverseConstraint extends NaryConstraint
     public boolean isIdempotent() {
         int n = f.size();
         return f.equals(invf) ? getNumVariables() == n : getNumVariables() == 2 * n;
+    }
+
+    /** Hides the derived fields' setters: {@link InverseConstraintBuilderImpl#build} sets them. */
+    public abstract static class InverseConstraintBuilder<C extends InverseConstraint, B extends InverseConstraintBuilder<C, B>>
+            extends NaryConstraint.NaryConstraintBuilder<C, B> {
+        private B permutation(AllDiffConstraint<Integer> permutation) {
+            this.permutation = permutation;
+            return self();
+        }
+    }
+
+    private static final class InverseConstraintBuilderImpl
+            extends InverseConstraintBuilder<InverseConstraint, InverseConstraintBuilderImpl> {
+        /** Builds a draft to read the normalised fields from, derives what they determine, then builds. */
+        @Override
+        public InverseConstraint build() {
+            InverseConstraintBuilder<?, ?> builder = this;
+            InverseConstraint draft = new InverseConstraint(this);
+            builder.permutation(draft.buildPermutation());
+            return new InverseConstraint(this);
+        }
     }
 }

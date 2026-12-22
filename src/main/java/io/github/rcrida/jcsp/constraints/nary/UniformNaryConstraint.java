@@ -29,4 +29,9 @@ public abstract class UniformNaryConstraint<T> extends NaryConstraint {
      * Variables not yet present in the assignment are omitted from the collection.
      */
     protected abstract boolean isSatisfiedByValues(@NonNull Collection<T> values);
+
+    /** Declared so that subclasses' builders can name it before Lombok fills it in. */
+    public abstract static class UniformNaryConstraintBuilder<T, C extends UniformNaryConstraint<T>,
+            B extends UniformNaryConstraintBuilder<T, C, B>> extends NaryConstraint.NaryConstraintBuilder<C, B> {
+    }
 }

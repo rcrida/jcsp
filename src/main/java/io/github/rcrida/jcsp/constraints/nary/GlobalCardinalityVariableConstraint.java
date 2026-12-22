@@ -24,7 +24,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 /**
@@ -90,17 +89,16 @@ public class GlobalCardinalityVariableConstraint<T> extends NaryConstraint
         return true;
     }
 
-    /** Built on first use and kept: neither the counted variables nor the tracked values ever change. */
-    @EqualsAndHashCode.Exclude private final AtomicReference<GlobalCardinalityPropagation.Shape<T>> shape =
-            new AtomicReference<>();
+    /** The flow network's shape, derived from the counted variables and tracked values when this constraint is built. */
+    @EqualsAndHashCode.Exclude GlobalCardinalityPropagation.Shape<T> shape;
 
     private GlobalCardinalityPropagation.Shape<T> shape() {
-        GlobalCardinalityPropagation.Shape<T> built = shape.get();
-        if (built == null) {
-            built = GlobalCardinalityPropagation.Shape.of(countedVariables, new ArrayList<>(targets.keySet()));
-            shape.set(built);
-        }
-        return built;
+        return shape;
+    }
+
+    /** Derives {@link #shape} from this constraint's own fields, when it is built. */
+    private GlobalCardinalityPropagation.Shape<T> buildShape() {
+        return GlobalCardinalityPropagation.Shape.of(countedVariables, new ArrayList<>(targets.keySet()));
     }
 
     /**
@@ -266,10 +264,28 @@ public class GlobalCardinalityVariableConstraint<T> extends NaryConstraint
             this.countedVariables = Scope.byIndex(countedVariables);
             return self();
         }
+
+        /** Set only by {@link GlobalCardinalityVariableConstraintBuilderImpl#build}, from what the rest derives. */
+        private B shape(GlobalCardinalityPropagation.Shape<T> shape) {
+            this.shape = shape;
+            return self();
+        }
     }
 
     @Override
     public PropagationCost propagationCost(Map<Variable<?>, Domain<?>> domains) {
         return PropagationCost.CUBIC;
+    }
+
+    private static final class GlobalCardinalityVariableConstraintBuilderImpl<T>
+            extends GlobalCardinalityVariableConstraintBuilder<T, GlobalCardinalityVariableConstraint<T>, GlobalCardinalityVariableConstraintBuilderImpl<T>> {
+        /** Builds a draft to read the normalised fields from, derives what they determine, then builds. */
+        @Override
+        public GlobalCardinalityVariableConstraint<T> build() {
+            GlobalCardinalityVariableConstraintBuilder<T, ?, ?> builder = this;
+            GlobalCardinalityVariableConstraint<T> draft = new GlobalCardinalityVariableConstraint<>(this);
+            builder.shape(draft.buildShape());
+            return new GlobalCardinalityVariableConstraint<>(this);
+        }
     }
 }

@@ -23,7 +23,6 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Full reification: {@code indicator <-> body}.
@@ -45,18 +44,17 @@ import java.util.concurrent.atomic.AtomicReference;
 public class ReifiedConstraint extends NaryConstraint implements BinaryDecomposable, Propagatable {
     @NonNull private final Variable<Boolean> indicator;
     @Getter @NonNull private final Constraint body;
-    /** {@link #body}'s {@link Negatable#negation()} when that is {@link Propagatable}, built on first use. */
-    @EqualsAndHashCode.Exclude
-    private final AtomicReference<Optional<Propagatable>> negation = new AtomicReference<>();
+    /** {@link #body}'s {@link Negatable#negation()} when that is {@link Propagatable}, built with this constraint. */
+    @EqualsAndHashCode.Exclude Optional<Propagatable> negation;
 
     private Optional<Propagatable> negation() {
-        Optional<Propagatable> cached = negation.get();
-        if (cached == null) {
-            cached = body instanceof Negatable negatable && negatable.negation() instanceof Propagatable propagatable
-                    ? Optional.of(propagatable) : Optional.empty();
-            negation.set(cached);
-        }
-        return cached;
+        return negation;
+    }
+
+    /** Derives {@link #negation} from this constraint's own fields, when it is built. */
+    private Optional<Propagatable> buildNegation() {
+        return body instanceof Negatable negatable && negatable.negation() instanceof Propagatable propagatable
+                ? Optional.of(propagatable) : Optional.empty();
     }
 
     public static ReifiedConstraint of(@NonNull Variable<Boolean> indicator, @NonNull Constraint body) {
@@ -226,5 +224,26 @@ public class ReifiedConstraint extends NaryConstraint implements BinaryDecomposa
     public boolean isIdempotent() {
         return (!(body instanceof Propagatable propagatable) || propagatable.isIdempotent())
                 && negation().map(Propagatable::isIdempotent).orElse(true);
+    }
+
+    /** Hides the derived fields' setters: {@link ReifiedConstraintBuilderImpl#build} sets them. */
+    public abstract static class ReifiedConstraintBuilder<C extends ReifiedConstraint, B extends ReifiedConstraintBuilder<C, B>>
+            extends NaryConstraint.NaryConstraintBuilder<C, B> {
+        private B negation(Optional<Propagatable> negation) {
+            this.negation = negation;
+            return self();
+        }
+    }
+
+    private static final class ReifiedConstraintBuilderImpl
+            extends ReifiedConstraintBuilder<ReifiedConstraint, ReifiedConstraintBuilderImpl> {
+        /** Builds a draft to read the normalised fields from, derives what they determine, then builds. */
+        @Override
+        public ReifiedConstraint build() {
+            ReifiedConstraintBuilder<?, ?> builder = this;
+            ReifiedConstraint draft = new ReifiedConstraint(this);
+            builder.negation(draft.buildNegation());
+            return new ReifiedConstraint(this);
+        }
     }
 }

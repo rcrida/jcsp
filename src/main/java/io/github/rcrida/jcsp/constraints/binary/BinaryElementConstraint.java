@@ -10,7 +10,6 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * A binary constraint implementing array element access: {@code result = array[index]}.
@@ -27,9 +26,8 @@ import java.util.concurrent.atomic.AtomicReference;
 public class BinaryElementConstraint<T> extends BinaryConstraint<Integer, T> {
     @NonNull private final List<T> array;
 
-    /** Each value of {@link #array} and the 0-based indices it is at, built on first use; derived, so outside identity. */
-    @EqualsAndHashCode.Exclude
-    private final AtomicReference<Map<Object, int[]>> indicesOf = new AtomicReference<>();
+    /** Each value of {@link #array} and the 0-based indices it is at, derived when this constraint is built, so outside identity. */
+    @EqualsAndHashCode.Exclude Map<Object, int[]> indicesOf;
 
     public static <T> BinaryElementConstraint<T> of(@NonNull Variable<Integer> index,
                                                @NonNull Variable<T> result,
@@ -66,8 +64,11 @@ public class BinaryElementConstraint<T> extends BinaryConstraint<Integer, T> {
     }
 
     private Map<Object, int[]> indicesOf() {
-        Map<Object, int[]> existing = indicesOf.get();
-        if (existing != null) return existing;
+        return indicesOf;
+    }
+
+    /** Derives {@link #indicesOf} from this constraint's own fields, when it is built. */
+    private Map<Object, int[]> buildIndicesOf() {
         Map<Object, int[]> built = new HashMap<>();
         for (int i = 0; i < array.size(); i++) {
             int[] previous = built.get(array.get(i));
@@ -75,12 +76,32 @@ public class BinaryElementConstraint<T> extends BinaryConstraint<Integer, T> {
             extended[extended.length - 1] = i;
             built.put(array.get(i), extended);
         }
-        indicesOf.compareAndSet(null, built);
-        return indicesOf.get();
+        return built;
     }
 
     @Override
     public String getRelation() {
         return getRight() + " = " + array + "[" + getLeft() + "]";
+    }
+
+    /** Hides the derived fields' setters: {@link BinaryElementConstraintBuilderImpl#build} sets them. */
+    public abstract static class BinaryElementConstraintBuilder<T, C extends BinaryElementConstraint<T>, B extends BinaryElementConstraintBuilder<T, C, B>>
+            extends BinaryConstraint.BinaryConstraintBuilder<Integer, T, C, B> {
+        private B indicesOf(Map<Object, int[]> indicesOf) {
+            this.indicesOf = indicesOf;
+            return self();
+        }
+    }
+
+    private static final class BinaryElementConstraintBuilderImpl<T>
+            extends BinaryElementConstraintBuilder<T, BinaryElementConstraint<T>, BinaryElementConstraintBuilderImpl<T>> {
+        /** Builds a draft to read the normalised fields from, derives what they determine, then builds. */
+        @Override
+        public BinaryElementConstraint<T> build() {
+            BinaryElementConstraintBuilder<T, ?, ?> builder = this;
+            BinaryElementConstraint<T> draft = new BinaryElementConstraint<>(this);
+            builder.indicesOf(draft.buildIndicesOf());
+            return new BinaryElementConstraint<>(this);
+        }
     }
 }

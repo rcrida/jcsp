@@ -19,7 +19,6 @@ import java.util.Optional;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 /**
@@ -36,9 +35,8 @@ import java.util.stream.Collectors;
 @EqualsAndHashCode(callSuper = true)
 public class AndConstraint extends NaryConstraint implements Propagatable, Negatable {
     @Getter @NonNull private final Set<Constraint> conjuncts;
-    /** Each {@link Negatable} conjunct's {@link Propagatable} negation, built on first use. */
-    @EqualsAndHashCode.Exclude
-    private final AtomicReference<Map<Constraint, Propagatable>> conjunctNegations = new AtomicReference<>();
+    /** Each {@link Negatable} conjunct's {@link Propagatable} negation, built with this constraint. */
+    @EqualsAndHashCode.Exclude Map<Constraint, Propagatable> conjunctNegations;
 
     public static AndConstraint of(@NonNull Set<Constraint> conjuncts) {
         Set<Variable<?>> vars = conjuncts.stream()
@@ -93,18 +91,18 @@ public class AndConstraint extends NaryConstraint implements Propagatable, Negat
     }
 
     private Map<Constraint, Propagatable> conjunctNegations() {
-        Map<Constraint, Propagatable> cached = conjunctNegations.get();
-        if (cached == null) {
-            cached = new HashMap<>();
-            for (Constraint conjunct : conjuncts) {
-                if (conjunct instanceof Negatable negatable && negatable.negation() instanceof Propagatable negation) {
-                    cached.put(conjunct, negation);
-                }
+        return conjunctNegations;
+    }
+
+    /** Derives {@link #conjunctNegations} from this constraint's own fields, when it is built. */
+    private Map<Constraint, Propagatable> buildConjunctNegations() {
+        Map<Constraint, Propagatable> negations = new HashMap<>();
+        for (Constraint conjunct : conjuncts) {
+            if (conjunct instanceof Negatable negatable && negatable.negation() instanceof Propagatable negation) {
+                negations.put(conjunct, negation);
             }
-            cached = Map.copyOf(cached);
-            conjunctNegations.set(cached);
         }
-        return cached;
+        return Map.copyOf(negations);
     }
 
     /**
@@ -183,5 +181,26 @@ public class AndConstraint extends NaryConstraint implements Propagatable, Negat
     @Override
     public boolean isIdempotent() {
         return true;
+    }
+
+    /** Hides the derived fields' setters: {@link AndConstraintBuilderImpl#build} sets them. */
+    public abstract static class AndConstraintBuilder<C extends AndConstraint, B extends AndConstraintBuilder<C, B>>
+            extends NaryConstraint.NaryConstraintBuilder<C, B> {
+        private B conjunctNegations(Map<Constraint, Propagatable> conjunctNegations) {
+            this.conjunctNegations = conjunctNegations;
+            return self();
+        }
+    }
+
+    private static final class AndConstraintBuilderImpl
+            extends AndConstraintBuilder<AndConstraint, AndConstraintBuilderImpl> {
+        /** Builds a draft to read the normalised fields from, derives what they determine, then builds. */
+        @Override
+        public AndConstraint build() {
+            AndConstraintBuilder<?, ?> builder = this;
+            AndConstraint draft = new AndConstraint(this);
+            builder.conjunctNegations(draft.buildConjunctNegations());
+            return new AndConstraint(this);
+        }
     }
 }

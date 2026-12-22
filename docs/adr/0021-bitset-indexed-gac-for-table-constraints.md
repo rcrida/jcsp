@@ -91,6 +91,8 @@ on `propagate`'s internal representation.
 
 ## Consequences
 
+- Later: the index is built with the constraint rather than on first use, and is a plain final field
+  ([ADR-0096](0096-a-constraint-derives-what-it-needs-when-it-is-built.md)).
 - `NaryTuplesConstraint` gained a new `private final AtomicReference<...> supportIndex` field,
   excluded from `@EqualsAndHashCode` (a derived cache, not part of constraint identity — `tuples`
   itself already determines that) and invisible to the `@SuperBuilder`-generated builder (a field

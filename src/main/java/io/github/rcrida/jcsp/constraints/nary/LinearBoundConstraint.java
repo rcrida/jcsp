@@ -18,7 +18,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 /**
@@ -37,9 +36,8 @@ public class LinearBoundConstraint<N extends Number> extends NaryConstraint
     @Getter @NonNull private final Map<Variable<N>, N> coefficients;
     @Getter @NonNull private final Operator operator;
     @Getter @NonNull private final N bound;
-    /** The scope and its coefficients for {@link LinearBoundPropagation#propagateInt}, built on first use. */
-    @EqualsAndHashCode.Exclude
-    private final AtomicReference<LinearBoundPropagation.IntTerms<N>> intTerms = new AtomicReference<>();
+    /** The scope and its coefficients for {@link LinearBoundPropagation#propagateInt}, derived when this constraint is built. */
+    @EqualsAndHashCode.Exclude LinearBoundPropagation.IntTerms<N> intTerms;
 
     public static <N extends Number> LinearBoundConstraint<N> of(@NonNull Map<Variable<N>, N> coefficients,
                                                             @NonNull Operator operator,
@@ -83,17 +81,17 @@ public class LinearBoundConstraint<N extends Number> extends NaryConstraint
         return LinearBoundPropagation.propagateInt(intTerms(), bound.intValue(), operator, domains);
     }
 
-    @SuppressWarnings("unchecked")
     private LinearBoundPropagation.IntTerms<N> intTerms() {
-        LinearBoundPropagation.IntTerms<N> terms = intTerms.get();
-        if (terms == null) {
-            List<Variable<N>> vars = List.copyOf((Collection<Variable<N>>) (Collection<?>) getVariables());
-            int[] coeffs = new int[vars.size()];
-            for (int i = 0; i < vars.size(); i++) coeffs[i] = coefficients.get(vars.get(i)).intValue();
-            terms = new LinearBoundPropagation.IntTerms<>(vars, coeffs);
-            intTerms.set(terms);
-        }
-        return terms;
+        return intTerms;
+    }
+
+    /** Derives {@link #intTerms} from this constraint's own fields, when it is built. */
+    @SuppressWarnings("unchecked")
+    private LinearBoundPropagation.IntTerms<N> buildIntTerms() {
+        List<Variable<N>> vars = List.copyOf((Collection<Variable<N>>) (Collection<?>) getVariables());
+        int[] coeffs = new int[vars.size()];
+        for (int i = 0; i < vars.size(); i++) coeffs[i] = coefficients.get(vars.get(i)).intValue();
+        return new LinearBoundPropagation.IntTerms<>(vars, coeffs);
     }
 
     /** An integral bound under {@link Operator#EQ}, {@link Operator#LEQ} or {@link Operator#GEQ}, over enough terms to pay. */
@@ -216,6 +214,24 @@ public class LinearBoundConstraint<N extends Number> extends NaryConstraint
         public B coefficients(Map<Variable<N>, N> coefficients) {
             this.coefficients = Scope.byIndex(coefficients);
             return self();
+        }
+
+        /** Set only by {@link LinearBoundConstraintBuilderImpl#build}, from what the rest derives. */
+        private B intTerms(LinearBoundPropagation.IntTerms<N> intTerms) {
+            this.intTerms = intTerms;
+            return self();
+        }
+    }
+
+    private static final class LinearBoundConstraintBuilderImpl<N extends Number>
+            extends LinearBoundConstraintBuilder<N, LinearBoundConstraint<N>, LinearBoundConstraintBuilderImpl<N>> {
+        /** Builds a draft to read the normalised fields from, derives what they determine, then builds. */
+        @Override
+        public LinearBoundConstraint<N> build() {
+            LinearBoundConstraintBuilder<N, ?, ?> builder = this;
+            LinearBoundConstraint<N> draft = new LinearBoundConstraint<>(this);
+            builder.intTerms(draft.buildIntTerms());
+            return new LinearBoundConstraint<>(this);
         }
     }
 }

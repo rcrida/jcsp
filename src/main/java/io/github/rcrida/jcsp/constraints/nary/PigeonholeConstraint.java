@@ -19,7 +19,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
 
 import static io.github.rcrida.jcsp.constraints.nary.BitValues.bit;
 import static io.github.rcrida.jcsp.constraints.nary.BitValues.valueLike;
@@ -53,8 +52,7 @@ public class PigeonholeConstraint extends NaryConstraint implements Propagatable
     private final List<Set<Variable<?>>> holes;
 
     /** Derived from the pigeons and holes, so not part of equality. */
-    @EqualsAndHashCode.Exclude
-    private final AtomicReference<Layout> layout = new AtomicReference<>();
+    @EqualsAndHashCode.Exclude Layout layout;
 
     private record Layout(List<List<Variable<?>>> pigeonVariables, Map<Variable<?>, int[]> holesOf,
                           List<Variable<Integer>> choices, Map<Variable<?>, Integer> indexOf,
@@ -86,8 +84,11 @@ public class PigeonholeConstraint extends NaryConstraint implements Propagatable
     }
 
     private Layout layout() {
-        Layout existing = layout.get();
-        if (existing != null) return existing;
+        return layout;
+    }
+
+    /** Derives {@link #layout} from this constraint's own fields, when it is built. */
+    private Layout buildLayout() {
         Map<Variable<?>, List<Integer>> holesOf = new HashMap<>();
         for (int hole = 0; hole < holes.size(); hole++) {
             for (Variable<?> variable : holes.get(hole)) {
@@ -107,8 +108,7 @@ public class PigeonholeConstraint extends NaryConstraint implements Propagatable
             indexOf.put(choice, i);
         }
         AllDiffConstraint<Integer> distinct = AllDiffConstraint.<Integer>builder().variables(new LinkedHashSet<>(choices)).build();
-        layout.compareAndSet(null, new Layout(pigeonVariables, holeIndexes, choices, indexOf, distinct));
-        return layout.get();
+        return new Layout(pigeonVariables, holeIndexes, choices, indexOf, distinct);
     }
 
     @Override
@@ -186,5 +186,26 @@ public class PigeonholeConstraint extends NaryConstraint implements Propagatable
     @Override
     public String getRelation() {
         return "Pigeonhole[" + pigeons.size() + " pigeons, " + holes.size() + " holes]";
+    }
+
+    /** Hides the derived fields' setters: {@link PigeonholeConstraintBuilderImpl#build} sets them. */
+    public abstract static class PigeonholeConstraintBuilder<C extends PigeonholeConstraint, B extends PigeonholeConstraintBuilder<C, B>>
+            extends NaryConstraint.NaryConstraintBuilder<C, B> {
+        private B layout(Layout layout) {
+            this.layout = layout;
+            return self();
+        }
+    }
+
+    private static final class PigeonholeConstraintBuilderImpl
+            extends PigeonholeConstraintBuilder<PigeonholeConstraint, PigeonholeConstraintBuilderImpl> {
+        /** Builds a draft to read the normalised fields from, derives what they determine, then builds. */
+        @Override
+        public PigeonholeConstraint build() {
+            PigeonholeConstraintBuilder<?, ?> builder = this;
+            PigeonholeConstraint draft = new PigeonholeConstraint(this);
+            builder.layout(draft.buildLayout());
+            return new PigeonholeConstraint(this);
+        }
     }
 }

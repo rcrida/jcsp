@@ -157,3 +157,4 @@ section instead.
 | [0093](0093-indices-count-from-zero.md) | Indices count from zero | Accepted |
 | [0094](0094-credit-both-the-decision-and-the-constraint-that-failed.md) | Credit both the decision and the constraint that failed | Accepted |
 | [0095](0095-inverse-runs-a-matching-over-its-permutation.md) | Inverse runs a matching over its permutation | Accepted |
+| [0096](0096-a-constraint-derives-what-it-needs-when-it-is-built.md) | A constraint derives what it needs when it is built | Accepted |

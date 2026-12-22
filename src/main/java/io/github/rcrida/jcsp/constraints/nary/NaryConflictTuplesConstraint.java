@@ -18,7 +18,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 /**
@@ -68,8 +67,7 @@ public class NaryConflictTuplesConstraint extends NaryConstraint implements Prop
      * NaryTuplesConstraint}'s own field Javadoc for why this shape rather than STR2's mutable
      * current-tuple list, and docs/adr/0021 for the decision.
      */
-    @EqualsAndHashCode.Exclude
-    private final AtomicReference<ConflictIndex> conflictIndex = new AtomicReference<>();
+    @EqualsAndHashCode.Exclude ConflictIndex conflictIndex;
 
     /**
      * The inverted index above, with the constraint's variables fixed in an array and {@code byValue}
@@ -82,10 +80,7 @@ public class NaryConflictTuplesConstraint extends NaryConstraint implements Prop
     }
 
     private ConflictIndex conflictIndex() {
-        ConflictIndex existing = conflictIndex.get();
-        if (existing != null) return existing;
-        conflictIndex.compareAndSet(null, buildConflictIndex());
-        return conflictIndex.get();
+        return conflictIndex;
     }
 
     @SuppressWarnings("unchecked")
@@ -230,5 +225,26 @@ public class NaryConflictTuplesConstraint extends NaryConstraint implements Prop
     @Override
     public boolean isIdempotent() {
         return true;
+    }
+
+    /** Hides the derived fields' setters: {@link NaryConflictTuplesConstraintBuilderImpl#build} sets them. */
+    public abstract static class NaryConflictTuplesConstraintBuilder<C extends NaryConflictTuplesConstraint, B extends NaryConflictTuplesConstraintBuilder<C, B>>
+            extends NaryConstraint.NaryConstraintBuilder<C, B> {
+        private B conflictIndex(ConflictIndex conflictIndex) {
+            this.conflictIndex = conflictIndex;
+            return self();
+        }
+    }
+
+    private static final class NaryConflictTuplesConstraintBuilderImpl
+            extends NaryConflictTuplesConstraintBuilder<NaryConflictTuplesConstraint, NaryConflictTuplesConstraintBuilderImpl> {
+        /** Builds a draft to read the normalised fields from, derives what they determine, then builds. */
+        @Override
+        public NaryConflictTuplesConstraint build() {
+            NaryConflictTuplesConstraintBuilder<?, ?> builder = this;
+            NaryConflictTuplesConstraint draft = new NaryConflictTuplesConstraint(this);
+            builder.conflictIndex(draft.buildConflictIndex());
+            return new NaryConflictTuplesConstraint(this);
+        }
     }
 }

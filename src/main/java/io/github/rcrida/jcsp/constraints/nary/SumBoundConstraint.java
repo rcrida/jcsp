@@ -17,7 +17,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 /**
@@ -33,9 +32,8 @@ public class SumBoundConstraint<N extends Number> extends UniformNaryConstraint<
         implements IncrementalPropagatable<LinearBoundState> {
     @Getter @NonNull private final N bound;
     @Getter @NonNull private final Operator operator;
-    /** The scope and its unit coefficients for {@link LinearBoundPropagation#propagateInt}, built on first use. */
-    @EqualsAndHashCode.Exclude
-    private final AtomicReference<LinearBoundPropagation.IntTerms<N>> intTerms = new AtomicReference<>();
+    /** The scope and its unit coefficients for {@link LinearBoundPropagation#propagateInt}, derived when this constraint is built. */
+    @EqualsAndHashCode.Exclude LinearBoundPropagation.IntTerms<N> intTerms = unitTerms(getVariables());
 
     public static <N extends Number> SumBoundConstraint<N> of(@NonNull Set<Variable<N>> variables,
                                                          @NonNull Operator operator,
@@ -98,17 +96,17 @@ public class SumBoundConstraint<N extends Number> extends UniformNaryConstraint<
         return LinearBoundPropagation.propagateInt(intTerms(), bound.intValue(), operator, domains);
     }
 
-    @SuppressWarnings({"unchecked"})
     private LinearBoundPropagation.IntTerms<N> intTerms() {
-        LinearBoundPropagation.IntTerms<N> terms = intTerms.get();
-        if (terms == null) {
-            List<Variable<N>> vars = List.copyOf((Collection<Variable<N>>) (Collection<?>) getVariables());
-            int[] coeffs = new int[vars.size()];
-            Arrays.fill(coeffs, 1);
-            terms = new LinearBoundPropagation.IntTerms<>(vars, coeffs);
-            intTerms.set(terms);
-        }
-        return terms;
+        return intTerms;
+    }
+
+    /** Every variable of {@code scope} with coefficient 1. */
+    @SuppressWarnings("unchecked")
+    private static <N extends Number> LinearBoundPropagation.IntTerms<N> unitTerms(Collection<? extends Variable<?>> scope) {
+        List<Variable<N>> vars = List.copyOf((Collection<Variable<N>>) (Collection<?>) scope);
+        int[] coeffs = new int[vars.size()];
+        Arrays.fill(coeffs, 1);
+        return new LinearBoundPropagation.IntTerms<>(vars, coeffs);
     }
 
     /** An integral bound under {@link Operator#EQ}, {@link Operator#LEQ} or {@link Operator#GEQ}, over enough terms to pay. */

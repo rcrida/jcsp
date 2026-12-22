@@ -17,7 +17,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
 
 import static io.github.rcrida.jcsp.constraints.nary.BitValues.bit;
 import static io.github.rcrida.jcsp.constraints.nary.BitValues.valueLike;
@@ -56,9 +55,8 @@ public class ParitySystemConstraint extends NaryConstraint implements Propagatab
     @Getter
     private final List<Row> rows;
 
-    /** The rows as bit matrix, built on first use; derived from {@link #rows}, so not part of equality. */
-    @EqualsAndHashCode.Exclude
-    private final AtomicReference<Layout> layout = new AtomicReference<>();
+    /** The rows as bit matrix, built with this constraint; derived from {@link #rows}, so not part of equality. */
+    @EqualsAndHashCode.Exclude Layout layout;
 
     private record Layout(Variable<?>[] columns, long[][] rowBits, int[] parities) {
     }
@@ -71,8 +69,11 @@ public class ParitySystemConstraint extends NaryConstraint implements Propagatab
     }
 
     private Layout layout() {
-        Layout existing = layout.get();
-        if (existing != null) return existing;
+        return layout;
+    }
+
+    /** Derives {@link #layout} from this constraint's own fields, when it is built. */
+    private Layout buildLayout() {
         Variable<?>[] columns = getVariables().toArray(new Variable<?>[0]);
         Map<Variable<?>, Integer> columnOf = new HashMap<>();
         for (int i = 0; i < columns.length; i++) columnOf.put(columns[i], i);
@@ -86,8 +87,7 @@ public class ParitySystemConstraint extends NaryConstraint implements Propagatab
                 rowBits[r][column >>> 6] |= 1L << column;
             }
         }
-        layout.compareAndSet(null, new Layout(columns, rowBits, parities));
-        return layout.get();
+        return new Layout(columns, rowBits, parities);
     }
 
     @Override
@@ -197,5 +197,26 @@ public class ParitySystemConstraint extends NaryConstraint implements Propagatab
     @Override
     public PropagationCost propagationCost(Map<Variable<?>, Domain<?>> domains) {
         return PropagationCost.CUBIC;
+    }
+
+    /** Hides the derived fields' setters: {@link ParitySystemConstraintBuilderImpl#build} sets them. */
+    public abstract static class ParitySystemConstraintBuilder<C extends ParitySystemConstraint, B extends ParitySystemConstraintBuilder<C, B>>
+            extends NaryConstraint.NaryConstraintBuilder<C, B> {
+        private B layout(Layout layout) {
+            this.layout = layout;
+            return self();
+        }
+    }
+
+    private static final class ParitySystemConstraintBuilderImpl
+            extends ParitySystemConstraintBuilder<ParitySystemConstraint, ParitySystemConstraintBuilderImpl> {
+        /** Builds a draft to read the normalised fields from, derives what they determine, then builds. */
+        @Override
+        public ParitySystemConstraint build() {
+            ParitySystemConstraintBuilder<?, ?> builder = this;
+            ParitySystemConstraint draft = new ParitySystemConstraint(this);
+            builder.layout(draft.buildLayout());
+            return new ParitySystemConstraint(this);
+        }
     }
 }
