@@ -156,3 +156,4 @@ section instead.
 | [0092](0092-branch-and-bound-records-restart-nogoods.md) | Branch-and-bound records restart nogoods, and propagates them | Accepted |
 | [0093](0093-indices-count-from-zero.md) | Indices count from zero | Accepted |
 | [0094](0094-credit-both-the-decision-and-the-constraint-that-failed.md) | Credit both the decision and the constraint that failed | Accepted |
+| [0095](0095-inverse-runs-a-matching-over-its-permutation.md) | Inverse runs a matching over its permutation | Accepted |

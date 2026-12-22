@@ -312,6 +312,118 @@ public class InverseConstraintTest {
     }
 
     @Test
+    void propagate_aHallSetChannellingMisses_isPrunedByTheMatching() {
+        // f0 and f1 must take 0 and 1 between them, so f2 is 2. Channelling alone keeps 0 and 1 in
+        // f2, since invf[0] and invf[1] still hold 2.
+        var domains = Map.<Variable<?>, Domain<?>>of(
+                f0, NumericDiscreteDomain.of(0, 1), f1, NumericDiscreteDomain.of(0, 1), f2, domain012(),
+                g0, domain012(), g1, domain012(), g2, domain012());
+
+        var result = constraint.propagate(domains).orElseThrow();
+
+        assertThat(result.get(f2)).isEqualTo(NumericDiscreteDomain.of(2));
+        assertThat(result.get(g0)).isEqualTo(NumericDiscreteDomain.of(0, 1));
+        assertThat(result.get(g1)).isEqualTo(NumericDiscreteDomain.of(0, 1));
+        assertThat(result.get(g2)).isEqualTo(NumericDiscreteDomain.of(2));
+        assertThat(constraint.propagate(merged(domains, result))).contains(Map.of());
+    }
+
+    @Test
+    void propagate_noPermutationLeft_isInfeasibleThoughChannellingEmptiesNothing_andExplainedByTheHallSet() {
+        // Three f's share {0, 1}; every value still has a supporting position, so neither channelling
+        // pass empties a domain, but no permutation exists.
+        Variable<Integer> a0 = F.create("a0"), a1 = F.create("a1"), a2 = F.create("a2"), a3 = F.create("a3");
+        Variable<Integer> b0 = F.create("b0"), b1 = F.create("b1"), b2 = F.create("b2"), b3 = F.create("b3");
+        var inverse = InverseConstraint.of(List.of(a0, a1, a2, a3), List.of(b0, b1, b2, b3));
+        var all = IntRangeDomain.of(0, 3);
+        var domains = Map.<Variable<?>, Domain<?>>of(
+                a0, NumericDiscreteDomain.of(0, 1), a1, NumericDiscreteDomain.of(0, 1),
+                a2, NumericDiscreteDomain.of(0, 1), a3, NumericDiscreteDomain.of(2, 3),
+                b0, all, b1, all, b2, all, b3, all);
+
+        assertThat(inverse.propagate(domains)).isEmpty();
+        assertThat(inverse.explainInfeasible(domains)).hasValueSatisfying(nogood ->
+                assertThat(nogood.getVariables()).containsExactlyInAnyOrder(a0, a1, a2));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void propagate_keepsEveryValueSomeSolutionUses_exactlyThoseOverTwoArrays_andIsThenAtItsFixpoint() {
+        var random = new java.util.Random(20261222);
+        for (int trial = 0; trial < 2000; trial++) {
+            int n = 2 + random.nextInt(3);
+            boolean oneList = random.nextBoolean();
+            var factory = new Variable.Factory();
+            List<Variable<Integer>> fs = new java.util.ArrayList<>(), gs = new java.util.ArrayList<>();
+            for (int i = 0; i < n; i++) fs.add(factory.create("f" + i));
+            for (int i = 0; i < n; i++) gs.add(oneList ? fs.get(i) : factory.create("g" + i));
+            var inverse = InverseConstraint.of(fs, gs);
+            Map<Variable<?>, Domain<?>> domains = new java.util.HashMap<>();
+            for (var v : inverse.getVariables()) {
+                List<Integer> values = new java.util.ArrayList<>();
+                for (int k = 0; k < n; k++) if (random.nextInt(3) > 0) values.add(k);
+                if (values.isEmpty()) values.add(random.nextInt(n));
+                domains.put(v, NumericDiscreteDomain.of(values.toArray(Integer[]::new)));
+            }
+
+            // Every value some solution uses, by brute force over the permutations of f.
+            Map<Variable<?>, java.util.Set<Integer>> supported = new java.util.HashMap<>();
+            permutations(n, perm -> {
+                Map<Variable<?>, Integer> values = new java.util.HashMap<>();
+                for (int i = 0; i < n; i++) {
+                    if (values.merge(fs.get(i), perm[i], (x, y) -> x.equals(y) ? x : -1) == -1) return;
+                    if (values.merge(gs.get(perm[i]), i, (x, y) -> x.equals(y) ? x : -1) == -1) return;
+                }
+                for (var e : values.entrySet()) if (!domains.get(e.getKey()).contains(e.getValue())) return;
+                values.forEach((v, value) -> supported.computeIfAbsent(v, k -> new java.util.HashSet<>()).add(value));
+            });
+
+            var result = inverse.propagate(domains);
+            if (result.isEmpty()) {
+                assertThat(supported).as("trial %d, %s failed over %s", trial, inverse, domains).isEmpty();
+                continue;
+            }
+            assertThat(supported.isEmpty() && !oneList).as("trial %d, %s over %s", trial, inverse, domains).isFalse();
+            var after = merged(domains, result.get());
+            for (var v : inverse.getVariables()) {
+                var kept = assertThat(((DiscreteDomain<Integer>) after.get(v)).toList())
+                        .as("trial %d, %s of %s over %s", trial, v, inverse, domains);
+                // One list is an involution, which a matching over f can't tell from any permutation.
+                if (oneList) kept.containsAll(supported.getOrDefault(v, java.util.Set.of()));
+                else kept.containsExactlyInAnyOrderElementsOf(supported.get(v));
+            }
+            assertThat(inverse.propagate(after)).as("trial %d, fixpoint", trial).contains(Map.of());
+        }
+    }
+
+    /** Calls {@code each} with every permutation of {@code 0..n-1}. */
+    private static void permutations(int n, java.util.function.Consumer<int[]> each) {
+        int[] perm = new int[n];
+        boolean[] used = new boolean[n];
+        permute(0, perm, used, each);
+    }
+
+    private static void permute(int depth, int[] perm, boolean[] used, java.util.function.Consumer<int[]> each) {
+        if (depth == perm.length) {
+            each.accept(perm);
+            return;
+        }
+        for (int v = 0; v < perm.length; v++) {
+            if (used[v]) continue;
+            used[v] = true;
+            perm[depth] = v;
+            permute(depth + 1, perm, used, each);
+            used[v] = false;
+        }
+    }
+
+    private static Map<Variable<?>, Domain<?>> merged(Map<Variable<?>, Domain<?>> base, Map<Variable<?>, Domain<?>> updates) {
+        var all = new java.util.HashMap<>(base);
+        all.putAll(updates);
+        return all;
+    }
+
+    @Test
     void isIdempotent_whenTheArraysAreOneListOrShareNoVariable() {
         assertThat(InverseConstraint.of(List.of(f0, f1, f2), List.of(f0, f1, f2)).isIdempotent()).isTrue();
         assertThat(InverseConstraint.of(List.of(f0, f1, f2), List.of(g0, g1, g2)).isIdempotent()).isTrue();

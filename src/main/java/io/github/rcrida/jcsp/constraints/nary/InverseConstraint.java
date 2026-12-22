@@ -13,10 +13,12 @@ import org.jspecify.annotations.NonNull;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Enforces that two arrays of integer variables are mutual inverses:
@@ -25,12 +27,21 @@ import java.util.Set;
  * Both arrays must have the same length {@code n}. A value outside {@code {0..n-1}} names no
  * position, so it satisfies nothing and propagation removes it. Equivalent to MiniZinc's {@code inverse(f, invf)} over 0-based
  * arrays, and to XCSP3's two-array {@code channel} with its default {@code startIndex} of 0.
+ * <p>
+ * Every solution makes {@code f} a permutation, so {@link #propagate} also runs an {@link
+ * AllDiffConstraint} over {@code f}. Over two arrays that share no variable its matching keeps
+ * exactly the pairs {@code (i, j)} some solution uses, which is generalised arc consistency on both,
+ * since {@code f[i] == j} and {@code invf[j] == i} are one pair. Over one list, an involution, it is
+ * sound but not exact: a permutation need not be its own inverse.
  */
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true)
 public class InverseConstraint extends NaryConstraint implements Propagatable {
     @NonNull private final List<Variable<Integer>> f;
     @NonNull private final List<Variable<Integer>> invf;
+    /** The {@link AllDiffConstraint} over {@link #f}, built on first use and kept for its matching hint. */
+    @EqualsAndHashCode.Exclude
+    private final AtomicReference<AllDiffConstraint<Integer>> permutation = new AtomicReference<>();
 
     public static InverseConstraint of(@NonNull List<Variable<Integer>> f,
                                        @NonNull List<Variable<Integer>> invf) {
@@ -130,16 +141,41 @@ public class InverseConstraint extends NaryConstraint implements Propagatable {
         return PassOutcome.FEASIBLE;
     }
 
+    private AllDiffConstraint<Integer> permutation() {
+        AllDiffConstraint<Integer> cached = permutation.get();
+        if (cached == null) {
+            cached = AllDiffConstraint.<Integer>builder().variables(new LinkedHashSet<>(f)).build();
+            permutation.set(cached);
+        }
+        return cached;
+    }
+
     /**
-     * Arc consistency between the two arrays: {@code j ∈ dom(f[i]) ↔ i ∈ dom(invf[j])}.
-     * Runs two passes — first pruning invf based on f domains, then pruning f based on the
-     * (possibly updated) invf domains.
+     * Pass 3: the values of {@code f} no permutation uses go, by {@link AllDiffConstraint}'s
+     * matching over the channelled domains, and {@link #invfPruningPass} mirrors them into {@code
+     * invf}. False when no permutation is left.
+     */
+    private boolean matchingPass(Map<Variable<?>, Domain<?>> domains, Map<Variable<?>, Domain<?>> updated) {
+        Optional<Map<Variable<?>, Domain<?>>> matched = permutation().propagate(DomainOverlay.of(domains, updated));
+        if (matched.isEmpty()) return false;
+        if (matched.get().isEmpty()) return true;
+        updated.putAll(matched.get());
+        // Every invf[j] keeps the i its matched f[i] takes, so mirroring never empties a domain.
+        invfPruningPass(domains, updated);
+        return true;
+    }
+
+    /**
+     * The two channelling passes make {@code j ∈ dom(f[i]) ↔ i ∈ dom(invf[j])}, first pruning invf
+     * by f's domains and then f by invf's, and {@link #matchingPass} then keeps only the pairs some
+     * permutation uses: generalised arc consistency when the arrays share no variable.
      */
     @Override
     public Optional<Map<Variable<?>, Domain<?>>> propagate(@NonNull Map<Variable<?>, Domain<?>> domains) {
         Map<Variable<?>, Domain<?>> updated = new HashMap<>();
         if (invfPruningPass(domains, updated).infeasible()) return Optional.empty();
         if (fPruningPass(domains, updated).infeasible()) return Optional.empty();
+        if (!matchingPass(domains, updated)) return Optional.empty();
         return Optional.of(updated);
     }
 
@@ -169,7 +205,9 @@ public class InverseConstraint extends NaryConstraint implements Propagatable {
         if (pass1.infeasible()) return GroundNogoodConstraint.fromReason(pass1.reason());
         PassOutcome pass2 = fPruningPass(domains, updated);
         if (pass2.infeasible()) return GroundNogoodConstraint.fromReason(pass2.reason());
-        return Optional.empty();
+        // Pass 3 fails only when f has no permutation left, which the AllDiff over f explains alone:
+        // every solution of this constraint is one of that AllDiff's.
+        return permutation().explainInfeasible(DomainOverlay.of(domains, updated));
     }
 
     @Override
@@ -184,9 +222,9 @@ public class InverseConstraint extends NaryConstraint implements Propagatable {
 
     /**
      * {@inheritDoc} A value the second pass prunes from one array has already lost its counterpart
-     * in the other, provided the arrays are the same list or share no variable: a variable in both
-     * at different positions can lose, in the first pass, the support a value checked before it
-     * relied on.
+     * in the other, and the matching keeps a pair exactly when it keeps its mirror, provided the
+     * arrays are the same list or share no variable: a variable in both at different positions can
+     * lose, in the first pass, the support a value checked before it relied on.
      */
     @Override
     public boolean isIdempotent() {
