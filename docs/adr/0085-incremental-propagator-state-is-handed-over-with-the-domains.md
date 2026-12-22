@@ -63,6 +63,16 @@ Quick and perf tiers, 74 instances under `-XX:hashCode=2`: the same answer, node
 - Another constraint becomes incremental by implementing `IncrementalPropagatable`; nothing else changes.
 - `GlobalCardinalityConstraint` and `GlobalCardinalityVariableConstraint` keep their flow network's candidate rows
   and last flow ([ADR-0016](0016-flow-based-gac-for-global-cardinality-constraint.md)).
+- `AllDiffConstraint` keeps its variable/value graph and last matching, and `InverseConstraint` keeps the state of
+  the `AllDiffConstraint` over its permutation. A changed variable's row is only dropped, and rebuilt when a matching
+  needs it, since about half of all calls end at the check that no Hall set can exist. Before, the last matching was
+  a hint on the constraint itself. On the 97 instances of the quick and perf tiers and the gap tier's timed ones,
+  with rows still rebuilt eagerly, the 81 finished node-identical, 329.7s → 324.1s (Dominoes −24%, Pentominoes −10%),
+  and the 16 bound by the limit found the same objectives; Pyramid-07-500 was 37% slower, which dropping rows instead
+  removed. `TilingRythmicCanons1-table-21-mini_c25` is 8% slower: about a quarter of its
+  constraints' first uses in a run find no state carried, as the search root carries none for a constraint its first
+  nodes don't wake, and start from no matching where the hint had one. Reading every such state when a run starts
+  didn't recover it.
 - `PropagatorStates` drops a propagator's states filed under an older key once a run files any under a newer one, so
   replacing branch-and-bound's objective cut does not accumulate stale states.
 

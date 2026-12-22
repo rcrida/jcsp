@@ -379,6 +379,14 @@ public class InverseConstraintTest {
             });
 
             var result = inverse.propagate(domains);
+            // From a state read over every value and propagated once, brought up to date variable by
+            // variable, so its matching starts from a stale one: the same result.
+            Map<Variable<?>, Domain<?>> wide = new java.util.HashMap<>();
+            for (var v : inverse.getVariables()) wide.put(v, IntRangeDomain.of(0, n - 1));
+            var state = inverse.initialState(wide);
+            inverse.propagateFrom(wide, state);
+            for (var v : inverse.getVariables()) inverse.update(state, v, domains);
+            assertThat(inverse.propagateFrom(domains, state)).as("trial %d, from a state", trial).isEqualTo(result);
             if (result.isEmpty()) {
                 assertThat(supported).as("trial %d, %s failed over %s", trial, inverse, domains).isEmpty();
                 continue;

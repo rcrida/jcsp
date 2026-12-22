@@ -286,21 +286,27 @@ public class AllDiffConstraintTest {
     void explainInfeasible_doesNotDependOnEarlierMatchings() {
         // Two Hall violations, {a,b,c} over {1,2} and {d,e,f} over {3,4}, interleaved so that which
         // one is cited depends on which variable a matching leaves exposed first. A fresh matching
-        // leaves c exposed; one seeded from the primed singletons below matches a, b, e and f, and
+        // leaves c exposed; one started from the primed singletons below matches a, b, e and f, and
         // leaves d exposed first.
         Variable<Integer> a = F.create("eh_a"), d = F.create("eh_d"), b = F.create("eh_b"),
                 e = F.create("eh_e"), c = F.create("eh_c"), f = F.create("eh_f");
         Set<Variable<Integer>> order = new LinkedHashSet<>(List.of(a, d, b, e, c, f));
         var fresh = AllDiffConstraint.<Integer>builder().variables(order).build();
         var primed = AllDiffConstraint.<Integer>builder().variables(order).build();
-        assertThat(primed.propagate(Map.of(
+        Map<Variable<?>, Domain<?>> wide = new HashMap<>();
+        order.forEach(v -> wide.put(v, IntRangeDomain.of(1, 6)));
+        var state = primed.initialState(wide);
+        Map<Variable<?>, Domain<?>> singletons = Map.of(
                 a, IntRangeDomain.of(1, 1), d, IntRangeDomain.of(5, 5), b, IntRangeDomain.of(2, 2),
-                e, IntRangeDomain.of(3, 3), c, IntRangeDomain.of(6, 6), f, IntRangeDomain.of(4, 4)))).isPresent();
+                e, IntRangeDomain.of(3, 3), c, IntRangeDomain.of(6, 6), f, IntRangeDomain.of(4, 4));
+        order.forEach(v -> primed.update(state, v, singletons));
+        assertThat(primed.propagateFrom(singletons, state)).isPresent();
         Map<Variable<?>, Domain<?>> infeasible = Map.of(
                 a, IntRangeDomain.of(1, 2), b, IntRangeDomain.of(1, 2), c, IntRangeDomain.of(1, 2),
                 d, IntRangeDomain.of(3, 4), e, IntRangeDomain.of(3, 4), f, IntRangeDomain.of(3, 4));
+        order.forEach(v -> primed.update(state, v, infeasible));
         assertThat(fresh.propagate(infeasible)).isEmpty();
-        assertThat(primed.propagate(infeasible)).isEmpty();
+        assertThat(primed.propagateFrom(infeasible, state)).isEmpty();
 
         var expected = RangeNogoodConstraint.of(Map.of(
                 a, IntervalDomain.of(1, 2), b, IntervalDomain.of(1, 2), c, IntervalDomain.of(1, 2)));
@@ -321,9 +327,10 @@ public class AllDiffConstraintTest {
     }
 
     /**
-     * Each propagation starts from the matching the last one found, and Régin's pruning keeps exactly
-     * the values in some maximum matching, so a constraint carrying a stale matching from earlier
-     * calls must prune exactly as a fresh one does -- feasible or not.
+     * Each propagation starts from the matching in its state, and Régin's pruning keeps exactly the
+     * values in some maximum matching, so a state carrying a stale matching from earlier calls, and
+     * brought up to date variable by variable, must prune exactly as a fresh one does -- feasible
+     * or not.
      */
     @Test
     void propagate_givesTheSameResultWhicheverMatchingItStartsFrom() {
@@ -332,6 +339,9 @@ public class AllDiffConstraintTest {
         List<Variable<Integer>> vars = new ArrayList<>();
         for (int i = 0; i < 5; i++) vars.add(factory.create("a" + i));
         AllDiffConstraint<Integer> warm = AllDiffConstraint.<Integer>builder().variables(Set.copyOf(vars)).build();
+        Map<Variable<?>, Domain<?>> full = new HashMap<>();
+        vars.forEach(v -> full.put(v, IntRangeDomain.of(1, 7)));
+        var state = warm.initialState(full);
         int infeasible = 0;
         for (int trial = 0; trial < 400; trial++) {
             Map<Variable<?>, Domain<?>> domains = new HashMap<>();
@@ -346,7 +356,8 @@ public class AllDiffConstraintTest {
             AllDiffConstraint<Integer> cold = AllDiffConstraint.<Integer>builder().variables(Set.copyOf(vars)).build();
             var expected = cold.propagate(domains);
             if (expected.isEmpty()) infeasible++;
-            assertThat(warm.propagate(domains)).as("trial %d %s", trial, domains).isEqualTo(expected);
+            vars.forEach(v -> warm.update(state, v, domains));
+            assertThat(warm.propagateFrom(domains, state)).as("trial %d %s", trial, domains).isEqualTo(expected);
         }
         assertThat(infeasible).isPositive();
     }
@@ -360,9 +371,15 @@ public class AllDiffConstraintTest {
         var longs = AllDiffConstraint.<Long>builder().variables(Set.of(l1, l2, l3)).build();
         var spread = AllDiffConstraint.<Integer>builder().variables(Set.of(i1, i2, i3)).build();
 
-        assertThat(longs.propagate(Map.of(l1, NumericDiscreteDomain.of(1L, 2L), l2, NumericDiscreteDomain.of(1L, 2L),
-                l3, NumericDiscreteDomain.of(1L, 2L, 3L))).orElseThrow())
-                .isEqualTo(Map.of(l3, NumericDiscreteDomain.of(3L)));
+        Map<Variable<?>, Domain<?>> longDomains = Map.of(l1, NumericDiscreteDomain.of(1L, 2L),
+                l2, NumericDiscreteDomain.of(1L, 2L), l3, NumericDiscreteDomain.of(1L, 2L, 3L));
+        assertThat(longs.propagate(longDomains).orElseThrow()).isEqualTo(Map.of(l3, NumericDiscreteDomain.of(3L)));
+        // A state read from wider domains finds its values by hash when brought up to date.
+        var state = longs.initialState(Map.of(l1, NumericDiscreteDomain.of(1L, 2L, 3L),
+                l2, NumericDiscreteDomain.of(1L, 2L, 3L), l3, NumericDiscreteDomain.of(1L, 2L, 3L)));
+        longs.update(state, l1, longDomains);
+        longs.update(state, l2, longDomains);
+        assertThat(longs.propagateFrom(longDomains, state)).isEqualTo(longs.propagate(longDomains));
         assertThat(spread.propagate(Map.of(i1, NumericDiscreteDomain.of(0, 1000), i2, NumericDiscreteDomain.of(0, 1000),
                 i3, NumericDiscreteDomain.of(0, 1000, 5000))).orElseThrow())
                 .isEqualTo(Map.of(i3, NumericDiscreteDomain.of(5000)));

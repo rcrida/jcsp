@@ -4,6 +4,7 @@ import io.github.rcrida.jcsp.constraints.PropagationCost;
 import java.util.Map;
 import lombok.experimental.SuperBuilder;
 import lombok.val;
+import io.github.rcrida.jcsp.constraints.IncrementalPropagatable;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.BinaryDecomposable;
 import io.github.rcrida.jcsp.constraints.binary.BinaryConstraint;
@@ -11,13 +12,13 @@ import io.github.rcrida.jcsp.constraints.binary.BinaryNotEqualsConstraint;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.NumericDomain;
+import io.github.rcrida.jcsp.domains.PropagatorState;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import java.util.LinkedHashSet;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
 
 /**
@@ -29,23 +30,46 @@ import java.util.stream.IntStream;
  * - For two assigned values, the constraint is satisfied if the values are different.
  * - For three or more assigned values, the constraint ensures all values are unique.
  * <p>
- * This implementation is thread-safe: its only mutable state is {@link #lastMatching}, a hint
- * published whole through an {@link AtomicReference}.
+ * Its propagation keeps a {@link MatchingState}: the variable/value graph, rebuilt only for the
+ * variables that changed, and the last maximum matching, which the next one starts from.
  */
 @SuperBuilder
-public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Propagatable, BinaryDecomposable {
-    /** An empty matching, to start from when there is no hint. */
-    private static final Object[] NO_MATCHING = new Object[0];
+public class AllDiffConstraint<T> extends UniformNaryConstraint<T>
+        implements IncrementalPropagatable<AllDiffConstraint.MatchingState>, BinaryDecomposable {
 
     /**
-     * The value each variable had in the last maximum matching {@link #propagate} found, by
-     * position in {@link #getVariables()}, or {@code null} where it had none: the next {@link
-     * #propagate} starts from it, since a search node narrows only a few domains. Only a hint --
-     * {@link #propagate} keeps exactly the values in some maximum matching, whichever one is found --
-     * so a stale or racing snapshot costs time, never correctness. {@link #explainInfeasible} does
-     * not use it: the subset it cites depends on which matching is found.
+     * The variable/value graph of one set of domains and a maximum matching in it, kept between
+     * calls. Values are numbered once, from the domains the state was first read from; later domains
+     * are subsets of those, so every value they hold is already numbered. Rows and the matching are
+     * replaced, never changed in place, so a copy shares them.
      */
-    private final AtomicReference<Object[]> lastMatching = new AtomicReference<>(NO_MATCHING);
+    public static final class MatchingState implements PropagatorState {
+        /** The scope, in the order every array of this state follows, and each variable's position in it. */
+        private final List<? extends Variable<?>> vars;
+        private final Map<Variable<?>, Integer> positions;
+        private final ValueIndex values;
+        /**
+         * Per variable, by position in the scope, the numbers of the values its domain holds, or
+         * {@code null} once the domain has changed: a row is rebuilt only when a matching needs it.
+         */
+        private final int[] @Nullable [] rows;
+        /** Per variable, the number of the value it was matched to, or {@code -1}. */
+        private int[] matching;
+
+        private MatchingState(List<? extends Variable<?>> vars, Map<Variable<?>, Integer> positions,
+                              ValueIndex values, int[][] rows, int[] matching) {
+            this.vars = vars;
+            this.positions = positions;
+            this.values = values;
+            this.rows = rows;
+            this.matching = matching;
+        }
+
+        @Override
+        public MatchingState copy() {
+            return new MatchingState(vars, positions, values, rows.clone(), matching);
+        }
+    }
 
     @Override
     protected boolean isSatisfiedByValues(@NonNull Collection<T> values) {
@@ -204,33 +228,65 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
     private record ScopeDomains<T>(List<Variable<T>> vars, DiscreteDomain<T>[] doms) {}
 
     @SuppressWarnings("unchecked")
-    private ScopeDomains<T> scopeDomains(Map<Variable<?>, Domain<?>> domains) {
-        List<Variable<T>> vars = new ArrayList<>((Set<Variable<T>>) (Set<?>) getVariables());
+    private ScopeDomains<T> scopeDomains(Map<Variable<?>, Domain<?>> domains, MatchingState state) {
+        List<Variable<T>> vars = (List<Variable<T>>) state.vars;
         DiscreteDomain<T>[] doms = new DiscreteDomain[vars.size()];
         for (int i = 0; i < doms.length; i++) doms[i] = (DiscreteDomain<T>) domains.get(vars.get(i));
         return new ScopeDomains<>(vars, doms);
     }
 
+    /** {@code domains}' graph, read from every variable, and no matching yet. */
+    @Override
+    @SuppressWarnings("unchecked")
+    public MatchingState initialState(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        List<Variable<T>> vars = List.copyOf((Set<Variable<T>>) (Set<?>) getVariables());
+        Map<Variable<?>, Integer> positions = HashMap.newHashMap(vars.size());
+        for (int i = 0; i < vars.size(); i++) positions.put(vars.get(i), i);
+        DiscreteDomain<T>[] doms = new DiscreteDomain[vars.size()];
+        for (int i = 0; i < doms.length; i++) doms[i] = (DiscreteDomain<T>) domains.get(vars.get(i));
+        ValueIndex values = ValueIndex.over(doms);
+        int[][] rows = new int[doms.length][];
+        int[] matching = new int[doms.length];
+        for (int i = 0; i < doms.length; i++) {
+            Collection<T> domain = doms[i].asCollection();
+            int[] row = new int[domain.size()];
+            int k = 0;
+            for (T value : domain) row[k++] = values.add(value);
+            rows[i] = row;
+            matching[i] = -1;
+        }
+        return new MatchingState(vars, positions, values, rows, matching);
+    }
+
     /**
-     * A maximum matching over {@code scope}'s domains. {@code seeded} starts it from, and records it
-     * as, {@link #lastMatching}; unseeded, it depends on the domains alone and leaves that hint as
-     * it was.
+     * Drops {@code variable}'s row, which the next matching rebuilds: about half of all calls end
+     * at {@link #admitsNoHallSet} and need no row at all.
+     */
+    @Override
+    public void update(@NonNull MatchingState state, @NonNull Variable<?> variable,
+                       @NonNull Map<Variable<?>, Domain<?>> domains) {
+        state.rows[state.positions.get(variable)] = null;
+    }
+
+    /**
+     * A maximum matching in {@code state}'s graph, which describes {@code scope}'s domains, starting
+     * from {@code state}'s last matching where it still holds.
      */
     @SuppressWarnings("unchecked")
-    private MatchingResult computeMatching(ScopeDomains<T> scope, boolean seeded) {
+    private MatchingResult computeMatching(ScopeDomains<T> scope, MatchingState state) {
         List<Variable<T>> vars = scope.vars();
         DiscreteDomain<T>[] doms = scope.doms();
         int n = vars.size();
-        ValueIndex valueIndex = ValueIndex.over(doms);
-        int[][] varAdj = new int[n][];
+        int[][] varAdj = state.rows;
         for (int i = 0; i < n; i++) {
-            Collection<T> values = doms[i].asCollection();
-            int[] adjacent = new int[values.size()];
+            if (varAdj[i] != null) continue;
+            Collection<T> domain = doms[i].asCollection();
+            int[] row = new int[domain.size()];
             int k = 0;
-            for (T value : values) adjacent[k++] = valueIndex.add(value);
-            varAdj[i] = adjacent;
+            for (T value : domain) row[k++] = state.values.indexOf(value);
+            varAdj[i] = row;
         }
-        List<Object> valueList = valueIndex.values;
+        List<Object> valueList = state.values.values;
         int m = valueList.size();
 
         int[] matchVar = new int[n];
@@ -238,15 +294,14 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
         Arrays.fill(matchVar, -1);
         Arrays.fill(matchVal, -1);
 
-        // Seeded, start from the last matching where it still holds; then a free value greedily, and
-        // only then search for augmenting paths: from a near-maximum matching few roots are left.
+        // Start from the last matching where it still holds; then a free value greedily, and only
+        // then search for augmenting paths: from a near-maximum matching few roots are left.
         int matchingSize = 0;
-        Object[] previous = seeded ? lastMatching.get() : NO_MATCHING;
-        for (int i = 0; i < n && i < previous.length; i++) {
-            // The domain still holds the value, so the index has numbered it; and a snapshot is
-            // injective, so no earlier variable has claimed it yet.
-            if (previous[i] != null && doms[i].contains(previous[i])) {
-                int j = valueIndex.indexOf(previous[i]);
+        int[] previous = state.matching;
+        for (int i = 0; i < n; i++) {
+            // A matching is injective, so no earlier variable has claimed the value yet.
+            int j = previous[i];
+            if (j != -1 && doms[i].contains(valueList.get(j))) {
                 matchVar[i] = j;
                 matchVal[j] = i;
                 matchingSize++;
@@ -268,13 +323,7 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
             if (matchVar[i] == -1 && path.augment(i, varAdj, matchVar, matchVal)) matchingSize++;
         }
 
-        if (seeded) {
-            Object[] matched = new Object[n];
-            for (int i = 0; i < n; i++) {
-                if (matchVar[i] != -1) matched[i] = valueList.get(matchVar[i]);
-            }
-            lastMatching.set(matched);
-        }
+        state.matching = matchVar;
         return new MatchingResult((List<Variable<?>>) (List<?>) vars, valueList, varAdj, matchVar, matchVal, matchingSize);
     }
 
@@ -287,9 +336,17 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
     @Override
     @SuppressWarnings("unchecked")
     public Optional<Map<Variable<?>, Domain<?>>> propagate(@NonNull Map<Variable<?>, Domain<?>> domains) {
-        ScopeDomains<T> scope = scopeDomains(domains);
+        return propagateFrom(domains, initialState(domains));
+    }
+
+    /** {@link #propagate}, from the graph and last matching kept in {@code state}. */
+    @Override
+    @SuppressWarnings("unchecked")
+    public Optional<Map<Variable<?>, Domain<?>>> propagateFrom(@NonNull Map<Variable<?>, Domain<?>> domains,
+                                                                @NonNull MatchingState state) {
+        ScopeDomains<T> scope = scopeDomains(domains, state);
         if (admitsNoHallSet(scope.doms())) return Optional.of(Map.of());
-        MatchingResult matching = computeMatching(scope, true);
+        MatchingResult matching = computeMatching(scope, state);
         List<Variable<?>> vars = matching.vars();
         List<Object> valueList = matching.valueList();
         int[][] varAdj = matching.varAdj();
@@ -409,13 +466,14 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T> implements Pr
     /**
      * Finds the Hall-violating variable subset via {@link #hallViolatingVars}, or
      * {@link Optional#empty()} if the matching is already perfect (no violation): the subset
-     * {@link #explainInfeasible} cites, as a ground or a range reason. Its matching is unseeded, so
-     * the subset depends on {@code domains} alone.
+     * {@link #explainInfeasible} cites, as a ground or a range reason. Its matching starts from a
+     * fresh state, so the subset depends on {@code domains} alone.
      */
     private Optional<List<Variable<?>>> findHallViolatingSubset(Map<Variable<?>, Domain<?>> domains) {
-        // Unseeded: the subset grows from whichever variable the matching leaves exposed, so a
-        // seeded matching would let the explanation depend on what this constraint saw before.
-        MatchingResult matching = computeMatching(scopeDomains(domains), false);
+        // A fresh state: the subset grows from whichever variable the matching leaves exposed, so a
+        // kept matching would let the explanation depend on what this constraint saw before.
+        MatchingState state = initialState(domains);
+        MatchingResult matching = computeMatching(scopeDomains(domains, state), state);
         int n = matching.vars().size();
         if (matching.matchingSize() >= n) return Optional.empty();
 

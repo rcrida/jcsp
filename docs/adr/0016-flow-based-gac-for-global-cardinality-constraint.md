@@ -98,5 +98,5 @@ else `RangeNogoodConstraint#fromCurrentBounds`).
   unchanged; against a fresh flow on every call, `BinPacking-mdd-n1c1w4a` went from 16.6s to 11.7s,
   `BinPacking-tab-n1c1w4a` from 12.3s to 9.1s and `SolitaireBattleship-15-15-7-3_c22` from 10.6s to
   9.5s. A first version kept the last placements on the constraint instead, as `AllDiffConstraint`
-  keeps its matching; it got 13.5s, 9.8s and 10.4s, since it neither followed the search tree nor
+  then kept its matching; it got 13.5s, 9.8s and 10.4s, since it neither followed the search tree nor
   saved rebuilding the candidates.

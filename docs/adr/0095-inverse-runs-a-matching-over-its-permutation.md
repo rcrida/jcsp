@@ -35,7 +35,8 @@ on, but a model need not post one, and `Blackhole-04-3-00` doesn't.
 **Following ADR-0074, which rejected the same matching for `CircuitConstraint`.** There it ran
 after cheap passes that already did most of the work, on models whose difficulty lay elsewhere, and
 it rebuilt its matching from scratch on every call. `AllDiffConstraint` now starts from its last
-matching (`lastMatching`), and here the pass is the only Hall reasoning the model has.
+matching, kept in its state ([ADR-0085](0085-incremental-propagator-state-is-handed-over-with-the-domains.md)),
+which `InverseConstraint` keeps as its own; and here the pass is the only Hall reasoning the model has.
 
 ## Consequences
 

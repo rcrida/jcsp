@@ -3,6 +3,7 @@ package io.github.rcrida.jcsp.constraints.nary;
 import io.github.rcrida.jcsp.constraints.PropagationCost;
 import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.domains.DomainOverlay;
+import io.github.rcrida.jcsp.constraints.IncrementalPropagatable;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
@@ -36,10 +37,11 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true)
-public class InverseConstraint extends NaryConstraint implements Propagatable {
+public class InverseConstraint extends NaryConstraint
+        implements IncrementalPropagatable<AllDiffConstraint.MatchingState> {
     @NonNull private final List<Variable<Integer>> f;
     @NonNull private final List<Variable<Integer>> invf;
-    /** The {@link AllDiffConstraint} over {@link #f}, built on first use and kept for its matching hint. */
+    /** The {@link AllDiffConstraint} over {@link #f}, built on first use; its state is this constraint's. */
     @EqualsAndHashCode.Exclude
     private final AtomicReference<AllDiffConstraint<Integer>> permutation = new AtomicReference<>();
 
@@ -155,8 +157,11 @@ public class InverseConstraint extends NaryConstraint implements Propagatable {
      * matching over the channelled domains, and {@link #invfPruningPass} mirrors them into {@code
      * invf}. False when no permutation is left.
      */
-    private boolean matchingPass(Map<Variable<?>, Domain<?>> domains, Map<Variable<?>, Domain<?>> updated) {
-        Optional<Map<Variable<?>, Domain<?>>> matched = permutation().propagate(DomainOverlay.of(domains, updated));
+    private boolean matchingPass(Map<Variable<?>, Domain<?>> domains, Map<Variable<?>, Domain<?>> updated,
+                                 AllDiffConstraint.MatchingState state) {
+        Map<Variable<?>, Domain<?>> channelled = DomainOverlay.of(domains, updated);
+        for (Variable<?> variable : updated.keySet()) update(state, variable, channelled);
+        Optional<Map<Variable<?>, Domain<?>>> matched = permutation().propagateFrom(channelled, state);
         if (matched.isEmpty()) return false;
         if (matched.get().isEmpty()) return true;
         updated.putAll(matched.get());
@@ -172,11 +177,32 @@ public class InverseConstraint extends NaryConstraint implements Propagatable {
      */
     @Override
     public Optional<Map<Variable<?>, Domain<?>>> propagate(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        return propagateFrom(domains, initialState(domains));
+    }
+
+    /** {@link #propagate}, with the matching pass kept in {@code state}: its permutation's. */
+    @Override
+    public Optional<Map<Variable<?>, Domain<?>>> propagateFrom(@NonNull Map<Variable<?>, Domain<?>> domains,
+                                                                AllDiffConstraint.@NonNull MatchingState state) {
         Map<Variable<?>, Domain<?>> updated = new HashMap<>();
         if (invfPruningPass(domains, updated).infeasible()) return Optional.empty();
         if (fPruningPass(domains, updated).infeasible()) return Optional.empty();
-        if (!matchingPass(domains, updated)) return Optional.empty();
+        if (!matchingPass(domains, updated, state)) return Optional.empty();
         return Optional.of(updated);
+    }
+
+    /** The state of the {@link AllDiffConstraint} over {@link #f}. */
+    @Override
+    public AllDiffConstraint.MatchingState initialState(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        return permutation().initialState(domains);
+    }
+
+    /** Brings the permutation's state up to date with {@code variable}, when it is one of {@link #f}. */
+    @Override
+    public void update(AllDiffConstraint.@NonNull MatchingState state, @NonNull Variable<?> variable,
+                       @NonNull Map<Variable<?>, Domain<?>> domains) {
+        AllDiffConstraint<Integer> permutation = permutation();
+        if (permutation.getVariables().contains(variable)) permutation.update(state, variable, domains);
     }
 
     /**
