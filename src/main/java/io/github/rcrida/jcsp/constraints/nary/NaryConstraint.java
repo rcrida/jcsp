@@ -49,7 +49,7 @@ public abstract class NaryConstraint implements Constraint {
      * {@code @Singular} does not support a {@link SequencedSet} field.
      */
     public abstract static class NaryConstraintBuilder<C extends NaryConstraint, B extends NaryConstraintBuilder<C, B>> {
-        private ArrayList<Variable<?>> variables;
+        @NonFinal private ArrayList<Variable<?>> variables;
 
         public B variable(@NonNull Variable<?> variable) {
             scope().add(variable);

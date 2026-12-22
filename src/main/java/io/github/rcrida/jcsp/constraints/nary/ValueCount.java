@@ -1,5 +1,7 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import lombok.experimental.NonFinal;
+
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.PropagatorState;
 import io.github.rcrida.jcsp.variables.Variable;
@@ -37,8 +39,8 @@ public final class ValueCount {
     /** Each counted variable's class, and how many are in each. */
     public static final class State implements PropagatorState {
         private final byte[] classes;
-        private int definite;
-        private int possible;
+        @NonFinal private int definite;
+        @NonFinal private int possible;
 
         private State(byte[] classes, int definite, int possible) {
             this.classes = classes;

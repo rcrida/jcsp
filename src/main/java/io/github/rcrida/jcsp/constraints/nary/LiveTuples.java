@@ -1,5 +1,7 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import lombok.experimental.PackagePrivate;
+
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.PropagatorState;
 
@@ -10,8 +12,8 @@ import io.github.rcrida.jcsp.domains.PropagatorState;
  * {@link TupleSupportIndex}.
  */
 public final class LiveTuples implements PropagatorState {
-    final long[] live;
-    final Domain<?>[] seen;
+    @PackagePrivate final long[] live;
+    @PackagePrivate final Domain<?>[] seen;
 
     LiveTuples(long[] live, Domain<?>[] seen) {
         this.live = live;

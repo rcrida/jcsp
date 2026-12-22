@@ -28,7 +28,7 @@ public class AssignmentVariableConsistencyConstraint extends SymmetricBinaryCons
      * shared variable instead of a single neighbour value agreeing on all of them. That is weaker
      * than the arc consistency a tree needs to be backtrack-free, and the search thrashed.
      */
-    @Singular @NonNull Set<Variable<?>> cliqueVariables;
+    @Singular @NonNull final Set<Variable<?>> cliqueVariables;
 
     @Override
     public boolean isSatisfiedBy(@NonNull Valuation leftValue, @NonNull Valuation rightValue) {

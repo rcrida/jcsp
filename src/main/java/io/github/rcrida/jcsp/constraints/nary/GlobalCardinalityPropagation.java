@@ -1,5 +1,7 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import lombok.experimental.NonFinal;
+
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.PropagatorState;
@@ -70,7 +72,7 @@ final class GlobalCardinalityPropagation {
      */
     public static final class FlowState implements PropagatorState {
         private final int[][] rows;
-        private int @Nullable [] placements;
+        @NonFinal private int @Nullable [] placements;
 
         private FlowState(int[][] rows, int @Nullable [] placements) {
             this.rows = rows;
@@ -128,7 +130,7 @@ final class GlobalCardinalityPropagation {
         private final int n;
         private final int[] edgeTo;
         private final int[] capacity;
-        private int edgeCount;
+        @NonFinal private int edgeCount;
         /**
          * Per-node incident edge indices as plain {@code int[]} rows with their own lengths, rather
          * than {@code List<List<Integer>>}. Every enqueue and every adjacency step in
@@ -147,7 +149,7 @@ final class GlobalCardinalityPropagation {
         private final int[] parentEdge;
         /** Per node, the {@link #epoch} of the last sweep that reached it. */
         private final int[] visitedAt;
-        private int epoch;
+        @NonFinal private int epoch;
 
         MaxFlow(int n, int maxEdges) {
             this.n = n;

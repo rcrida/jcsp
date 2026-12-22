@@ -1,5 +1,7 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import lombok.experimental.NonFinal;
+
 import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
@@ -115,8 +117,8 @@ final class BinaryTableSupport {
         /** {@code bitOf[value - min]}: the value's bit, or {@code -1} for one the table never uses. */
         private final int[] bitOf;
         private final int bits;
-        private long[][] partners = new long[0][];
-        private int[] residue = new int[0];
+        @NonFinal private long[][] partners = new long[0][];
+        @NonFinal private int[] residue = new int[0];
 
         private Side(int min, int[] bitOf, int bits) {
             this.min = min;

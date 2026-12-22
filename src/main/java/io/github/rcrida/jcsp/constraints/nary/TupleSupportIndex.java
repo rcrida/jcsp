@@ -1,5 +1,8 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import lombok.experimental.NonFinal;
+import lombok.experimental.PackagePrivate;
+
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.variables.Variable;
@@ -38,8 +41,8 @@ final class TupleSupportIndex {
      * threads sharing the index may overwrite it freely.
      */
     static final class Support {
-        final long[] bits;
-        private int residue;
+        @PackagePrivate final long[] bits;
+        @NonFinal private int residue;
 
         Support(int words) {
             bits = new long[words];
@@ -87,12 +90,12 @@ final class TupleSupportIndex {
     /** Builds {@link #cells}: only a table whose violation is tested needs them. */
     private final Supplier<Object[][]> cellsSource;
     /** Each tuple's cells by position, {@code null} where starred; built on {@link #noneLive}'s first call. */
-    private volatile Object @Nullable [][] cells;
+    @lombok.experimental.NonFinal private volatile Object @Nullable [][] cells;
     /**
      * A tuple {@link #noneLive} last found live, tried first because it usually still is. Only a
      * hint, so threads sharing the index may overwrite it freely.
      */
-    private int liveResidue;
+    @NonFinal private int liveResidue;
 
     private TupleSupportIndex(Variable<?>[] variables, Column[] columns, int words, Supplier<Object[][]> cellsSource) {
         this.variables = variables;

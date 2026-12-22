@@ -1,5 +1,9 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import lombok.experimental.PackagePrivate;
+
+import lombok.experimental.NonFinal;
+
 import io.github.rcrida.jcsp.domains.PropagatorState;
 
 /**
@@ -8,16 +12,16 @@ import io.github.rcrida.jcsp.domains.PropagatorState;
  * date one term at a time.
  */
 public final class LinearBoundState implements PropagatorState {
-    final int[] minContribs;
-    final int[] maxContribs;
+    @PackagePrivate final int[] minContribs;
+    @PackagePrivate final int[] maxContribs;
     /** Per term, whether its coefficient is not {@code ±1} or its domain has a gap. */
-    final boolean[] irregularTerms;
-    long totalMin;
-    long totalMax;
+    @PackagePrivate final boolean[] irregularTerms;
+    @PackagePrivate @NonFinal long totalMin;
+    @PackagePrivate @NonFinal long totalMax;
     /** At least every term's span, its greatest less its least contribution: exact when read afresh. */
-    long maxSpan;
+    @PackagePrivate @NonFinal long maxSpan;
     /** How many of {@link #irregularTerms} are set. */
-    int irregular;
+    @PackagePrivate @NonFinal int irregular;
 
     LinearBoundState(int terms) {
         minContribs = new int[terms];

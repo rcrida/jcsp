@@ -1,5 +1,7 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import lombok.experimental.NonFinal;
+
 import io.github.rcrida.jcsp.constraints.PropagationCost;
 import java.util.Map;
 import lombok.experimental.SuperBuilder;
@@ -54,7 +56,7 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T>
          */
         private final int[] @Nullable [] rows;
         /** Per variable, the number of the value it was matched to, or {@code -1}. */
-        private int[] matching;
+        @NonFinal private int[] matching;
 
         private MatchingState(List<? extends Variable<?>> vars, Map<Variable<?>, Integer> positions,
                               ValueIndex values, int[][] rows, int[] matching) {
@@ -521,7 +523,7 @@ public class AllDiffConstraint<T> extends UniformNaryConstraint<T>
         private final int[] values;
         /** Per value, the stamp of the last search that visited it. */
         private final int[] visitedAt;
-        private int stamp;
+        @NonFinal private int stamp;
 
         AugmentingPath(int variableCount, int valueCount) {
             variables = new int[variableCount];
