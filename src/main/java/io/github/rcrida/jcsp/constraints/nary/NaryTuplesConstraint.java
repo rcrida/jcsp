@@ -40,20 +40,10 @@ public class NaryTuplesConstraint extends NaryConstraint implements IncrementalP
     @Getter @Singular Set<Valuation> tuples;
 
     /**
-     * Lazily-built, immutable {@link TupleSupportIndex} of {@link #tuples}. Computed once
-     * per constraint instance (a pure function of the immutable {@link #tuples} field) and read-only
-     * thereafter, so it's safe to share across concurrently-executing search threads (e.g. {@link
-     * RaceLocalSolver} runs multiple local-search strategies over the
-     * same constraint objects in parallel) with no synchronization beyond the initial
-     * compare-and-set -- unlike classic STR2 (Lecoutre 2011), which relies on a mutable
-     * "current tuple list" restored via search-backtracking hooks, a shape that doesn't fit this
-     * codebase's stateless {@code propagate(domains) -> domains} contract or its concurrent-solving
-     * usage. Excluded from {@code equals}/{@code hashCode} (mirrors {@link #tuples} itself already
-     * determining constraint identity) and from the {@code @SuperBuilder}-generated builder, since a
-     * field with a direct initializer and no {@code @Builder.Default} is a Lombok-builder-invisible
-     * derived field, not a settable one -- exactly what's wanted here (every instance starts with its
-     * own fresh, empty cache). The live tuples a fixpoint keeps between calls are a {@link LiveTuples}
-     * state handed over with the domains instead.
+     * The {@link TupleSupportIndex} of {@link #tuples}, built with this constraint and shared by
+     * concurrent solves (e.g. {@link RaceLocalSolver}'s strategies): immutable but for its residues,
+     * hints any solve may overwrite. The live tuples a fixpoint keeps between calls are a {@link
+     * LiveTuples} state handed over with the domains instead.
      */
     @EqualsAndHashCode.Exclude TupleSupportIndex supportIndex;
 
@@ -77,7 +67,7 @@ public class NaryTuplesConstraint extends NaryConstraint implements IncrementalP
     }
 
     private TupleSupportIndex buildSupportIndex() {
-        return TupleSupportIndex.of(getVariables(), tuples, (tuple, variable) -> tuple.getValue(variable).orElseThrow());
+        return TupleSupportIndex.of(getVariables(), tuples, Valuation::getValueOrNull);
     }
 
     public static NaryTuplesConstraint of(@NonNull Set<? extends Valuation> tuples) {

@@ -54,6 +54,26 @@ A constraint changes nothing after construction.
   WarOrPeace, PegSolitaireTable, Pentominoes, Slant, ItemsetMining, RotatingRostering, Rlfap) the
   answers and node counts were unchanged and times were equal or slightly better: Spot5-mini-0054
   16.8s → 16.3s, from reading a field instead of an `AtomicReference`.
-- `TupleSupportIndex` and `BinaryTableSupport` still keep residues, and `TupleSupportIndex` builds its
-  cells on first use. Neither is a `Constraint`, so the rule does not see them; their fields say
-  `@NonFinal`.
+- One exception stands: the residues of `TupleSupportIndex` and `BinaryTableSupport`, the word where
+  each value last found support and the tuple last found live. Each is a hint, only ever where a
+  search starts, so a stale or raced one costs time and never an answer. Neither class is a
+  `Constraint`, so the rule does not see them; their fields say `@NonFinal`. The cells
+  `TupleSupportIndex#noneLive` tests that tuple by are read through the table's own tuples, built
+  with it, rather than a row array built on first use; Slant's node rate was unchanged.
+
+## Residues in the propagator state: measured and rejected
+
+Moving the residues into the tables' `IncrementalPropagatable` state, with reified and implication
+constraints carrying their body's state, kept every answer and node count, but cost throughput:
+
+- A hint pays only when every call updates the same one. Copied into each node's state, each copy
+  drifts on its own, and a state that is not carried (a restart's root, a subproblem's) starts again
+  from nothing. Slant-07, whose reified tables test violation through the tuple last found live,
+  explored 0.5–0.9M nodes in 60s against 2.1–2.4M.
+- Sharing the hints between copies instead recovered most of that (1.7M), but only if two- and
+  three-variable tables keep a state, and handing thousands of states over at every node cost more
+  than the tables' own work: Takuzu-mini-120 +55%, Spot5-mini-0054 +25%, PegSolitaireTable +10%,
+  with `PropagatorStates#handOver` and `DomainMap#withAll` taking a fifth of Takuzu's samples. That
+  bookkeeping is why small tables never kept a state.
+- Without hints at all, value residues are worth 0.5% over the table-heavy instances (Pentominoes-05-24
+  9%), and the tuple last found live about half of Slant-07's node rate.

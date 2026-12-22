@@ -17,7 +17,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Supplier;
 
 /**
  * Generalised arc consistency for a table, shared by {@link NaryTuplesConstraint} and
@@ -33,6 +32,12 @@ final class TupleSupportIndex {
     @FunctionalInterface
     interface Cells<T> {
         @Nullable Object cell(T tuple, Variable<?> variable);
+    }
+
+    /** A tuple's cell at the variable at a position, or {@code null} where the tuple is starred. */
+    @FunctionalInterface
+    private interface TupleCells {
+        @Nullable Object cell(int tuple, int position);
     }
 
     /**
@@ -87,21 +92,20 @@ final class TupleSupportIndex {
     private final Map<Variable<?>, Integer> positions = new IdentityHashMap<>();
     private final Column[] columns;
     private final int words;
-    /** Builds {@link #cells}: only a table whose violation is tested needs them. */
-    private final Supplier<Object[][]> cellsSource;
-    /** Each tuple's cells by position, {@code null} where starred; built on {@link #noneLive}'s first call. */
-    @lombok.experimental.NonFinal private volatile Object @Nullable [][] cells;
+    /** Reads a tuple's cell, for {@link #noneLive}'s test of the tuple it last found live. */
+    private final TupleCells cells;
     /**
      * A tuple {@link #noneLive} last found live, tried first because it usually still is. Only a
-     * hint, so threads sharing the index may overwrite it freely.
+     * hint, so threads sharing the index may overwrite it freely; kept here rather than in a state
+     * because it pays only when shared by every call (ADR-0096).
      */
     @NonFinal private int liveResidue;
 
-    private TupleSupportIndex(Variable<?>[] variables, Column[] columns, int words, Supplier<Object[][]> cellsSource) {
+    private TupleSupportIndex(Variable<?>[] variables, Column[] columns, int words, TupleCells cells) {
         this.variables = variables;
         this.columns = columns;
         this.words = words;
-        this.cellsSource = cellsSource;
+        this.cells = cells;
         for (int position = 0; position < variables.length; position++) positions.put(variables[position], position);
     }
 
@@ -113,8 +117,10 @@ final class TupleSupportIndex {
         List<Map<Object, Support>> byValue = new ArrayList<>(variables.length);
         Support[] starred = new Support[variables.length];
         for (int k = 0; k < variables.length; k++) byValue.add(new LinkedHashMap<>());
+        // Tuple t is the t-th in this list, which is the bit it sets.
+        List<T> numbered = List.copyOf(tuples);
         int position = 0;
-        for (T tuple : tuples) {
+        for (T tuple : numbered) {
             for (int k = 0; k < variables.length; k++) {
                 Object value = cells.cell(tuple, variables[k]);
                 Support support = value == null
@@ -126,18 +132,8 @@ final class TupleSupportIndex {
         }
         Column[] columns = new Column[variables.length];
         for (int k = 0; k < variables.length; k++) columns[k] = column(byValue.get(k), starred[k]);
-        // Read again in the same order, so row t is the tuple numbered t above.
-        Supplier<Object[][]> cellsSource = () -> {
-            Object[][] rows = new Object[tuples.size()][];
-            int t = 0;
-            for (T tuple : tuples) {
-                Object[] row = new Object[variables.length];
-                for (int k = 0; k < variables.length; k++) row[k] = cells.cell(tuple, variables[k]);
-                rows[t++] = row;
-            }
-            return rows;
-        };
-        return new TupleSupportIndex(variables, columns, words, cellsSource);
+        return new TupleSupportIndex(variables, columns, words,
+                (tuple, k) -> cells.cell(numbered.get(tuple), variables[k]));
     }
 
     private static Column column(Map<Object, Support> byValue, @Nullable Support starred) {
@@ -185,8 +181,7 @@ final class TupleSupportIndex {
      * variable that leaves none, and one of them kept for the next call.
      */
     boolean noneLive(@NonNull Map<Variable<?>, Domain<?>> domains) {
-        Object[][] rows = cells();
-        if (isLive(rows[liveResidue], domains)) return false;
+        if (isLive(liveResidue, domains)) return false;
         long[] live = new long[words];
         for (int position = 0; position < variables.length; position++) {
             if (!restrict(live, position == 0, position, (DiscreteDomain<?>) domains.get(variables[position]), null)) {
@@ -199,16 +194,10 @@ final class TupleSupportIndex {
         return false;
     }
 
-    private Object[][] cells() {
-        Object[][] rows = cells;
-        if (rows == null) cells = rows = cellsSource.get();
-        return rows;
-    }
-
-    /** Whether each of {@code row}'s cells is starred or still in its variable's domain. */
-    private boolean isLive(Object[] row, Map<Variable<?>, Domain<?>> domains) {
-        for (int position = 0; position < row.length; position++) {
-            Object cell = row[position];
+    /** Whether each of {@code tuple}'s cells is starred or still in its variable's domain. */
+    private boolean isLive(int tuple, Map<Variable<?>, Domain<?>> domains) {
+        for (int position = 0; position < variables.length; position++) {
+            Object cell = cells.cell(tuple, position);
             if (cell != null && !domains.get(variables[position]).contains(cell)) return false;
         }
         return true;
