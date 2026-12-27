@@ -285,11 +285,12 @@ class OrderedConstraintTest {
     }
 
     @Test
-    void explainInfeasible_strict_allSingleton_citesEveryVariable() {
+    void explainInfeasible_strict_allSingleton_citesTheStretchThatFails() {
+        // v2 < v3 fails on its own, whatever v1 and v4 hold.
         var result = lt.explainInfeasible(Map.of(
                 v1, IntRangeDomain.of(1, 1), v2, IntRangeDomain.of(2, 2),
                 v3, IntRangeDomain.of(2, 2), v4, IntRangeDomain.of(3, 3)));
-        assertThat(result).hasValueSatisfying(nogood -> assertThat(nogood.getVariables()).containsExactlyInAnyOrder(v1, v2, v3, v4));
+        assertThat(result).hasValueSatisfying(nogood -> assertThat(nogood.getVariables()).containsExactlyInAnyOrder(v2, v3));
     }
 
     @Test

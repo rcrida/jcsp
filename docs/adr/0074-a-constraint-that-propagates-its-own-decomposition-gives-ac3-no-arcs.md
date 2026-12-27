@@ -98,3 +98,10 @@ rather than quadratically many, is no longer AC3's either. The corpora's one `al
 each of 100 nodes a group of m variables under `allEqual` (5 colours, seeds 1-5), the total solve
 went from 21.7s to 9.0s at m=20 and from 58.1s to 16.9s at m=40, each node 15-58% cheaper on every
 run long enough to time; node counts moved both ways, from 20x fewer to 24x more.
+
+`IncreasingConstraint` followed, once its chain pass became GAC: each position's bound is now snapped
+to a value its domain holds before the next position reads it, where it used to carry the raw bound
+past a hole, which left a second call something to prune. Over three or more distinct variables its
+n-1 `<=` arcs are no longer AC3's; a chain repeating a variable keeps them, since one pass is not GAC
+there. On the 13 corpus instances with an `<ordered>` constraint, nodes and times were unchanged:
+their chains have no holes to snap past, and n-1 arcs cost AC3 little.

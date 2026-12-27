@@ -1,6 +1,7 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
 import io.github.rcrida.jcsp.constraints.ComparableBounds;
+import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.domains.BoundedDomain;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
@@ -12,63 +13,112 @@ import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 /**
- * Shared bounds-consistency computation for {@link IncreasingConstraint}/{@link DecreasingConstraint},
- * generic over any {@code T extends Comparable<T>} — matching those constraints' own type bound
- * rather than narrowing to {@link Number} the way {@link io.github.rcrida.jcsp.constraints.binary.BinaryComparatorConstraint} does. A
- * non-decreasing chain {@code v[0] <= v[1] <= ... <= v[n-1]} is fully bounds-consistent by
- * computing, independently, a running maximum of minimums left-to-right (transitivity means each
- * {@code v[i].min} must be at least every earlier variable's min) and a running minimum of maximums
- * right-to-left (the dual, for maxes) — one pass each direction, rather than iterating the pairwise
- * decomposition to a fixpoint. {@link DecreasingConstraint} reduces to the same computation over its
- * reversed variable list, since {@code v[0] >= v[1] >= ... >= v[n-1]} holds iff the reverse is
- * non-decreasing.
+ * Propagation shared by {@link IncreasingConstraint}, {@link DecreasingConstraint} and {@link
+ * OrderedConstraint}, over a chain {@code v[0] <= v[1] <= ... <= v[n-1]} (or {@code <}), generic over
+ * any {@code T extends Comparable<T>}. A decreasing chain is the same computation over its reverse.
  * <p>
- * Per-position min/max/narrow are delegated to {@link ComparableBounds} (works uniformly over
- * {@link NumericDomain}, both {@link BoundedDomain} and discrete numeric domains like {@link
- * io.github.rcrida.jcsp.domains.IntRangeDomain}, and any other {@link DiscreteDomain} via natural
- * ordering and value deletion), so an ordering over non-numeric {@link Comparable} types (e.g.
- * {@link String} or enum variables) gets real propagation too, not just numeric chains. This
- * class's own contribution is purely the two-pass running floor/ceiling computation over a chain.
+ * One pass left to right gives each position the smallest value of its domain at or above (above,
+ * when strict) the previous position's; one pass right to left the largest at or below the next
+ * position's. Because each bound is a value its domain holds, every value between a position's two
+ * bounds extends to a solution, taking the earlier positions' lower bounds and the later ones' upper
+ * bounds: generalised arc consistency on discrete domains, bounds consistency on continuous ones, and
+ * nothing left for a second call to do, unless a variable occurs at more than one position.
+ * <p>
+ * Per-position min/max/narrow are delegated to {@link ComparableBounds}, which works over {@link
+ * NumericDomain}s and, by natural ordering, any other {@link DiscreteDomain}, so an ordering over
+ * {@link String} or enum variables is propagated too.
  */
 final class OrderingPropagation {
     private OrderingPropagation() {}
 
+    /** Each position's tightened bounds, each a value of its domain. */
+    record Supports<T extends Comparable<T>>(List<T> newMins, List<T> newMaxs) {}
+
     /**
-     * @param newMins    each position's tightened lower bound
-     * @param newMaxs    each position's tightened upper bound
-     * @param minSource  for each position, the index (at or before it) whose min set the current
-     *                   running floor — when {@code newMins[i] > newMaxs[i]}, the variable at this
-     *                   index together with the one at {@code maxSource[i]} is the (possibly
-     *                   non-adjacent) pair the violation traces back to
-     * @param maxSource  the dual, for the running ceiling
+     * Narrows every variable of {@code chain} to the bounds {@link #supports} gives its positions;
+     * empty when a position has no value left. Lower bounds rise and upper bounds fall along the
+     * chain, so a variable at several positions takes its last position's lower bound and its first
+     * position's upper bound, empty when they cross.
+     */
+    @SuppressWarnings("unchecked")
+    static <T extends Comparable<T>> Optional<Map<Variable<?>, Domain<?>>> propagate(
+            List<Variable<T>> chain, Map<Variable<?>, Domain<?>> domains, boolean strict) {
+        var supports = supports(chain, domains, strict);
+        if (supports.isEmpty()) return Optional.empty();
+        Map<Variable<T>, T> mins = new LinkedHashMap<>();
+        Map<Variable<T>, T> maxs = new HashMap<>();
+        for (int i = 0; i < chain.size(); i++) {
+            mins.put(chain.get(i), supports.get().newMins().get(i));
+            maxs.putIfAbsent(chain.get(i), supports.get().newMaxs().get(i));
+        }
+        Map<Variable<?>, Domain<?>> updated = new HashMap<>();
+        for (var entry : mins.entrySet()) {
+            T min = entry.getValue();
+            T max = maxs.get(entry.getKey());
+            if (min.compareTo(max) > 0) return Optional.empty();
+            // Each bound is a value of the domain, so the narrowing is never empty.
+            ComparableBounds.narrow((Domain<T>) domains.get(entry.getKey()), min, max)
+                    .ifPresent(narrowed -> updated.put(entry.getKey(), narrowed));
+        }
+        return Optional.of(updated);
+    }
+
+    /**
+     * A nogood's reason for {@link #propagate} failing on {@code chain}: the two ends of a pair
+     * whose bounds alone conflict, read from the domains' own bounds, when both are single values;
+     * else the stretch of the chain the failing position's lower bound was carried along, when every
+     * variable in it is a single value. Empty when {@link #propagate} does not fail, or neither
+     * applies.
+     */
+    static <T extends Comparable<T>> Map<Variable<?>, Object> reason(
+            List<Variable<T>> chain, Map<Variable<?>, Domain<?>> domains, boolean strict) {
+        int[] failure = failure(chain, domains, strict);
+        if (failure == null) return Map.of();
+        if (!strict) {
+            var bounds = nonDecreasingBounds(chain, domains);
+            for (int i = 0; i < chain.size(); i++) {
+                if (bounds.newMins().get(i).compareTo(bounds.newMaxs().get(i)) > 0) {
+                    var pair = Propagatable.allSingletonReason(
+                            List.of(chain.get(bounds.minSource()[i]), chain.get(bounds.maxSource()[i])), domains);
+                    if (!pair.isEmpty()) return pair;
+                    break;
+                }
+            }
+        }
+        return Propagatable.allSingletonReason(chain.subList(failure[0], failure[1] + 1), domains);
+    }
+
+    /**
+     * @param newMins    each position's lower bound, the largest of its own and every earlier
+     *                   position's least value
+     * @param newMaxs    each position's upper bound, the dual
+     * @param minSource  for each position, the position whose least value set its lower bound: when
+     *                   {@code newMins[i] > newMaxs[i]}, it and {@code maxSource[i]} are a
+     *                   (possibly non-adjacent) pair whose bounds alone conflict
+     * @param maxSource  the dual
      */
     record ChainBounds<T extends Comparable<T>>(List<T> newMins, List<T> newMaxs, int[] minSource, int[] maxSource) {}
 
-    /** Bounds consistency for a non-decreasing chain over {@code orderedVariables}, in order. */
+    /** The bounds a non-decreasing chain's domains' own bounds imply, holes ignored: {@link #reason}'s pairs. */
     @SuppressWarnings("unchecked")
     static <T extends Comparable<T>> ChainBounds<T> nonDecreasingBounds(
             List<Variable<T>> orderedVariables, Map<Variable<?>, Domain<?>> domains) {
         int n = orderedVariables.size();
-        List<T> mins = new ArrayList<>(n);
-        List<T> maxs = new ArrayList<>(n);
-        for (Variable<T> v : orderedVariables) {
-            Domain<T> d = (Domain<T>) domains.get(v);
-            mins.add(ComparableBounds.min(d));
-            maxs.add(ComparableBounds.max(d));
-        }
-
         List<T> newMins = new ArrayList<>(n);
         int[] minSource = new int[n];
         T floor = null;
         int floorIdx = -1;
         for (int i = 0; i < n; i++) {
-            if (floor == null || mins.get(i).compareTo(floor) >= 0) {
-                floor = mins.get(i);
+            T min = ComparableBounds.min((Domain<T>) domains.get(orderedVariables.get(i)));
+            if (floor == null || min.compareTo(floor) >= 0) {
+                floor = min;
                 floorIdx = i;
             }
             newMins.add(floor);
@@ -80,8 +130,9 @@ final class OrderingPropagation {
         T ceiling = null;
         int ceilIdx = -1;
         for (int i = n - 1; i >= 0; i--) {
-            if (ceiling == null || maxs.get(i).compareTo(ceiling) <= 0) {
-                ceiling = maxs.get(i);
+            T max = ComparableBounds.max((Domain<T>) domains.get(orderedVariables.get(i)));
+            if (ceiling == null || max.compareTo(ceiling) <= 0) {
+                ceiling = max;
                 ceilIdx = i;
             }
             newMaxs.set(i, ceiling);
@@ -91,57 +142,81 @@ final class OrderingPropagation {
         return new ChainBounds<>(newMins, newMaxs, minSource, maxSource);
     }
 
-    /** Each position's tightened bounds for a strictly increasing chain. */
-    record StrictChainBounds<T extends Comparable<T>>(List<T> newMins, List<T> newMaxs) {}
-
     /**
-     * Bounds consistency for a strictly increasing chain over {@code orderedVariables}: each
-     * position's lower bound is the smallest value of its domain above the previous position's,
-     * and each upper bound the largest value below the next position's. Empty when some position
-     * has no such value.
+     * Each position's lower bound, the smallest value of its domain at or above (above, when
+     * {@code strict}) the previous position's, and its upper bound, the largest at or below (below)
+     * the next position's. Empty when some position has no such value.
      */
     @SuppressWarnings("unchecked")
-    static <T extends Comparable<T>> Optional<StrictChainBounds<T>> strictlyIncreasingBounds(
-            List<Variable<T>> orderedVariables, Map<Variable<?>, Domain<?>> domains) {
-        int n = orderedVariables.size();
+    static <T extends Comparable<T>> Optional<Supports<T>> supports(
+            List<Variable<T>> chain, Map<Variable<?>, Domain<?>> domains, boolean strict) {
+        int n = chain.size();
         List<T> newMins = new ArrayList<>(n);
         T floor = null;
-        for (Variable<T> v : orderedVariables) {
+        for (Variable<T> v : chain) {
             Domain<T> d = (Domain<T>) domains.get(v);
-            floor = floor == null ? ComparableBounds.min(d) : above(d, floor);
+            floor = floor == null ? ComparableBounds.min(d) : above(d, floor, strict);
             if (floor == null) return Optional.empty();
             newMins.add(floor);
         }
-        // The floors just found are a strictly increasing chain within the domains, so every
-        // position has a value below the next position's ceiling: this pass cannot fail.
+        // The floors just found are a chain within the domains, so every position has a value at or
+        // below the next position's ceiling: this pass cannot fail.
         List<T> newMaxs = new ArrayList<>(Collections.nCopies(n, (T) null));
         T ceiling = null;
         for (int i = n - 1; i >= 0; i--) {
-            Domain<T> d = (Domain<T>) domains.get(orderedVariables.get(i));
-            ceiling = ceiling == null ? ComparableBounds.max(d) : below(d, ceiling);
+            Domain<T> d = (Domain<T>) domains.get(chain.get(i));
+            ceiling = ceiling == null ? ComparableBounds.max(d) : below(d, ceiling, strict);
             newMaxs.set(i, ceiling);
         }
-        return Optional.of(new StrictChainBounds<>(newMins, newMaxs));
+        return Optional.of(new Supports<>(newMins, newMaxs));
     }
 
-    /** The smallest value of {@code d} strictly above {@code x}, or null if none. */
+    /**
+     * Where {@link #supports}' first pass fails, as {@code {from, at}}: {@code at} the position with no
+     * value left, {@code from} the last position before it whose lower bound was its own domain's
+     * least value, so that {@code at}'s bound was carried from {@code from} alone. {@code null} when
+     * it does not fail.
+     */
     @SuppressWarnings("unchecked")
-    private static <T extends Comparable<T>> @Nullable T above(Domain<T> d, T x) {
+    private static <T extends Comparable<T>> int @Nullable [] failure(
+            List<Variable<T>> chain, Map<Variable<?>, Domain<?>> domains, boolean strict) {
+        T floor = null;
+        int from = 0;
+        for (int i = 0; i < chain.size(); i++) {
+            Domain<T> d = (Domain<T>) domains.get(chain.get(i));
+            T next = floor == null ? ComparableBounds.min(d) : above(d, floor, strict);
+            if (next == null) return new int[] {from, i};
+            if (next.compareTo(ComparableBounds.min(d)) == 0) from = i;
+            floor = next;
+        }
+        return null;
+    }
+
+    /** The smallest value of {@code d} at or above {@code x} (strictly above when {@code strict}), or null if none. */
+    @SuppressWarnings("unchecked")
+    private static <T extends Comparable<T>> @Nullable T above(Domain<T> d, T x, boolean strict) {
         T min = ComparableBounds.min(d);
-        if (min.compareTo(x) > 0) return min;
+        int bar = strict ? 0 : -1;
+        if (min.compareTo(x) > bar) return min;
         if (d instanceof BoundedDomain<?> bounded) {
-            double next = Math.nextUp(((Number) x).doubleValue());
+            double next = strict ? Math.nextUp(((Number) x).doubleValue()) : ((Number) x).doubleValue();
             return next <= bounded.getMax().doubleValue() ? (T) Double.valueOf(next) : null;
         }
-        return ((DiscreteDomain<T>) d).stream().filter(v -> v.compareTo(x) > 0).min(Comparator.naturalOrder()).orElse(null);
+        return ((DiscreteDomain<T>) d).stream().filter(v -> v.compareTo(x) > bar).min(Comparator.naturalOrder()).orElse(null);
     }
 
-    /** The largest value of {@code d} strictly below {@code x}, given that {@code d} has one. */
+    /**
+     * The largest value of {@code d} at or below {@code x} (strictly below when {@code strict}), given
+     * that {@code d} has one.
+     */
     @SuppressWarnings("unchecked")
-    private static <T extends Comparable<T>> T below(Domain<T> d, T x) {
+    private static <T extends Comparable<T>> T below(Domain<T> d, T x, boolean strict) {
         T max = ComparableBounds.max(d);
-        if (max.compareTo(x) < 0) return max;
-        if (d instanceof BoundedDomain<?>) return (T) Double.valueOf(Math.nextDown(((Number) x).doubleValue()));
-        return ((DiscreteDomain<T>) d).stream().filter(v -> v.compareTo(x) < 0).max(Comparator.naturalOrder()).orElseThrow();
+        int bar = strict ? 0 : 1;
+        if (max.compareTo(x) < bar) return max;
+        if (d instanceof BoundedDomain<?>) {
+            return (T) Double.valueOf(strict ? Math.nextDown(((Number) x).doubleValue()) : ((Number) x).doubleValue());
+        }
+        return ((DiscreteDomain<T>) d).stream().filter(v -> v.compareTo(x) < bar).max(Comparator.naturalOrder()).orElseThrow();
     }
 }

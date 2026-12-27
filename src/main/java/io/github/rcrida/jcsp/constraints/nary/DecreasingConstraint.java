@@ -3,7 +3,6 @@ package io.github.rcrida.jcsp.constraints.nary;
 import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.BinaryDecomposable;
-import io.github.rcrida.jcsp.constraints.ComparableBounds;
 import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.constraints.binary.BinaryComparatorConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryConstraint;
@@ -14,7 +13,6 @@ import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NonNull;
 
 import java.util.LinkedHashSet;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -66,42 +64,16 @@ public class DecreasingConstraint<T extends Comparable<T>> extends NaryConstrain
         return binaryConstraints;
     }
 
+    /** {@link IncreasingConstraint#propagate}, over the reversed variable order. */
     @Override
-    @SuppressWarnings("unchecked")
     public Optional<Map<Variable<?>, Domain<?>>> propagate(@NonNull Map<Variable<?>, Domain<?>> domains) {
-        List<Variable<T>> reversed = orderedVariables.reversed();
-        var bounds = OrderingPropagation.nonDecreasingBounds(reversed, domains);
-        Map<Variable<?>, Domain<?>> updated = new HashMap<>();
-        for (int i = 0; i < reversed.size(); i++) {
-            T newMin = bounds.newMins().get(i);
-            T newMax = bounds.newMaxs().get(i);
-            if (newMin.compareTo(newMax) > 0) return Optional.empty();
-            Domain<T> current = (Domain<T>) domains.get(reversed.get(i));
-            var narrowed = ComparableBounds.narrow(current, newMin, newMax);
-            if (narrowed.isPresent()) {
-                if (narrowed.get().isEmpty()) return Optional.empty();
-                updated.put(reversed.get(i), narrowed.get());
-            }
-        }
-        return Optional.of(updated);
+        return OrderingPropagation.propagate(orderedVariables.reversed(), domains, false);
     }
 
-    /**
-     * Same reasoning as {@link IncreasingConstraint#explainInfeasible}, mirrored over the reversed
-     * (non-decreasing) variable order.
-     */
+    /** {@link IncreasingConstraint#explainInfeasible}, over the reversed variable order. */
     @Override
     public Optional<NogoodConstraint> explainInfeasible(@NonNull Map<Variable<?>, Domain<?>> domains) {
-        List<Variable<T>> reversed = orderedVariables.reversed();
-        var bounds = OrderingPropagation.nonDecreasingBounds(reversed, domains);
-        for (int i = 0; i < reversed.size(); i++) {
-            if (bounds.newMins().get(i).compareTo(bounds.newMaxs().get(i)) > 0) {
-                var p = reversed.get(bounds.minSource()[i]);
-                var q = reversed.get(bounds.maxSource()[i]);
-                return GroundNogoodConstraint.fromReason(Propagatable.allSingletonReason(List.of(p, q), domains));
-            }
-        }
-        return Optional.empty();
+        return GroundNogoodConstraint.fromReason(OrderingPropagation.reason(orderedVariables.reversed(), domains, false));
     }
 
     @Override

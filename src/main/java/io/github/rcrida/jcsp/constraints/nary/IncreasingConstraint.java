@@ -3,18 +3,17 @@ package io.github.rcrida.jcsp.constraints.nary;
 import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.BinaryDecomposable;
-import io.github.rcrida.jcsp.constraints.ComparableBounds;
 import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.constraints.binary.BinaryComparatorConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryConstraint;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.domains.DomainEvent;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NonNull;
 
 import java.util.LinkedHashSet;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -71,44 +70,53 @@ public class IncreasingConstraint<T extends Comparable<T>> extends NaryConstrain
         return binaryConstraints;
     }
 
+    /**
+     * Over three or more distinct variables, {@link #propagate}'s GAC subsumes arc consistency on the
+     * pairs. Over two, the single pair stays an arc, so a tree-structured problem keeps it; a chain
+     * repeating a variable is not GAC in one pass.
+     */
     @Override
-    @SuppressWarnings("unchecked")
-    public Optional<Map<Variable<?>, Domain<?>>> propagate(@NonNull Map<Variable<?>, Domain<?>> domains) {
-        var bounds = OrderingPropagation.nonDecreasingBounds(orderedVariables, domains);
-        Map<Variable<?>, Domain<?>> updated = new HashMap<>();
-        for (int i = 0; i < orderedVariables.size(); i++) {
-            T newMin = bounds.newMins().get(i);
-            T newMax = bounds.newMaxs().get(i);
-            if (newMin.compareTo(newMax) > 0) return Optional.empty();
-            Domain<T> current = (Domain<T>) domains.get(orderedVariables.get(i));
-            var narrowed = ComparableBounds.narrow(current, newMin, newMax);
-            if (narrowed.isPresent()) {
-                if (narrowed.get().isEmpty()) return Optional.empty();
-                updated.put(orderedVariables.get(i), narrowed.get());
-            }
-        }
-        return Optional.of(updated);
+    public boolean propagatesItsDecomposition() {
+        return getVariables().size() > 2 && distinct();
+    }
+
+    /** {@inheritDoc} Each bound is already a value of its domain, so a second pass finds the same ones. */
+    @Override
+    public boolean isIdempotent() {
+        return distinct();
     }
 
     /**
-     * When bounds narrowing empties a position's feasible range, the violation traces back to a
-     * (possibly non-adjacent) pair {@code v[p] <= v[q]} with {@code p < q} — implied purely by
-     * transitivity, sound regardless of the values of every variable strictly between them.
-     * Attributed via {@link Propagatable#allSingletonReason} over just that pair: both must be
-     * singleton to cite concrete values, since citing only one side's value wouldn't by itself
-     * prove the pair violates the ordering.
+     * A position's least value bounds every later position, and its greatest every earlier one:
+     * at its fixpoint each bound is one of those, so only a bound moving can prune. Any change, for
+     * a chain repeating a variable.
+     */
+    @Override
+    public int wakeEvents(@NonNull Variable<?> variable) {
+        if (!distinct()) return DomainEvent.ANY;
+        int last = orderedVariables.size() - 1;
+        int position = orderedVariables.indexOf(variable);
+        return (position < last ? DomainEvent.MIN : 0) | (position > 0 ? DomainEvent.MAX : 0);
+    }
+
+    /** Whether no variable occurs twice in the chain. */
+    private boolean distinct() {
+        return getVariables().size() == orderedVariables.size();
+    }
+
+    /** Generalised arc consistency on the chain, by {@link OrderingPropagation#propagate}. */
+    @Override
+    public Optional<Map<Variable<?>, Domain<?>>> propagate(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        return OrderingPropagation.propagate(orderedVariables, domains, false);
+    }
+
+    /**
+     * The pair or stretch of the chain {@link OrderingPropagation#reason} traces the failure back to,
+     * once its variables are single values: sound whatever every other variable holds.
      */
     @Override
     public Optional<NogoodConstraint> explainInfeasible(@NonNull Map<Variable<?>, Domain<?>> domains) {
-        var bounds = OrderingPropagation.nonDecreasingBounds(orderedVariables, domains);
-        for (int i = 0; i < orderedVariables.size(); i++) {
-            if (bounds.newMins().get(i).compareTo(bounds.newMaxs().get(i)) > 0) {
-                var p = orderedVariables.get(bounds.minSource()[i]);
-                var q = orderedVariables.get(bounds.maxSource()[i]);
-                return GroundNogoodConstraint.fromReason(Propagatable.allSingletonReason(List.of(p, q), domains));
-            }
-        }
-        return Optional.empty();
+        return GroundNogoodConstraint.fromReason(OrderingPropagation.reason(orderedVariables, domains, false));
     }
 
     @Override

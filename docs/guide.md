@@ -36,7 +36,7 @@ Solver.Factory.INSTANCE.createSolver(csp, objective).getSolutions().forEach(Syst
 - `AbsoluteDifferenceConstraint` — clips bounds symmetrically for `LEQ`/`LT` (`x ∈ [y.min−d, y.max+d]`); detects infeasibility for `EQ` and `GEQ`/`GT` (e.g. `|x - y| <= 2.0`)
 - `LexConstraint` — clips the first non-forced-equal position's lesser upper bound and greater lower bound
 - `CumulativeConstraint` — event-based timetabling propagator; start variables may be `Variable<Double>` with `IntervalDomain` (continuous scheduling) or `Variable<Integer>` with `IntRangeDomain` (integer scheduling); durations, resources, and limit are `double` in both cases
-- `IncreasingConstraint` / `DecreasingConstraint` — bounds consistency over a whole chain in one pass each direction (e.g. `x <= y <= z`); generic over any `Comparable<T>`, not just numeric types
+- `IncreasingConstraint` / `DecreasingConstraint` — generalised arc consistency over a whole chain in one pass each direction (e.g. `x <= y <= z`), bounds consistency on continuous domains; generic over any `Comparable<T>`, not just numeric types
 
 `BinaryComparatorConstraint`, `BinaryOffsetConstraint`, and `AbsoluteDifferenceConstraint` narrow via a shared bounds helper that works across any combination of discrete and interval domains, so a plain discrete/discrete pair gets real value-deletion narrowing too — not just mixed discrete/interval pairs, and not left entirely to AC3.
 

@@ -235,4 +235,140 @@ public class IncreasingConstraintTest {
                 v3, IntRangeDomain.of(6, 9), v4, IntRangeDomain.of(9, 12)));
         assertThat(result).isEmpty();
     }
+
+    // --- generalised arc consistency ---
+
+    /**
+     * Over random chains on domains with holes, {@link IncreasingConstraint#propagate} keeps exactly
+     * the values some solution uses, and a second call narrows nothing; a chain repeating a variable
+     * keeps at least those values. A failure's explanation names values no solution extends.
+     */
+    @Test
+    void propagate_overRandomChainsWithHoles_isGacAndIdempotent() {
+        var random = new java.util.Random(3);
+        int failures = 0;
+        int explained = 0;
+        for (int trial = 0; trial < 400; trial++) {
+            int distinct = 2 + random.nextInt(4);
+            List<Variable<Integer>> pool = new java.util.ArrayList<>();
+            for (int k = 0; k < distinct; k++) pool.add(variableFactory.create("g" + trial + "_" + k));
+            List<Variable<Integer>> chain = new java.util.ArrayList<>(pool);
+            boolean repeats = trial % 4 == 0;
+            if (repeats) chain.add(random.nextInt(chain.size() + 1), pool.get(random.nextInt(distinct)));
+            Map<Variable<?>, Domain<?>> domains = new java.util.HashMap<>();
+            for (Variable<Integer> v : pool) domains.put(v, randomDomain(random));
+            IncreasingConstraint<Integer> increasing = IncreasingConstraint.of(chain);
+
+            Map<Variable<?>, java.util.Set<Integer>> supported = supported(pool, chain, domains);
+            var result = increasing.propagate(domains);
+            if (supported.values().stream().anyMatch(java.util.Set::isEmpty)) {
+                if (result.isEmpty()) {
+                    failures++;
+                    var nogood = increasing.explainInfeasible(domains);
+                    if (nogood.isPresent()) {
+                        explained++;
+                        assertThat(extendsToASolution(pool, chain, nogood.get())).isFalse();
+                    }
+                } else {
+                    assertThat(repeats).as("trial %d: a distinct chain with no solution must fail", trial).isTrue();
+                }
+                continue;
+            }
+            assertThat(result).as("trial %d", trial).isPresent();
+            Map<Variable<?>, Domain<?>> narrowed = new java.util.HashMap<>(domains);
+            narrowed.putAll(result.get());
+            for (Variable<Integer> v : pool) {
+                List<Object> kept = new java.util.ArrayList<>(((DiscreteDomain<?>) narrowed.get(v)).toList());
+                if (repeats) assertThat(kept).containsAll(supported.get(v));
+                else assertThat(kept).as("trial %d %s", trial, v).containsExactlyInAnyOrderElementsOf(supported.get(v));
+            }
+            if (!repeats) assertThat(increasing.propagate(narrowed)).contains(Map.of());
+        }
+        assertThat(failures).isPositive();
+        assertThat(explained).isPositive();
+    }
+
+    @Test
+    void declarations_followWhetherTheChainRepeatsAVariable() {
+        Variable<Integer> a = variableFactory.create("a");
+        Variable<Integer> b = variableFactory.create("b");
+        Variable<Integer> c = variableFactory.create("c");
+        var three = IncreasingConstraint.of(List.of(a, b, c));
+        var two = IncreasingConstraint.of(List.of(a, b));
+        var repeating = IncreasingConstraint.of(List.of(a, b, a));
+
+        assertThat(List.of(three.wakeEvents(a), three.wakeEvents(b), three.wakeEvents(c)))
+                .containsExactly(io.github.rcrida.jcsp.domains.DomainEvent.MIN,
+                        io.github.rcrida.jcsp.domains.DomainEvent.MIN | io.github.rcrida.jcsp.domains.DomainEvent.MAX,
+                        io.github.rcrida.jcsp.domains.DomainEvent.MAX);
+        assertThat(repeating.wakeEvents(b)).isEqualTo(io.github.rcrida.jcsp.domains.DomainEvent.ANY);
+        assertThat(List.of(three.propagatesItsDecomposition(), two.propagatesItsDecomposition(),
+                repeating.propagatesItsDecomposition(), IncreasingConstraint.of(List.of(a, b, c, a)).propagatesItsDecomposition()))
+                .containsExactly(true, false, false, false);
+        assertThat(List.of(three.isIdempotent(), repeating.isIdempotent())).containsExactly(true, false);
+    }
+
+    @Test
+    void propagate_repeatedVariable_keepsTheTightestBoundsOfItsPositions() {
+        Variable<Integer> a = variableFactory.create("a");
+        Variable<Integer> b = variableFactory.create("b");
+        // a <= b <= a: a and b equal, so each keeps only 2..3.
+        var result = IncreasingConstraint.of(List.of(a, b, a)).propagate(Map.of(
+                a, IntRangeDomain.of(0, 3), b, IntRangeDomain.of(2, 5)));
+
+        assertThat(result).contains(Map.of(a, IntRangeDomain.of(2, 3), b, IntRangeDomain.of(2, 3)));
+        assertThat(IncreasingConstraint.of(List.of(a, b, a)).propagate(Map.of(
+                a, NumericDiscreteDomain.of(0, 4), b, NumericDiscreteDomain.of(1, 5)))).isEmpty();
+    }
+
+    /** A non-empty random subset of 0..6. */
+    private static Domain<?> randomDomain(java.util.Random random) {
+        List<Integer> kept = new java.util.ArrayList<>();
+        for (int v = 0; v <= 6; v++) if (random.nextInt(3) > 0) kept.add(v);
+        if (kept.isEmpty()) kept.add(random.nextInt(7));
+        return NumericDiscreteDomain.of(kept.toArray(new Integer[0]));
+    }
+
+    /** Per variable, the values some solution of {@code chain} over {@code domains} gives it. */
+    private static Map<Variable<?>, java.util.Set<Integer>> supported(List<Variable<Integer>> pool, List<Variable<Integer>> chain,
+                                                                     Map<Variable<?>, Domain<?>> domains) {
+        Map<Variable<?>, java.util.Set<Integer>> supported = new java.util.HashMap<>();
+        for (Variable<Integer> v : pool) supported.put(v, new java.util.HashSet<>());
+        solutions(pool, chain, v -> ((DiscreteDomain<?>) domains.get(v)).toList(), solution ->
+                solution.forEach((v, value) -> supported.get(v).add(value)));
+        return supported;
+    }
+
+    /** Whether some solution over 0..6 agrees with every value {@code nogood} forbids. */
+    private static boolean extendsToASolution(List<Variable<Integer>> pool, List<Variable<Integer>> chain, NogoodConstraint nogood) {
+        boolean[] found = {false};
+        solutions(pool, chain, v -> List.of(0, 1, 2, 3, 4, 5, 6), solution -> {
+            Map<Variable<?>, Object> values = new java.util.HashMap<>(solution);
+            if (!nogood.isSatisfiedBy(io.github.rcrida.jcsp.assignments.Valuation.of(values))) found[0] = true;
+        });
+        return found[0];
+    }
+
+    private static void solutions(List<Variable<Integer>> pool, List<Variable<Integer>> chain,
+                                  java.util.function.Function<Variable<Integer>, List<?>> valuesOf,
+                                  java.util.function.Consumer<Map<Variable<Integer>, Integer>> action) {
+        Map<Variable<Integer>, Integer> current = new java.util.HashMap<>();
+        enumerate(pool, 0, chain, valuesOf, current, action);
+    }
+
+    private static void enumerate(List<Variable<Integer>> pool, int at, List<Variable<Integer>> chain,
+                                  java.util.function.Function<Variable<Integer>, List<?>> valuesOf,
+                                  Map<Variable<Integer>, Integer> current,
+                                  java.util.function.Consumer<Map<Variable<Integer>, Integer>> action) {
+        if (at == pool.size()) {
+            for (int i = 0; i + 1 < chain.size(); i++) if (current.get(chain.get(i)) > current.get(chain.get(i + 1))) return;
+            action.accept(current);
+            return;
+        }
+        for (Object value : valuesOf.apply(pool.get(at))) {
+            current.put(pool.get(at), (Integer) value);
+            enumerate(pool, at + 1, chain, valuesOf, current, action);
+        }
+        current.remove(pool.get(at));
+    }
 }
