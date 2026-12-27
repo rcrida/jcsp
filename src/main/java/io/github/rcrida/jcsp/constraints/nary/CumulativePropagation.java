@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
+import lombok.experimental.NonFinal;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -132,6 +133,12 @@ final class CumulativePropagation {
      * earlier in the sweep are used by later windows; the minimum works are not recomputed within a
      * window after one is tightened, which only ever leaves {@code rest} too generous and so is
      * sound.
+     * <p>
+     * A window's total is computed from every task only when {@link WindowTotals}, which sweeps the
+     * right edges of one left edge in order, cannot show that the window leaves room for the largest
+     * task; any other window is one the full computation would pass over. So each left edge costs
+     * one sort and one sweep, not a pass over every task for every right edge, and the result is
+     * the full computation's.
      */
     static @NonNull Energetic energetic(@NonNull Tasks tasks) {
         int n = tasks.size();
@@ -158,10 +165,15 @@ final class CumulativePropagation {
         }
 
         double[] work = new double[n];
+        WindowTotals totals = new WindowTotals(tasks);
         for (double t1 : leftEdges) {
+            totals.start(t1, est, lst);
             for (double t2 : rightEdges) {
                 if (t2 <= t1) continue;
                 double capacity = limit * (t2 - t1);
+                double room = capacity - maxResource * Math.min(maxDuration, t2 - t1);
+                double bound = totals.upTo(t2);
+                if (bound + WindowTotals.slack(bound, capacity) <= room) continue;
 
                 double total = 0.0;
                 for (int k = 0; k < n; k++) {
@@ -180,21 +192,152 @@ final class CumulativePropagation {
                 // that, no bound below moves.
                 if (maxResource * Math.min(maxDuration, t2 - t1) <= capacity - total) continue;
 
+                boolean moved = false;
                 for (int i = 0; i < n; i++) {
                     if (resources[i] <= 0.0) continue;   // nothing to bound, and nothing to divide by
                     double rest = capacity - (total - work[i]);
                     if (workAt(est[i], durations[i], resources[i], t1, t2) > rest) {
-                        est[i] = Math.max(est[i], t2 - rest / resources[i]);
+                        double raised = Math.max(est[i], t2 - rest / resources[i]);
+                        moved |= raised != est[i];
+                        est[i] = raised;
                     }
                     if (workAt(lst[i], durations[i], resources[i], t1, t2) > rest) {
-                        lst[i] = Math.min(lst[i], t1 + rest / resources[i] - durations[i]);
+                        double lowered = Math.min(lst[i], t1 + rest / resources[i] - durations[i]);
+                        moved |= lowered != lst[i];
+                        lst[i] = lowered;
                     }
                     // Bounds that cross need no check of their own: they narrow the start domain to
                     // nothing, which is how the caller already learns the constraint is infeasible.
                 }
+                // Tighter bounds only add work, so the sweep's totals, taken on the old ones, would
+                // now be too low to skip by.
+                if (moved) totals.start(t1, est, lst);
             }
         }
         return new Energetic(null, est, lst);
+    }
+
+    /**
+     * For one left edge {@code t1}, an upper bound on every right edge's total minimum work, read
+     * off in increasing {@code t2}. With {@code t1} fixed, {@link #minimumWork} of task {@code k} is
+     * {@code resource * clamp(t2 - max(t1, lst), 0, min(duration, est + duration - t1))}: nothing,
+     * then a ramp of slope {@code resource}, then level. A task the window contains has its work
+     * raised to its minimum energy once {@code t2} reaches {@link Tasks#maxEnd}, a step. Sorting those
+     * breakpoints gives every window's total in one sweep.
+     * <p>
+     * The step is exact when the ramp has levelled by then, and is the whole minimum energy
+     * otherwise -- only a {@link Tasks#horizon} short of a task's own reach does that -- which can
+     * only overstate. Summing in a different order than the full computation can differ by
+     * rounding, which {@link #slack} absorbs.
+     */
+    private static final class WindowTotals {
+        private final Tasks tasks;
+        private final double[] times;
+        private final double[] slopes;
+        private final double[] steps;
+        // The sweep's position: this object lives for one call of energetic, never on a constraint.
+        @NonFinal private int size;
+        @NonFinal private int next;
+        @NonFinal private double at;
+        @NonFinal private double slope;
+        @NonFinal private double total;
+
+        WindowTotals(Tasks tasks) {
+            this.tasks = tasks;
+            int capacity = 3 * tasks.size();
+            times = new double[capacity];
+            slopes = new double[capacity];
+            steps = new double[capacity];
+        }
+
+        /** Begins the sweep for {@code t1} on the bounds {@code est}/{@code lst} hold now. */
+        void start(double t1, double[] est, double[] lst) {
+            size = 0;
+            double[] durations = tasks.durations();
+            double[] resources = tasks.resources();
+            for (int k = 0; k < est.length; k++) {
+                double from = Math.max(t1, lst[k]);
+                double length = Math.min(durations[k], est[k] + durations[k] - t1);
+                double level = 0.0;
+                if (length > 0.0 && resources[k] > 0.0) {
+                    add(from, resources[k], 0.0);
+                    add(from + length, -resources[k], 0.0);
+                    level = resources[k] * length;
+                }
+                if (est[k] >= t1) {
+                    double end = tasks.maxEnd(k);
+                    double energy = Math.max(0.0, tasks.minEnergies()[k]);
+                    double step = end >= from + length ? Math.max(0.0, energy - level) : energy;
+                    if (step > 0.0) add(end, 0.0, step);
+                }
+            }
+            sort(0, size - 1);
+            next = 0;
+            at = t1;
+            slope = 0.0;
+            total = 0.0;
+        }
+
+        /** The bound for the window ending at {@code t2}, which must not be less than the last one asked for. */
+        double upTo(double t2) {
+            while (next < size && times[next] <= t2) {
+                total += slope * (times[next] - at);
+                at = times[next];
+                slope += slopes[next];
+                total += steps[next];
+                next++;
+            }
+            total += slope * (t2 - at);
+            at = t2;
+            return total;
+        }
+
+        /** Room for the rounding a sum taken in another order can differ by. */
+        static double slack(double bound, double capacity) {
+            return 1e-9 * (Math.abs(bound) + Math.abs(capacity) + 1.0);
+        }
+
+        private void add(double time, double slopeChange, double step) {
+            times[size] = time;
+            slopes[size] = slopeChange;
+            steps[size] = step;
+            size++;
+        }
+
+        /** Sorts the breakpoints by time; a handful per task, so an insertion sort below a small size. */
+        private void sort(int low, int high) {
+            while (high - low > 16) {
+                double pivot = times[(low + high) >>> 1];
+                int i = low, j = high;
+                while (i <= j) {
+                    while (times[i] < pivot) i++;
+                    while (times[j] > pivot) j--;
+                    if (i <= j) swap(i++, j--);
+                }
+                if (j - low < high - i) {
+                    sort(low, j);
+                    low = i;
+                } else {
+                    sort(i, high);
+                    high = j;
+                }
+            }
+            for (int i = low + 1; i <= high; i++) {
+                for (int j = i; j > low && times[j - 1] > times[j]; j--) swap(j - 1, j);
+            }
+        }
+
+        private void swap(int i, int j) {
+            double time = times[i];
+            times[i] = times[j];
+            times[j] = time;
+            double change = slopes[i];
+            slopes[i] = slopes[j];
+            slopes[j] = change;
+            double step = steps[i];
+            steps[i] = steps[j];
+            steps[j] = step;
+        }
     }
 
     /** The tasks that actually consumed any of the window, which are the ones worth citing. */

@@ -135,4 +135,50 @@ class CumulativePropagationTest {
     @Test void tasks_sizeIsTheTaskCount() {
         assertThat(tasks(1, new double[]{0, 0, 1, 1}, new double[]{0, 0, 1, 1}).size()).isEqualTo(2);
     }
+
+    /**
+     * {@link CumulativePropagation#energetic} skips by its swept totals only windows the full
+     * computation passes over, so on random tasks -- integer and fractional bounds, sizes that vary,
+     * energy floors, horizons short of a task's reach, idle tasks -- it gives exactly
+     * {@link EnergeticReference}'s result: the same overload, cited the same way, or the same bounds.
+     */
+    @Test void energetic_matchesTheFullComputationOnEveryWindow() {
+        var random = new java.util.Random(11);
+        int overloaded = 0, tightened = 0;
+        for (int trial = 0; trial < 20000; trial++) {
+            int n = 1 + random.nextInt(7);
+            boolean fractional = random.nextInt(3) == 0;
+            double[] est = new double[n], lst = new double[n], durations = new double[n], resources = new double[n];
+            double[] maxDurations = new double[n], minEnergies = new double[n];
+            for (int i = 0; i < n; i++) {
+                est[i] = value(random, 8, fractional);
+                lst[i] = est[i] + value(random, 6, fractional);
+                durations[i] = value(random, 5, fractional);
+                resources[i] = random.nextInt(8) == 0 ? 0.0 : 1.0 + value(random, 3, fractional);
+                maxDurations[i] = random.nextInt(4) == 0 ? durations[i] + value(random, 3, fractional) : durations[i];
+                minEnergies[i] = durations[i] * resources[i] + (random.nextInt(4) == 0 ? value(random, 6, fractional) : 0.0);
+            }
+            double limit = 1.0 + value(random, 4, fractional);
+            double horizon = random.nextInt(4) == 0 ? value(random, 20, fractional) : Double.POSITIVE_INFINITY;
+            var tasks = new CumulativePropagation.Tasks(est, lst, durations, resources, maxDurations, minEnergies, limit, horizon);
+
+            var expected = EnergeticReference.energetic(tasks);
+            var actual = CumulativePropagation.energetic(tasks);
+
+            assertThat(actual.overloaded()).as("trial %d", trial).isEqualTo(expected.overloaded());
+            if (expected.feasible()) {
+                assertThat(actual.est()).as("trial %d", trial).containsExactly(expected.est());
+                assertThat(actual.lst()).as("trial %d", trial).containsExactly(expected.lst());
+                if (!java.util.Arrays.equals(expected.est(), est) || !java.util.Arrays.equals(expected.lst(), lst)) tightened++;
+            } else {
+                overloaded++;
+            }
+        }
+        assertThat(overloaded).isGreaterThan(1000);
+        assertThat(tightened).isGreaterThan(1000);
+    }
+
+    private static double value(java.util.Random random, int bound, boolean fractional) {
+        return fractional ? random.nextInt(4 * bound + 1) / 4.0 + (random.nextInt(5) == 0 ? 0.1 : 0.0) : random.nextInt(bound + 1);
+    }
 }
