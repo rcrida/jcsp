@@ -214,4 +214,41 @@ public class DecreasingConstraintTest {
                 v3, IntRangeDomain.of(3, 6), v4, IntRangeDomain.of(0, 3)));
         assertThat(result).isEmpty();
     }
+
+    @Test
+    void propagate_holeInAMiddleDomain_isPrunedInOneCall() {
+        Variable<Integer> a = variableFactory.create("a");
+        Variable<Integer> b = variableFactory.create("b");
+        Variable<Integer> c = variableFactory.create("c");
+        var decreasing = DecreasingConstraint.of(List.of(a, b, c));
+        // a >= b >= c with a = 2: b loses 3 and keeps 1, and c, no larger than b, loses 2.
+        Map<Variable<?>, Domain<?>> domains = Map.of(
+                a, NumericDiscreteDomain.of(2), b, NumericDiscreteDomain.of(1, 3), c, NumericDiscreteDomain.of(1, 2));
+
+        var result = decreasing.propagate(domains);
+
+        assertThat(result).contains(Map.of(b, NumericDiscreteDomain.of(1), c, NumericDiscreteDomain.of(1)));
+        Map<Variable<?>, Domain<?>> narrowed = new java.util.HashMap<>(domains);
+        narrowed.putAll(result.orElseThrow());
+        assertThat(decreasing.propagate(narrowed)).contains(Map.of());
+    }
+
+    @Test
+    void declarations_mirrorIncreasingOverTheReversedChain() {
+        Variable<Integer> a = variableFactory.create("a");
+        Variable<Integer> b = variableFactory.create("b");
+        Variable<Integer> c = variableFactory.create("c");
+        var three = DecreasingConstraint.of(List.of(a, b, c));
+        var repeating = DecreasingConstraint.of(List.of(a, b, c, a));
+
+        assertThat(List.of(three.wakeEvents(a), three.wakeEvents(b), three.wakeEvents(c)))
+                .containsExactly(io.github.rcrida.jcsp.domains.DomainEvent.MAX,
+                        io.github.rcrida.jcsp.domains.DomainEvent.MIN | io.github.rcrida.jcsp.domains.DomainEvent.MAX,
+                        io.github.rcrida.jcsp.domains.DomainEvent.MIN);
+        assertThat(repeating.wakeEvents(b)).isEqualTo(io.github.rcrida.jcsp.domains.DomainEvent.ANY);
+        assertThat(List.of(three.propagatesItsDecomposition(), DecreasingConstraint.of(List.of(a, b)).propagatesItsDecomposition(),
+                repeating.propagatesItsDecomposition(), DecreasingConstraint.of(List.of(a, b, a)).propagatesItsDecomposition()))
+                .containsExactly(true, false, false, false);
+        assertThat(List.of(three.isIdempotent(), repeating.isIdempotent())).containsExactly(true, false);
+    }
 }

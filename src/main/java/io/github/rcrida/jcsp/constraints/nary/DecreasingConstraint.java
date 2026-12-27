@@ -7,6 +7,7 @@ import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.constraints.binary.BinaryComparatorConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryConstraint;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.domains.DomainEvent;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.SuperBuilder;
@@ -62,6 +63,37 @@ public class DecreasingConstraint<T extends Comparable<T>> extends NaryConstrain
         for (int i = 0; i < orderedVariables.size() - 1; i++)
             binaryConstraints.add(BinaryComparatorConstraint.of(orderedVariables.get(i), Operator.GEQ, orderedVariables.get(i + 1)));
         return binaryConstraints;
+    }
+
+    /**
+     * Over three or more distinct variables, {@link #propagate}'s GAC subsumes arc consistency on the
+     * pairs, as for {@link IncreasingConstraint}. Over two, the single pair stays an arc, so a tree-structured problem keeps it; a chain
+     * repeating a variable is not GAC in one pass.
+     */
+    @Override
+    public boolean propagatesItsDecomposition() {
+        return getVariables().size() > 2 && distinct();
+    }
+
+    /** {@inheritDoc} Each bound is already a value of its domain, so a second pass finds the same ones. */
+    @Override
+    public boolean isIdempotent() {
+        return distinct();
+    }
+
+    /**
+     * {@link OrderingPropagation#wakeEvents} over the reversed chain, which is non-decreasing: a
+     * position's greatest value bounds every later position, its least every earlier one. Any
+     * change, for a chain repeating a variable.
+     */
+    @Override
+    public int wakeEvents(@NonNull Variable<?> variable) {
+        return distinct() ? OrderingPropagation.wakeEvents(orderedVariables.reversed(), variable) : DomainEvent.ANY;
+    }
+
+    /** Whether no variable occurs twice in the chain. */
+    private boolean distinct() {
+        return getVariables().size() == orderedVariables.size();
     }
 
     /** {@link IncreasingConstraint#propagate}, over the reversed variable order. */

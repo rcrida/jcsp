@@ -99,9 +99,13 @@ each of 100 nodes a group of m variables under `allEqual` (5 colours, seeds 1-5)
 went from 21.7s to 9.0s at m=20 and from 58.1s to 16.9s at m=40, each node 15-58% cheaper on every
 run long enough to time; node counts moved both ways, from 20x fewer to 24x more.
 
-`IncreasingConstraint` followed, once its chain pass became GAC: each position's bound is now snapped
-to a value its domain holds before the next position reads it, where it used to carry the raw bound
-past a hole, which left a second call something to prune. Over three or more distinct variables its
-n-1 `<=` arcs are no longer AC3's; a chain repeating a variable keeps them, since one pass is not GAC
-there. On the 13 corpus instances with an `<ordered>` constraint, nodes and times were unchanged:
-their chains have no holes to snap past, and n-1 arcs cost AC3 little.
+`IncreasingConstraint` and `DecreasingConstraint` followed, once their shared chain pass became GAC:
+each position's bound is now snapped to a value its domain holds before the next position reads it,
+where it used to carry the raw bound past a hole, which left a second call something to prune. Over
+three or more distinct variables their n-1 arcs are no longer AC3's; a chain repeating a variable
+keeps them, since one pass is not GAC there. The XCSP3 parser builds neither (`<ordered>` becomes an
+`OrderedConstraint`), so the corpora cannot measure them; the 13 corpus instances with an `<ordered>`
+constraint, which share the snapping, kept their nodes and times. On a chain of n variables over one
+domain with holes, with AllDiff and pairwise offset exclusions, counting every solution (n = 9 and 10,
+seeds 1-5, both directions), solution counts were equal, nodes within 0.2%, and total time between
+-6% and +3%: n-1 arcs cost AC3 little beside AllDiff.

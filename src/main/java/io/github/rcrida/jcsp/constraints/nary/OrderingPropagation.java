@@ -5,6 +5,7 @@ import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.domains.BoundedDomain;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.domains.DomainEvent;
 import io.github.rcrida.jcsp.domains.NumericDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 
@@ -68,6 +69,17 @@ final class OrderingPropagation {
                     .ifPresent(narrowed -> updated.put(entry.getKey(), narrowed));
         }
         return Optional.of(updated);
+    }
+
+    /**
+     * The {@linkplain DomainEvent events} on {@code variable} that can let {@link #propagate} prune a
+     * chain in which no variable occurs twice, from domains it is at its fixpoint on: a position's
+     * least value bounds every later position and its greatest every earlier one, and at the
+     * fixpoint each bound is one of those, so only a bound moving can prune.
+     */
+    static <T extends Comparable<T>> int wakeEvents(List<Variable<T>> chain, Variable<?> variable) {
+        int position = chain.indexOf(variable);
+        return (position < chain.size() - 1 ? DomainEvent.MIN : 0) | (position > 0 ? DomainEvent.MAX : 0);
     }
 
     /**

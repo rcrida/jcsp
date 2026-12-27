@@ -86,17 +86,10 @@ public class IncreasingConstraint<T extends Comparable<T>> extends NaryConstrain
         return distinct();
     }
 
-    /**
-     * A position's least value bounds every later position, and its greatest every earlier one:
-     * at its fixpoint each bound is one of those, so only a bound moving can prune. Any change, for
-     * a chain repeating a variable.
-     */
+    /** {@link OrderingPropagation#wakeEvents}; any change, for a chain repeating a variable. */
     @Override
     public int wakeEvents(@NonNull Variable<?> variable) {
-        if (!distinct()) return DomainEvent.ANY;
-        int last = orderedVariables.size() - 1;
-        int position = orderedVariables.indexOf(variable);
-        return (position < last ? DomainEvent.MIN : 0) | (position > 0 ? DomainEvent.MAX : 0);
+        return distinct() ? OrderingPropagation.wakeEvents(orderedVariables, variable) : DomainEvent.ANY;
     }
 
     /** Whether no variable occurs twice in the chain. */
