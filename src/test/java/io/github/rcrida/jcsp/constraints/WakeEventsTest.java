@@ -9,6 +9,7 @@ import io.github.rcrida.jcsp.constraints.nary.LinearBoundConstraint;
 import io.github.rcrida.jcsp.constraints.nary.OrderedConstraint;
 import io.github.rcrida.jcsp.constraints.nary.NotAllEqualConstraint;
 import io.github.rcrida.jcsp.constraints.nary.RelationLogicConstraint;
+import io.github.rcrida.jcsp.constraints.nary.SubCircuitConstraint;
 import io.github.rcrida.jcsp.constraints.nary.RelationLogicConstraint.Literal;
 import io.github.rcrida.jcsp.constraints.nary.RelationLogicConstraint.ValueLiteral;
 import io.github.rcrida.jcsp.constraints.nary.RelationLogicConstraint.VariableLiteral;
@@ -154,6 +155,11 @@ class WakeEventsTest {
     @Test
     void circuit() {
         check(random -> CircuitConstraint.of(variables(CIRCUIT_NODES)), WakeEventsTest::successorDomain);
+    }
+
+    @Test
+    void subCircuit() {
+        check(random -> SubCircuitConstraint.of(variables(CIRCUIT_NODES)), WakeEventsTest::successorDomain);
     }
 
     @Test

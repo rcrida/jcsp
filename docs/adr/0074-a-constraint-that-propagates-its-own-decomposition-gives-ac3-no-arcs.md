@@ -119,3 +119,13 @@ NonTransitiveDice-15-15-4 went from no answer in 60s to a solution in 34s, Lotte
 for any constraint that propagates its own decomposition but is absent from the catalog.
 `IncreasingConstraint` and `DecreasingConstraint` were then removed: they had become `OrderedConstraint`
 over `LEQ` and `GEQ`, and the builder's `increasingConstraint`/`decreasingConstraint` now build that.
+
+`SubCircuitConstraint` already left its pairs to its own propagation, but was woken by any change.
+Each of its passes reads only successors fixed to a single value, so it now wakes, as
+`CircuitConstraint` does, only when a successor is instantiated. On a knight's sub-circuit through
+the mandatory squares of a 6x8 to 8x8 board, six board and seed pairs, nodes were identical and total
+time fell from 256s to 208s (-19%). Mario-easy-4, one of the two corpus instances with a `<circuit>`,
+changed path: fewer wake-ups change which constraint a failure is blamed on, and so dom/wdeg's weights.
+With only the decision credited its nodes were identical on both builds; with the default credit,
+over seeds 1-6, nodes were 357k before and 349k after, and time 6.4s and 5.4s, though seed 1 alone
+went from 39.7k to 60.5k nodes. Tpp-3-3-20-1 was unchanged.

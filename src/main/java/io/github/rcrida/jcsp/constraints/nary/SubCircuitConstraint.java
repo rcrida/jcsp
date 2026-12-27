@@ -7,6 +7,7 @@ import io.github.rcrida.jcsp.constraints.BinaryDecomposable;
 import io.github.rcrida.jcsp.constraints.binary.BinaryConstraint;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.domains.DomainEvent;
 import io.github.rcrida.jcsp.domains.NumericSingletonDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
@@ -293,6 +294,17 @@ public class SubCircuitConstraint extends NaryConstraint implements Propagatable
                     CircuitPropagation.merged(domains, updated));
         }
         return Optional.empty();
+    }
+
+    /**
+     * {@inheritDoc} Each pass acts on successors that are single values: one fixed successor is
+     * removed from the others, a closed circuit forces every node outside it to a self-loop, and
+     * nodes all fixed to themselves fail. A removal that leaves a node open gives none of them
+     * anything new.
+     */
+    @Override
+    public int wakeEvents(@NonNull Variable<?> variable) {
+        return DomainEvent.INSTANTIATE;
     }
 
     @Override
