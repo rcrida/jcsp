@@ -73,9 +73,9 @@ final class OrderingPropagation {
 
     /**
      * The {@linkplain DomainEvent events} on {@code variable} that can let {@link #propagate} prune a
-     * chain in which no variable occurs twice, from domains it is at its fixpoint on: a position's
-     * least value bounds every later position and its greatest every earlier one, and at the
-     * fixpoint each bound is one of those, so only a bound moving can prune.
+     * chain in which no variable occurs twice, strict or not, from domains it is at its fixpoint on:
+     * a position's least value bounds every later position and its greatest every earlier one, and
+     * at the fixpoint each bound is one of those, so only a bound moving can prune.
      */
     static <T extends Comparable<T>> int wakeEvents(List<Variable<T>> chain, Variable<?> variable) {
         int position = chain.indexOf(variable);

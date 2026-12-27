@@ -7,6 +7,7 @@ import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.constraints.binary.BinaryComparatorConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryConstraint;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.domains.DomainEvent;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.SuperBuilder;
@@ -79,6 +80,36 @@ public class OrderedConstraint<T extends Comparable<T>> extends NaryConstraint
 
     private boolean strict() {
         return operator == Operator.LT || operator == Operator.GT;
+    }
+
+    /**
+     * Over three or more distinct variables, {@link #propagate}'s GAC subsumes arc consistency on the
+     * pairs, as for {@link IncreasingConstraint}, strict or not. Over two, the single pair stays an
+     * arc; a chain repeating a variable is not GAC in one pass.
+     */
+    @Override
+    public boolean propagatesItsDecomposition() {
+        return getVariables().size() > 2 && distinct();
+    }
+
+    /** {@inheritDoc} Each bound is already a value of its domain, so a second pass finds the same ones. */
+    @Override
+    public boolean isIdempotent() {
+        return distinct();
+    }
+
+    /**
+     * {@link OrderingPropagation#wakeEvents} over the chain in the direction {@link #ascending()}
+     * selects, strict or not; any change, for a chain repeating a variable.
+     */
+    @Override
+    public int wakeEvents(@NonNull Variable<?> variable) {
+        return distinct() ? OrderingPropagation.wakeEvents(chain(), variable) : DomainEvent.ANY;
+    }
+
+    /** Whether no variable occurs twice in the chain. */
+    private boolean distinct() {
+        return getVariables().size() == orderedVariables.size();
     }
 
     /**

@@ -18,6 +18,7 @@ import io.github.rcrida.jcsp.constraints.nary.BinPackingConstraint;
 import io.github.rcrida.jcsp.constraints.nary.CountConstraint;
 import io.github.rcrida.jcsp.constraints.nary.CumulativeConstraint;
 import io.github.rcrida.jcsp.constraints.nary.DecreasingConstraint;
+import io.github.rcrida.jcsp.constraints.nary.OrderedConstraint;
 import io.github.rcrida.jcsp.constraints.nary.DiffnConstraint;
 import io.github.rcrida.jcsp.constraints.nary.GlobalCardinalityConstraint;
 import io.github.rcrida.jcsp.constraints.nary.ImplicationConstraint;
@@ -124,6 +125,7 @@ public interface LocalSolver {
                 FixpointConsistency.of(RegularConstraint.class),
                 FixpointConsistency.of(IncreasingConstraint.class),
                 FixpointConsistency.of(DecreasingConstraint.class),
+                FixpointConsistency.of(OrderedConstraint.class),
                 FixpointConsistency.of(ReifiedConstraint.class),
                 FixpointConsistency.of(ImplicationConstraint.class),
                 FixpointConsistency.of(SubsetConstraint.class),

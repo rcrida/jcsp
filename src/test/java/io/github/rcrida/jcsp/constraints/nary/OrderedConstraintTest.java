@@ -4,6 +4,7 @@ import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
+import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.domains.IntervalDomain;
 import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
@@ -300,5 +301,102 @@ class OrderedConstraintTest {
                 v1, IntRangeDomain.of(1, 1), v2, IntRangeDomain.of(1, 2),
                 v3, IntRangeDomain.of(1, 2), v4, IntRangeDomain.of(3, 3)));
         assertThat(result).isEmpty();
+    }
+
+    // --- generalised arc consistency ---
+
+    private static final Operator[] ORDERINGS = {Operator.LT, Operator.LEQ, Operator.GEQ, Operator.GT};
+
+    /**
+     * For every operator, over random chains on domains with holes, {@link OrderedConstraint#propagate}
+     * keeps exactly the values some solution uses, fails exactly when there is none, and a second call
+     * narrows nothing; a chain repeating a variable keeps at least those values.
+     */
+    @Test
+    void propagate_overRandomChainsWithHoles_isGacAndIdempotent() {
+        var random = new java.util.Random(13);
+        int failures = 0;
+        for (int trial = 0; trial < 600; trial++) {
+            Operator operator = ORDERINGS[trial % ORDERINGS.length];
+            int distinct = 2 + random.nextInt(4);
+            List<Variable<Integer>> pool = new java.util.ArrayList<>();
+            for (int k = 0; k < distinct; k++) pool.add(variableFactory.create("g" + trial + "_" + k));
+            List<Variable<Integer>> chain = new java.util.ArrayList<>(pool);
+            boolean repeats = trial % 5 == 0;
+            if (repeats) chain.add(random.nextInt(chain.size() + 1), pool.get(random.nextInt(distinct)));
+            Map<Variable<?>, Domain<?>> domains = new java.util.HashMap<>();
+            for (Variable<Integer> v : pool) {
+                List<Integer> kept = new java.util.ArrayList<>();
+                for (int value = 0; value <= 7; value++) if (random.nextInt(3) > 0) kept.add(value);
+                if (kept.isEmpty()) kept.add(random.nextInt(8));
+                domains.put(v, NumericDiscreteDomain.of(kept.toArray(new Integer[0])));
+            }
+            var ordered = OrderedConstraint.of(chain, operator);
+
+            Map<Variable<?>, java.util.Set<Object>> supported = new java.util.HashMap<>();
+            for (Variable<Integer> v : pool) supported.put(v, new java.util.HashSet<>());
+            enumerate(pool, 0, new java.util.HashMap<>(), domains, solution -> {
+                for (int i = 0; i + 1 < chain.size(); i++) {
+                    if (!operator.compare(solution.get(chain.get(i)), solution.get(chain.get(i + 1)))) return;
+                }
+                solution.forEach((v, value) -> supported.get(v).add(value));
+            });
+            var result = ordered.propagate(domains);
+            if (supported.values().stream().anyMatch(java.util.Set::isEmpty)) {
+                if (!repeats) assertThat(result).as("trial %d %s", trial, operator).isEmpty();
+                if (result.isEmpty()) failures++;
+                continue;
+            }
+            assertThat(result).as("trial %d %s", trial, operator).isPresent();
+            Map<Variable<?>, Domain<?>> narrowed = new java.util.HashMap<>(domains);
+            narrowed.putAll(result.get());
+            for (Variable<Integer> v : pool) {
+                List<Object> kept = new java.util.ArrayList<>(((DiscreteDomain<?>) narrowed.get(v)).toList());
+                if (repeats) assertThat(kept).containsAll(supported.get(v));
+                else assertThat(kept).as("trial %d %s %s", trial, operator, v).containsExactlyInAnyOrderElementsOf(supported.get(v));
+            }
+            if (!repeats) assertThat(ordered.propagate(narrowed)).contains(Map.of());
+        }
+        assertThat(failures).isPositive();
+    }
+
+    @Test
+    void declarations_followTheDirectionAndWhetherTheChainRepeatsAVariable() {
+        Variable<Integer> a = variableFactory.create("a");
+        Variable<Integer> b = variableFactory.create("b");
+        Variable<Integer> c = variableFactory.create("c");
+        int min = io.github.rcrida.jcsp.domains.DomainEvent.MIN;
+        int max = io.github.rcrida.jcsp.domains.DomainEvent.MAX;
+        for (Operator ascending : List.of(Operator.LT, Operator.LEQ)) {
+            var chain = OrderedConstraint.of(List.of(a, b, c), ascending);
+            assertThat(List.of(chain.wakeEvents(a), chain.wakeEvents(b), chain.wakeEvents(c))).containsExactly(min, min | max, max);
+        }
+        for (Operator descending : List.of(Operator.GT, Operator.GEQ)) {
+            var chain = OrderedConstraint.of(List.of(a, b, c), descending);
+            assertThat(List.of(chain.wakeEvents(a), chain.wakeEvents(b), chain.wakeEvents(c))).containsExactly(max, min | max, min);
+        }
+        var repeating = OrderedConstraint.of(List.of(a, b, c, a), Operator.LT);
+        assertThat(repeating.wakeEvents(b)).isEqualTo(io.github.rcrida.jcsp.domains.DomainEvent.ANY);
+        assertThat(List.of(OrderedConstraint.of(List.of(a, b, c), Operator.GT).propagatesItsDecomposition(),
+                OrderedConstraint.of(List.of(a, b), Operator.GT).propagatesItsDecomposition(),
+                repeating.propagatesItsDecomposition(),
+                OrderedConstraint.of(List.of(a, b, a), Operator.LEQ).propagatesItsDecomposition()))
+                .containsExactly(true, false, false, false);
+        assertThat(List.of(OrderedConstraint.of(List.of(a, b, c), Operator.LT).isIdempotent(), repeating.isIdempotent()))
+                .containsExactly(true, false);
+    }
+
+    private static void enumerate(List<Variable<Integer>> pool, int at, Map<Variable<Integer>, Integer> current,
+                                  Map<Variable<?>, Domain<?>> domains,
+                                  java.util.function.Consumer<Map<Variable<Integer>, Integer>> action) {
+        if (at == pool.size()) {
+            action.accept(current);
+            return;
+        }
+        for (Object value : ((DiscreteDomain<?>) domains.get(pool.get(at))).toList()) {
+            current.put(pool.get(at), (Integer) value);
+            enumerate(pool, at + 1, current, domains, action);
+        }
+        current.remove(pool.get(at));
     }
 }

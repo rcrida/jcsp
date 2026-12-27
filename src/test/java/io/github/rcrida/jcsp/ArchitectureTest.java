@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp;
 
+import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
@@ -8,7 +9,11 @@ import com.tngtech.archunit.lang.ArchRule;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import static com.tngtech.archunit.library.Architectures.layeredArchitecture;
+import static org.assertj.core.api.Assertions.assertThat;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
@@ -104,6 +109,32 @@ class ArchitectureTest {
                 .andShould().notHaveRawType(resideInAPackage("java.util.concurrent.atomic"))
                 .andShould().notHaveRawType(assignableTo(java.util.concurrent.ConcurrentMap.class))
                 .because("a constraint is shared by every problem derived from it, and by concurrent solves"));
+    }
+
+    /**
+     * A constraint that {@linkplain io.github.rcrida.jcsp.constraints.BinaryDecomposable#propagatesItsDecomposition
+     * propagates its own decomposition} gives AC3 no arcs, so unless the fixpoint's catalog runs its
+     * propagator, nothing propagates it at all.
+     */
+    @Test
+    void aConstraintThatDropsItsArcsIsInThePropagatorCatalog() throws ClassNotFoundException {
+        List<Class<?>> registered = new ArrayList<>();
+        for (var propagator : io.github.rcrida.jcsp.solver.propagation.FixpointPropagation.PROPAGATORS) {
+            if (propagator instanceof io.github.rcrida.jcsp.consistency.fixpoint.FixpointConsistency<?> fixpoint) {
+                registered.add(fixpoint.getConstraintType());
+            }
+        }
+        List<String> missing = new ArrayList<>();
+        for (JavaClass type : classes) {
+            if (type.isInterface() || type.getModifiers().contains(JavaModifier.ABSTRACT)) continue;
+            if (type.getAllMethods().stream().noneMatch(method -> method.getName().equals("propagatesItsDecomposition")
+                    && !method.getOwner().isInterface())) continue;
+            Class<?> reflected = Class.forName(type.getName());
+            if (registered.stream().noneMatch(constraintType -> constraintType.isAssignableFrom(reflected))) {
+                missing.add(type.getSimpleName());
+            }
+        }
+        assertThat(missing).isEmpty();
     }
 
     private static void check(ArchRule rule) {

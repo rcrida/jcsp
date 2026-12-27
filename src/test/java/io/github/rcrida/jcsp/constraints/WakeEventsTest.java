@@ -8,6 +8,7 @@ import io.github.rcrida.jcsp.constraints.nary.CircuitConstraint;
 import io.github.rcrida.jcsp.constraints.nary.DecreasingConstraint;
 import io.github.rcrida.jcsp.constraints.nary.IncreasingConstraint;
 import io.github.rcrida.jcsp.constraints.nary.LinearBoundConstraint;
+import io.github.rcrida.jcsp.constraints.nary.OrderedConstraint;
 import io.github.rcrida.jcsp.constraints.nary.NotAllEqualConstraint;
 import io.github.rcrida.jcsp.constraints.nary.RelationLogicConstraint;
 import io.github.rcrida.jcsp.constraints.nary.RelationLogicConstraint.Literal;
@@ -171,6 +172,13 @@ class WakeEventsTest {
     @Test
     void decreasing() {
         check(random -> DecreasingConstraint.of(this.<Integer>variables(2 + random.nextInt(4))));
+    }
+
+    @Test
+    void ordered() {
+        Operator[] orderings = {Operator.LT, Operator.LEQ, Operator.GEQ, Operator.GT};
+        check(random -> OrderedConstraint.of(this.<Integer>variables(2 + random.nextInt(4)),
+                orderings[random.nextInt(orderings.length)]));
     }
 
     @Test

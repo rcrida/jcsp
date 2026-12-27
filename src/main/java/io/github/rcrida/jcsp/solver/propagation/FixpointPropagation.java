@@ -56,6 +56,7 @@ import io.github.rcrida.jcsp.constraints.nary.SubCircuitConstraint;
 import io.github.rcrida.jcsp.constraints.nary.CumulativeConstraint;
 import io.github.rcrida.jcsp.constraints.nary.CumulativeVariableConstraint;
 import io.github.rcrida.jcsp.constraints.nary.DecreasingConstraint;
+import io.github.rcrida.jcsp.constraints.nary.OrderedConstraint;
 import io.github.rcrida.jcsp.constraints.nary.DiffnConstraint;
 import io.github.rcrida.jcsp.constraints.nary.DiffnVariableConstraint;
 import io.github.rcrida.jcsp.constraints.nary.DisjunctiveConstraint;
@@ -250,6 +251,7 @@ public class FixpointPropagation {
             FixpointConsistency.of(RegularConstraint.class),
             FixpointConsistency.of(IncreasingConstraint.class),
             FixpointConsistency.of(DecreasingConstraint.class),
+            FixpointConsistency.of(OrderedConstraint.class),
             FixpointConsistency.of(ReifiedConstraint.class),
             FixpointConsistency.of(ImplicationConstraint.class),
             FixpointConsistency.of(AndConstraint.class),

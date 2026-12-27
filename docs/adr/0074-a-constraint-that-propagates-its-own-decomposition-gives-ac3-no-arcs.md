@@ -103,9 +103,17 @@ run long enough to time; node counts moved both ways, from 20x fewer to 24x more
 each position's bound is now snapped to a value its domain holds before the next position reads it,
 where it used to carry the raw bound past a hole, which left a second call something to prune. Over
 three or more distinct variables their n-1 arcs are no longer AC3's; a chain repeating a variable
-keeps them, since one pass is not GAC there. The XCSP3 parser builds neither (`<ordered>` becomes an
-`OrderedConstraint`), so the corpora cannot measure them; the 13 corpus instances with an `<ordered>`
-constraint, which share the snapping, kept their nodes and times. On a chain of n variables over one
-domain with holes, with AllDiff and pairwise offset exclusions, counting every solution (n = 9 and 10,
-seeds 1-5, both directions), solution counts were equal, nodes within 0.2%, and total time between
--6% and +3%: n-1 arcs cost AC3 little beside AllDiff.
+keeps them, since one pass is not GAC there. The XCSP3 parser builds neither, so the corpora cannot
+measure them. On a chain of n variables over one domain with holes, with AllDiff and pairwise offset
+exclusions, counting every solution (n = 9 and 10, seeds 1-5, both directions), solution counts were
+equal, nodes within 0.2%, and total time between -6% and +3%: n-1 arcs cost AC3 little beside AllDiff.
+
+`OrderedConstraint`, which the parser builds for every `<ordered>` whatever its operator, followed
+with the same declarations, strict or not: between a position's two snapped bounds every earlier
+lower bound is strictly below and every later upper bound strictly above, so one pass is GAC there
+too. It turned out never to have been in the fixpoint's catalog, so its chains had been propagated
+by AC3's pairs alone; dropping the pairs first left them unpropagated (BinPacking2 0.9s to over 60s).
+Registered, on the 13 corpus instances with an `<ordered>` constraint over two rounds,
+NonTransitiveDice-15-15-4 went from no answer in 60s to a solution in 34s, LotteryDesign 1.25s to
+1.1s and Fastfood-ff10 2.35s to 2.04s, and the rest were within noise. `ArchitectureTest` now fails
+for any constraint that propagates its own decomposition but is absent from the catalog.
