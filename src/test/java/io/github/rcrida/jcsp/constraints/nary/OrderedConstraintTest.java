@@ -62,7 +62,7 @@ class OrderedConstraintTest {
 
     @Test
     void strict_equalAdjacentValues_notSatisfied() {
-        // LEQ allows ties; LT does not -- the distinguishing case relative to IncreasingConstraint.
+        // LEQ allows ties; LT does not -- the distinguishing case between them.
         assertThat(lt.isSatisfiedBy(Assignment.of(Map.of(v1, 1, v2, 2, v3, 2, v4, 4)))).isFalse();
         assertThat(leq.isSatisfiedBy(Assignment.of(Map.of(v1, 1, v2, 2, v3, 2, v4, 4)))).isTrue();
     }

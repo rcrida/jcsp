@@ -23,8 +23,7 @@ import java.util.stream.Collectors;
  * variable relates to its own designated target value under {@code operator}. The positive dual of
  * {@link GroundNogoodConstraint} (which forbids one specific ground combination via
  * {@code OR(x_i != v_i)}) — this requires one instead. Generalizes beyond pure equality the same
- * way {@link OrderedConstraint} generalizes {@link IncreasingConstraint}/{@link
- * DecreasingConstraint}'s two fixed directions into one runtime-chosen operator, rather than
+ * way {@link OrderedConstraint} takes its ordering as one runtime-chosen operator, rather than
  * needing a separate class per relation.
  * <p>
  * Built specifically to replace {@link

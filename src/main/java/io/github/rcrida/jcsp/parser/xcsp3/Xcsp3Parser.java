@@ -33,9 +33,7 @@ import java.nio.file.Path;
  * FULL} ({@code reifiedBy}) and {@code HALF_FROM} ({@code hreifiedFrom}, {@code indicator ->
  * body}) reification -- {@code HALF_TO} ({@code hreifiedTo}, {@code body -> indicator}) always
  * throws, since it has no jcsp builder counterpart. {@code ordered} routes through a new {@link
- * io.github.rcrida.jcsp.constraints.nary.OrderedConstraint} (generalising {@link
- * io.github.rcrida.jcsp.constraints.nary.IncreasingConstraint}/{@link
- * io.github.rcrida.jcsp.constraints.nary.DecreasingConstraint} to a runtime-chosen operator)
+ * io.github.rcrida.jcsp.constraints.nary.OrderedConstraint} (one object for the whole chain)
  * rather than jcsp's own pairwise decomposition, since reifying a chain needs one {@link
  * io.github.rcrida.jcsp.constraints.Constraint} object for the whole thing, not {@code N-1}
  * separate ones. {@code nValues}' reification applies to its condition comparison only, not the

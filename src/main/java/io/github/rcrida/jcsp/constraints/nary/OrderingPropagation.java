@@ -21,8 +21,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Propagation shared by {@link IncreasingConstraint}, {@link DecreasingConstraint} and {@link
- * OrderedConstraint}, over a chain {@code v[0] <= v[1] <= ... <= v[n-1]} (or {@code <}), generic over
+ * Propagation for {@link OrderedConstraint}, over a chain {@code v[0] <= v[1] <= ... <= v[n-1]} (or {@code <}), generic over
  * any {@code T extends Comparable<T>}. A decreasing chain is the same computation over its reverse.
  * <p>
  * One pass left to right gives each position the smallest value of its domain at or above (above,

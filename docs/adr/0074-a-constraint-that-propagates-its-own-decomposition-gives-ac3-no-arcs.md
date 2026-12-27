@@ -117,3 +117,5 @@ Registered, on the 13 corpus instances with an `<ordered>` constraint over two r
 NonTransitiveDice-15-15-4 went from no answer in 60s to a solution in 34s, LotteryDesign 1.25s to
 1.1s and Fastfood-ff10 2.35s to 2.04s, and the rest were within noise. `ArchitectureTest` now fails
 for any constraint that propagates its own decomposition but is absent from the catalog.
+`IncreasingConstraint` and `DecreasingConstraint` were then removed: they had become `OrderedConstraint`
+over `LEQ` and `GEQ`, and the builder's `increasingConstraint`/`decreasingConstraint` now build that.

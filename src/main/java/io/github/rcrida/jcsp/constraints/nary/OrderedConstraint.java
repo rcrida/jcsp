@@ -20,15 +20,14 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * An n-ary constraint generalising {@link IncreasingConstraint}/{@link DecreasingConstraint} to
- * all four ordering operators: {@code vars[0] <op> vars[1] <op> ... <op> vars[n-1]} for
+ * An ordering of a sequence of variables, {@code vars[0] <op> vars[1] <op> ... <op> vars[n-1]} for
  * {@code op} one of {@link Operator#LT}, {@link Operator#LEQ}, {@link Operator#GEQ}, {@link
- * Operator#GT}. Prefer {@link IncreasingConstraint}/{@link DecreasingConstraint} directly for the
- * common {@code LEQ}/{@code GEQ} cases -- this class exists for callers that need a single
- * {@link io.github.rcrida.jcsp.constraints.Constraint} object parameterised by an ordering
- * operator chosen at runtime (e.g. {@code Xcsp3CallbackHandler}'s {@code ordered} mapping, which
- * needs one object to hand to {@code reifyConstraint}/{@code impliesConstraint} rather than the
- * {@code N-1} separate pairwise constraints a direct decomposition would give).
+ * Operator#GT}: MiniZinc's {@code increasing}/{@code decreasing} and their strict forms, and
+ * XCSP3's {@code ordered}. One object for the whole chain, so it can be reified.
+ * <p>
+ * Only fully assigned consecutive pairs are checked, so a partial assignment is optimistically
+ * satisfied. Generic over any {@code T extends Comparable<T>}: a chain of {@link String} or enum
+ * variables is propagated too, and continuous domains to bounds consistency.
  * <p>
  * {@link #isSatisfiedBy} and {@link #getAsBinaryConstraints} are exact for all four operators.
  * {@link #propagate} is GAC for each on discrete domains, through {@link OrderingPropagation#propagate}:
@@ -84,7 +83,7 @@ public class OrderedConstraint<T extends Comparable<T>> extends NaryConstraint
 
     /**
      * Over three or more distinct variables, {@link #propagate}'s GAC subsumes arc consistency on the
-     * pairs, as for {@link IncreasingConstraint}, strict or not. Over two, the single pair stays an
+     * pairs, strict or not. Over two, the single pair stays an
      * arc; a chain repeating a variable is not GAC in one pass.
      */
     @Override
@@ -113,8 +112,8 @@ public class OrderedConstraint<T extends Comparable<T>> extends NaryConstraint
     }
 
     /**
-     * {@link IncreasingConstraint#propagate}, strictly for {@code LT}/{@code GT}, in whichever
-     * direction {@link #ascending()} selects.
+     * Generalised arc consistency on the chain in the direction {@link #ascending()} selects, by
+     * {@link OrderingPropagation#propagate}, strictly for {@code LT}/{@code GT}.
      */
     @Override
     public Optional<Map<Variable<?>, Domain<?>>> propagate(@NonNull Map<Variable<?>, Domain<?>> domains) {
@@ -125,7 +124,10 @@ public class OrderedConstraint<T extends Comparable<T>> extends NaryConstraint
         return ascending() ? orderedVariables : orderedVariables.reversed();
     }
 
-    /** {@link IncreasingConstraint#explainInfeasible}, in whichever direction {@link #ascending()} selects. */
+    /**
+     * The pair or stretch of the chain {@link OrderingPropagation#reason} traces the failure back to,
+     * once its variables are single values: sound whatever every other variable holds.
+     */
     @Override
     public Optional<NogoodConstraint> explainInfeasible(@NonNull Map<Variable<?>, Domain<?>> domains) {
         return GroundNogoodConstraint.fromReason(OrderingPropagation.reason(chain(), domains, strict()));

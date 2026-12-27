@@ -69,8 +69,6 @@ import io.github.rcrida.jcsp.constraints.nary.MaxConstraint;
 import io.github.rcrida.jcsp.constraints.nary.MaxVariableConstraint;
 import io.github.rcrida.jcsp.constraints.nary.MinConstraint;
 import io.github.rcrida.jcsp.constraints.nary.MinVariableConstraint;
-import io.github.rcrida.jcsp.constraints.nary.DecreasingConstraint;
-import io.github.rcrida.jcsp.constraints.nary.IncreasingConstraint;
 import io.github.rcrida.jcsp.constraints.nary.OrderedConstraint;
 import io.github.rcrida.jcsp.constraints.nary.LinearBooleanBoundConstraint;
 import io.github.rcrida.jcsp.constraints.nary.LinearBooleanVariableConstraint;
@@ -193,7 +191,7 @@ public class ConstraintSatisfactionProblem {
      * {@link NogoodConstraint} implementation needs its own entry here too.
      */
     private static final Set<Class<? extends Constraint>> CONTINUOUS_COMPATIBLE_CONSTRAINTS =
-            Set.of(SumBoundConstraint.class, SumVariableConstraint.class, LinearBoundConstraint.class, LinearVariableConstraint.class, UnaryComparatorConstraint.class, BinaryComparatorConstraint.class, BinaryOffsetConstraint.class, AbsoluteDifferenceConstraint.class, AbsoluteDifferenceVariableConstraint.class, SquareConstraint.class, SquareVariableConstraint.class, PowerVariableConstraint.class, DivisionConstraint.class, LexConstraint.class, CumulativeConstraint.class, MaxConstraint.class, MaxVariableConstraint.class, MinConstraint.class, MinVariableConstraint.class, ProductConstraint.class, DiffnConstraint.class, GroundNogoodConstraint.class, RangeNogoodConstraint.class, ValueSetNogoodConstraint.class, IncreasingConstraint.class, DecreasingConstraint.class, UnaryPredicateConstraint.class, BinaryPredicateConstraint.class, PredicateConstraint.class, ReifiedConstraint.class, ImplicationConstraint.class, AndConstraint.class, NotAndConstraint.class, NaryElementConstraint.class);
+            Set.of(SumBoundConstraint.class, SumVariableConstraint.class, LinearBoundConstraint.class, LinearVariableConstraint.class, UnaryComparatorConstraint.class, BinaryComparatorConstraint.class, BinaryOffsetConstraint.class, AbsoluteDifferenceConstraint.class, AbsoluteDifferenceVariableConstraint.class, SquareConstraint.class, SquareVariableConstraint.class, PowerVariableConstraint.class, DivisionConstraint.class, LexConstraint.class, CumulativeConstraint.class, MaxConstraint.class, MaxVariableConstraint.class, MinConstraint.class, MinVariableConstraint.class, ProductConstraint.class, DiffnConstraint.class, GroundNogoodConstraint.class, RangeNogoodConstraint.class, ValueSetNogoodConstraint.class, OrderedConstraint.class, UnaryPredicateConstraint.class, BinaryPredicateConstraint.class, PredicateConstraint.class, ReifiedConstraint.class, ImplicationConstraint.class, AndConstraint.class, NotAndConstraint.class, NaryElementConstraint.class);
 
     /**
      * Constraint types that support {@link io.github.rcrida.jcsp.domains.SetBoundedDomain} (e.g.
@@ -1458,32 +1456,30 @@ public class ConstraintSatisfactionProblem {
 
         /**
          * Constrain a sequence of variables to be non-decreasing: {@code vars[0] <= vars[1] <= ... <= vars[n-1]}.
-         * Equivalent to MiniZinc's {@code increasing(vars)}.
+         * Equivalent to MiniZinc's {@code increasing(vars)}; an {@link OrderedConstraint} over {@link Operator#LEQ}.
          *
          * @param variables ordered list of variables to constrain
          * @return the builder
          */
         public <T extends Comparable<T>> ConstraintSatisfactionProblemBuilder increasingConstraint(@NonNull List<Variable<T>> variables) {
-            return this.constraint(IncreasingConstraint.of(variables));
+            return this.constraint(OrderedConstraint.of(variables, Operator.LEQ));
         }
 
         /**
          * Constrain a sequence of variables to be non-increasing: {@code vars[0] >= vars[1] >= ... >= vars[n-1]}.
-         * Equivalent to MiniZinc's {@code decreasing(vars)}.
+         * Equivalent to MiniZinc's {@code decreasing(vars)}; an {@link OrderedConstraint} over {@link Operator#GEQ}.
          *
          * @param variables ordered list of variables to constrain
          * @return the builder
          */
         public <T extends Comparable<T>> ConstraintSatisfactionProblemBuilder decreasingConstraint(@NonNull List<Variable<T>> variables) {
-            return this.constraint(DecreasingConstraint.of(variables));
+            return this.constraint(OrderedConstraint.of(variables, Operator.GEQ));
         }
 
         /**
          * Constrain a sequence of variables by a single ordering operator applied between every
-         * consecutive pair: {@code vars[0] <op> vars[1] <op> ... <op> vars[n-1]}. Prefer {@link
-         * #increasingConstraint}/{@link #decreasingConstraint} directly for the common {@code
-         * LEQ}/{@code GEQ} cases; this overload is for an operator chosen at runtime, or a strict
-         * ({@link Operator#LT}/{@link Operator#GT}) chain.
+         * consecutive pair: {@code vars[0] <op> vars[1] <op> ... <op> vars[n-1]}. {@link
+         * #increasingConstraint}/{@link #decreasingConstraint} name the {@code LEQ}/{@code GEQ} cases.
          *
          * @param variables ordered list of variables to constrain
          * @param operator  one of {@link Operator#LT}, {@link Operator#LEQ}, {@link Operator#GEQ}, {@link Operator#GT}

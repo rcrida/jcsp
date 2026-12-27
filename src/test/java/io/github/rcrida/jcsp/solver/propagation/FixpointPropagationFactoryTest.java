@@ -109,7 +109,7 @@ public class FixpointPropagationFactoryTest {
 
     @Test
     void forProblem_includesBinaryComparatorPropagatorForADecomposedOrderingConstraint() {
-        // IncreasingConstraint has no direct BinaryComparatorConstraint in csp.getConstraints(),
+        // An increasing OrderedConstraint has no direct BinaryComparatorConstraint in csp.getConstraints(),
         // only in its BinaryDecomposable decomposition (csp.getAllBinaryConstraints()). A cutset/tree
         // sub-CSP built via withVariableSubset promotes exactly that decomposition into real
         // structural constraints, so the filter must see this constraint type as present too --
@@ -127,7 +127,7 @@ public class FixpointPropagationFactoryTest {
 
         assertThat(filtered.getPropagators())
                 .extracting(Object::toString)
-                .contains("FixpointConsistency(IncreasingConstraint)", "FixpointConsistency(BinaryComparatorConstraint)");
+                .contains("FixpointConsistency(OrderedConstraint)", "FixpointConsistency(BinaryComparatorConstraint)");
         assertThat(filtered.getPropagators()).contains(AC3.INSTANCE);
     }
 

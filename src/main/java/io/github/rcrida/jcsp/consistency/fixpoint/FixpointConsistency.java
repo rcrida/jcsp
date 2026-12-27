@@ -207,7 +207,7 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
      * {@link #filteredConstraints}'s {@code csp.getConstraints()} source, because a sub-CSP built by
      * {@code ConstraintSatisfactionProblem#withVariableSubset} (cutset/tree decomposition) can
      * materialize a straddling {@code BinaryDecomposable}'s decomposition -- e.g. an
-     * {@code IncreasingConstraint}'s pairwise {@code BinaryComparatorConstraint}s, or a {@code
+     * {@code OrderedConstraint}'s pairwise {@code BinaryComparatorConstraint}s, or a {@code
      * PartitionConstraint}'s pairwise {@code DisjointConstraint}s -- as real structural constraints,
      * even though the original constraint they came from is dropped once it straddles the cut. A
      * filter computed once from the whole-solve top-level CSP (see {@link

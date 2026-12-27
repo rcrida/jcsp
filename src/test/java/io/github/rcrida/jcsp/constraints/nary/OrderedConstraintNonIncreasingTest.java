@@ -1,6 +1,7 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
+import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
@@ -23,7 +24,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @ExtendWith(MockitoExtension.class)
-public class DecreasingConstraintTest {
+public class OrderedConstraintNonIncreasingTest {
     private final Variable.Factory variableFactory = new Variable.Factory();
 
     @Mock Variable<Integer> v1;
@@ -31,11 +32,11 @@ public class DecreasingConstraintTest {
     @Mock Variable<Integer> v3;
     @Mock Variable<Integer> v4;
 
-    DecreasingConstraint<Integer> constraint;
+    OrderedConstraint<Integer> constraint;
 
     @BeforeEach
     void setUp() {
-        constraint = DecreasingConstraint.of(List.of(v1, v2, v3, v4));
+        constraint = OrderedConstraint.of(List.of(v1, v2, v3, v4), Operator.GEQ);
     }
 
     @Test
@@ -78,12 +79,12 @@ public class DecreasingConstraintTest {
 
     @Test
     void testToString() {
-        assertThat(constraint.toString()).isEqualTo("<(v1, v2, v3, v4), decreasing>");
+        assertThat(constraint.toString()).isEqualTo("<(v1, v2, v3, v4), ordered(>=)>");
     }
 
     @Test
     void of_createsEquivalentConstraint() {
-        assertThat(DecreasingConstraint.of(List.of(v1, v2, v3, v4))).isEqualTo(constraint);
+        assertThat(OrderedConstraint.of(List.of(v1, v2, v3, v4), Operator.GEQ)).isEqualTo(constraint);
     }
 
     @Test
@@ -106,8 +107,8 @@ public class DecreasingConstraintTest {
         assertThat(Solver.Factory.INSTANCE.createSolver(csp).getSolutions()).hasSize(10);
     }
 
-    // propagate()/explainInfeasible() tests — mirrors of IncreasingConstraintTest's, over the
-    // reversed (non-decreasing) variable order this class delegates to.
+    // propagate()/explainInfeasible() tests — mirrors of OrderedConstraintNonDecreasingTest's, over
+    // the reversed (non-decreasing) variable order GEQ propagates.
 
     @Test
     void propagate_noChange_returnsEmptyMap() {
@@ -151,7 +152,7 @@ public class DecreasingConstraintTest {
         // check before ever calling narrow().
         Variable<Integer> l = variableFactory.create("cl");
         Variable<Integer> r = variableFactory.create("cr");
-        var chain = DecreasingConstraint.of(List.of(l, r));
+        var chain = OrderedConstraint.of(List.of(l, r), Operator.GEQ);
         var result = chain.propagate(Map.of(l, IntRangeDomain.of(0, 3), r, IntRangeDomain.of(5, 10)));
         assertThat(result).isEmpty();
     }
@@ -162,7 +163,7 @@ public class DecreasingConstraintTest {
         // L is already within [3,8] so narrow() returns Optional.empty() for it (no update).
         Variable<Double> l = variableFactory.create("l");
         Variable<Double> r = variableFactory.create("r");
-        var chain = DecreasingConstraint.of(List.of(l, r));
+        var chain = OrderedConstraint.of(List.of(l, r), Operator.GEQ);
         var result = chain.propagate(Map.of(l, IntervalDomain.of(3.0, 8.0), r, IntervalDomain.of(0.0, 10.0))).orElseThrow();
         assertThat(((IntervalDomain) result.get(r)).getMax()).isEqualTo(8.0);
         assertThat(result.containsKey(l)).isFalse();
@@ -171,12 +172,12 @@ public class DecreasingConstraintTest {
     @Test
     void propagate_nonNumericComparableChain_stillPropagates() {
         // String chain: propagation is Comparable-based, not Number-restricted. s1>=s2>=s3, so
-        // s3 (the smallest) plays the role of IncreasingConstraintTest's v1: "m" is deleted from
+        // s3 (the smallest) plays the role of OrderedConstraintNonDecreasingTest's v1: "m" is deleted from
         // it since it exceeds s2/s1's max.
         Variable<String> s1 = variableFactory.create("s1");
         Variable<String> s2 = variableFactory.create("s2");
         Variable<String> s3 = variableFactory.create("s3");
-        var chain = DecreasingConstraint.of(List.of(s1, s2, s3));
+        var chain = OrderedConstraint.of(List.of(s1, s2, s3), Operator.GEQ);
         Domain<String> d1 = DiscreteDomain.of("e", "z");
         Domain<String> d2 = DiscreteDomain.of("c", "d");
         Domain<String> d3 = DiscreteDomain.of("a", "b", "m");
@@ -220,7 +221,7 @@ public class DecreasingConstraintTest {
         Variable<Integer> a = variableFactory.create("a");
         Variable<Integer> b = variableFactory.create("b");
         Variable<Integer> c = variableFactory.create("c");
-        var decreasing = DecreasingConstraint.of(List.of(a, b, c));
+        var decreasing = OrderedConstraint.of(List.of(a, b, c), Operator.GEQ);
         // a >= b >= c with a = 2: b loses 3 and keeps 1, and c, no larger than b, loses 2.
         Map<Variable<?>, Domain<?>> domains = Map.of(
                 a, NumericDiscreteDomain.of(2), b, NumericDiscreteDomain.of(1, 3), c, NumericDiscreteDomain.of(1, 2));
@@ -238,16 +239,16 @@ public class DecreasingConstraintTest {
         Variable<Integer> a = variableFactory.create("a");
         Variable<Integer> b = variableFactory.create("b");
         Variable<Integer> c = variableFactory.create("c");
-        var three = DecreasingConstraint.of(List.of(a, b, c));
-        var repeating = DecreasingConstraint.of(List.of(a, b, c, a));
+        var three = OrderedConstraint.of(List.of(a, b, c), Operator.GEQ);
+        var repeating = OrderedConstraint.of(List.of(a, b, c, a), Operator.GEQ);
 
         assertThat(List.of(three.wakeEvents(a), three.wakeEvents(b), three.wakeEvents(c)))
                 .containsExactly(io.github.rcrida.jcsp.domains.DomainEvent.MAX,
                         io.github.rcrida.jcsp.domains.DomainEvent.MIN | io.github.rcrida.jcsp.domains.DomainEvent.MAX,
                         io.github.rcrida.jcsp.domains.DomainEvent.MIN);
         assertThat(repeating.wakeEvents(b)).isEqualTo(io.github.rcrida.jcsp.domains.DomainEvent.ANY);
-        assertThat(List.of(three.propagatesItsDecomposition(), DecreasingConstraint.of(List.of(a, b)).propagatesItsDecomposition(),
-                repeating.propagatesItsDecomposition(), DecreasingConstraint.of(List.of(a, b, a)).propagatesItsDecomposition()))
+        assertThat(List.of(three.propagatesItsDecomposition(), OrderedConstraint.of(List.of(a, b), Operator.GEQ).propagatesItsDecomposition(),
+                repeating.propagatesItsDecomposition(), OrderedConstraint.of(List.of(a, b, a), Operator.GEQ).propagatesItsDecomposition()))
                 .containsExactly(true, false, false, false);
         assertThat(List.of(three.isIdempotent(), repeating.isIdempotent())).containsExactly(true, false);
     }

@@ -30,7 +30,7 @@ import java.util.Set;
  * <p>
  * Works with any {@link Comparable} type — not limited to {@link Number} like
  * {@link BinaryOffsetConstraint}. Useful as the binary decomposition of ordering
- * constraints such as {@link io.github.rcrida.jcsp.constraints.nary.IncreasingConstraint}.
+ * constraints such as {@link io.github.rcrida.jcsp.constraints.nary.OrderedConstraint}.
  * Implements {@link Propagatable} to narrow bounds via {@link NumericBounds}: {@link BoundedDomain}
  * sides via {@code withBounds}, discrete sides via value deletion — including a plain
  * discrete/discrete pair, as long as its values are actually {@link Number}s (both sides share

@@ -1,6 +1,7 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
+import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
@@ -23,7 +24,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @ExtendWith(MockitoExtension.class)
-public class IncreasingConstraintTest {
+public class OrderedConstraintNonDecreasingTest {
     private final Variable.Factory variableFactory = new Variable.Factory();
 
     @Mock Variable<Integer> v1;
@@ -31,11 +32,11 @@ public class IncreasingConstraintTest {
     @Mock Variable<Integer> v3;
     @Mock Variable<Integer> v4;
 
-    IncreasingConstraint<Integer> constraint;
+    OrderedConstraint<Integer> constraint;
 
     @BeforeEach
     void setUp() {
-        constraint = IncreasingConstraint.of(List.of(v1, v2, v3, v4));
+        constraint = OrderedConstraint.of(List.of(v1, v2, v3, v4), Operator.LEQ);
     }
 
     @Test
@@ -78,12 +79,12 @@ public class IncreasingConstraintTest {
 
     @Test
     void testToString() {
-        assertThat(constraint.toString()).isEqualTo("<(v1, v2, v3, v4), increasing>");
+        assertThat(constraint.toString()).isEqualTo("<(v1, v2, v3, v4), ordered(<=)>");
     }
 
     @Test
     void of_createsEquivalentConstraint() {
-        assertThat(IncreasingConstraint.of(List.of(v1, v2, v3, v4))).isEqualTo(constraint);
+        assertThat(OrderedConstraint.of(List.of(v1, v2, v3, v4), Operator.LEQ)).isEqualTo(constraint);
     }
 
     @Test
@@ -150,7 +151,7 @@ public class IncreasingConstraintTest {
         // R is already within [3,8] so narrow() returns Optional.empty() for it (no update).
         Variable<Double> l = variableFactory.create("l");
         Variable<Double> r = variableFactory.create("r");
-        var chain = IncreasingConstraint.of(List.of(l, r));
+        var chain = OrderedConstraint.of(List.of(l, r), Operator.LEQ);
         var result = chain.propagate(Map.of(l, IntervalDomain.of(0.0, 10.0), r, IntervalDomain.of(3.0, 8.0))).orElseThrow();
         assertThat(((IntervalDomain) result.get(l)).getMax()).isEqualTo(8.0);
         assertThat(result.containsKey(r)).isFalse();
@@ -163,7 +164,7 @@ public class IncreasingConstraintTest {
         // branch where a BoundedDomain's *lower* bound (not just upper) is what gets clipped.
         Variable<Double> l = variableFactory.create("l2");
         Variable<Double> r = variableFactory.create("r2");
-        var chain = IncreasingConstraint.of(List.of(l, r));
+        var chain = OrderedConstraint.of(List.of(l, r), Operator.LEQ);
         var result = chain.propagate(Map.of(l, IntervalDomain.of(2.0, 3.0), r, IntervalDomain.of(0.0, 10.0))).orElseThrow();
         assertThat(((IntervalDomain) result.get(r)).getMin()).isEqualTo(2.0);
         assertThat(((IntervalDomain) result.get(r)).getMax()).isEqualTo(10.0);
@@ -177,7 +178,7 @@ public class IncreasingConstraintTest {
         Variable<String> s1 = variableFactory.create("s1");
         Variable<String> s2 = variableFactory.create("s2");
         Variable<String> s3 = variableFactory.create("s3");
-        var chain = IncreasingConstraint.of(List.of(s1, s2, s3));
+        var chain = OrderedConstraint.of(List.of(s1, s2, s3), Operator.LEQ);
         Domain<String> d1 = DiscreteDomain.of("a", "b", "m");
         Domain<String> d2 = DiscreteDomain.of("c", "d");
         Domain<String> d3 = DiscreteDomain.of("e", "z");
@@ -197,7 +198,7 @@ public class IncreasingConstraintTest {
         Variable<String> s1 = variableFactory.create("s1b");
         Variable<String> s2 = variableFactory.create("s2b");
         Variable<String> s3 = variableFactory.create("s3b");
-        var chain = IncreasingConstraint.of(List.of(s1, s2, s3));
+        var chain = OrderedConstraint.of(List.of(s1, s2, s3), Operator.LEQ);
         Domain<String> d1 = DiscreteDomain.of("c");
         Domain<String> d2 = DiscreteDomain.of("a", "b", "c", "d", "e", "z");
         Domain<String> d3 = DiscreteDomain.of("d");
@@ -239,7 +240,7 @@ public class IncreasingConstraintTest {
     // --- generalised arc consistency ---
 
     /**
-     * Over random chains on domains with holes, {@link IncreasingConstraint#propagate} keeps exactly
+     * Over random chains on domains with holes, {@link OrderedConstraint#propagate} keeps exactly
      * the values some solution uses, and a second call narrows nothing; a chain repeating a variable
      * keeps at least those values. A failure's explanation names values no solution extends.
      */
@@ -257,7 +258,7 @@ public class IncreasingConstraintTest {
             if (repeats) chain.add(random.nextInt(chain.size() + 1), pool.get(random.nextInt(distinct)));
             Map<Variable<?>, Domain<?>> domains = new java.util.HashMap<>();
             for (Variable<Integer> v : pool) domains.put(v, randomDomain(random));
-            IncreasingConstraint<Integer> increasing = IncreasingConstraint.of(chain);
+            OrderedConstraint<Integer> increasing = OrderedConstraint.of(chain, Operator.LEQ);
 
             Map<Variable<?>, java.util.Set<Integer>> supported = supported(pool, chain, domains);
             var result = increasing.propagate(domains);
@@ -293,9 +294,9 @@ public class IncreasingConstraintTest {
         Variable<Integer> a = variableFactory.create("a");
         Variable<Integer> b = variableFactory.create("b");
         Variable<Integer> c = variableFactory.create("c");
-        var three = IncreasingConstraint.of(List.of(a, b, c));
-        var two = IncreasingConstraint.of(List.of(a, b));
-        var repeating = IncreasingConstraint.of(List.of(a, b, a));
+        var three = OrderedConstraint.of(List.of(a, b, c), Operator.LEQ);
+        var two = OrderedConstraint.of(List.of(a, b), Operator.LEQ);
+        var repeating = OrderedConstraint.of(List.of(a, b, a), Operator.LEQ);
 
         assertThat(List.of(three.wakeEvents(a), three.wakeEvents(b), three.wakeEvents(c)))
                 .containsExactly(io.github.rcrida.jcsp.domains.DomainEvent.MIN,
@@ -303,7 +304,7 @@ public class IncreasingConstraintTest {
                         io.github.rcrida.jcsp.domains.DomainEvent.MAX);
         assertThat(repeating.wakeEvents(b)).isEqualTo(io.github.rcrida.jcsp.domains.DomainEvent.ANY);
         assertThat(List.of(three.propagatesItsDecomposition(), two.propagatesItsDecomposition(),
-                repeating.propagatesItsDecomposition(), IncreasingConstraint.of(List.of(a, b, c, a)).propagatesItsDecomposition()))
+                repeating.propagatesItsDecomposition(), OrderedConstraint.of(List.of(a, b, c, a), Operator.LEQ).propagatesItsDecomposition()))
                 .containsExactly(true, false, false, false);
         assertThat(List.of(three.isIdempotent(), repeating.isIdempotent())).containsExactly(true, false);
     }
@@ -313,11 +314,11 @@ public class IncreasingConstraintTest {
         Variable<Integer> a = variableFactory.create("a");
         Variable<Integer> b = variableFactory.create("b");
         // a <= b <= a: a and b equal, so each keeps only 2..3.
-        var result = IncreasingConstraint.of(List.of(a, b, a)).propagate(Map.of(
+        var result = OrderedConstraint.of(List.of(a, b, a), Operator.LEQ).propagate(Map.of(
                 a, IntRangeDomain.of(0, 3), b, IntRangeDomain.of(2, 5)));
 
         assertThat(result).contains(Map.of(a, IntRangeDomain.of(2, 3), b, IntRangeDomain.of(2, 3)));
-        assertThat(IncreasingConstraint.of(List.of(a, b, a)).propagate(Map.of(
+        assertThat(OrderedConstraint.of(List.of(a, b, a), Operator.LEQ).propagate(Map.of(
                 a, NumericDiscreteDomain.of(0, 4), b, NumericDiscreteDomain.of(1, 5)))).isEmpty();
     }
 

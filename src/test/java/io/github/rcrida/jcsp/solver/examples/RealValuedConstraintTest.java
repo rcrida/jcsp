@@ -446,7 +446,7 @@ public class RealValuedConstraintTest {
 
     @Test
     void increasingConstraint_intervalDomain_disjointRangesAlwaysSatisfied() {
-        // x∈[0,4], y∈[6,10]: x<=y holds for every possible pairing. IncreasingConstraint's own
+        // x∈[0,4], y∈[6,10]: x<=y holds for every possible pairing. OrderedConstraint's own
         // OrderingPropagation pass leaves both domains untouched here (x's max of 4 already sits
         // below y's min of 6, so neither bound needs tightening) rather than snapping to a
         // specific point, but the constraint is genuinely satisfied at any pair of values drawn
@@ -467,7 +467,7 @@ public class RealValuedConstraintTest {
     @Test
     void increasingConstraint_intervalDomain_infeasible_returnsNoSolutions() {
         // x∈[6,10], y∈[0,4]: x<=y is impossible for any pairing (x.min > y.max).
-        // IncreasingConstraint's own OrderingPropagation pass catches this directly: x's running
+        // OrderedConstraint's own OrderingPropagation pass catches this directly: x's running
         // min-floor (6) exceeds y's running max-ceiling (4), so propagate() reports infeasible
         // during preprocessing, before any bisection/snapping is needed.
         Variable<Double> x = F.create("inc_inf_x"), y = F.create("inc_inf_y");

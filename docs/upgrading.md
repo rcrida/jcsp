@@ -2,6 +2,11 @@
 
 What changes for a caller in each release that changed anything visible. Newest first.
 
+## Upgrading from 8.0.0
+
+- **Removed: `IncreasingConstraint` and `DecreasingConstraint`.** Use `OrderedConstraint.of(variables, Operator.LEQ)` and `OrderedConstraint.of(variables, Operator.GEQ)`; `OrderedConstraint` takes `LT` and `GT` too. The builder's `increasingConstraint` and `decreasingConstraint` are unchanged and now build an `OrderedConstraint`, whose `toString` reads `ordered(<=)` / `ordered(>=)` instead of `increasing` / `decreasing`. Propagation is the same: GAC on discrete domains, bounds consistency on continuous ones.
+- **`OrderedConstraint` is now propagated by its own chain pass.** It was missing from the fixpoint's catalog, so an XCSP3 `<ordered>` chain was propagated pairwise by AC3 only. Solutions are unchanged; search order can differ.
+
 ## Upgrading from 7.0.0
 
 **Indices and successor values now count from 0** in five constraints, hence the major version ([ADR-0093](adr/0093-indices-count-from-zero.md)). A model written for 7.x still compiles but means something different, so every use needs checking:
