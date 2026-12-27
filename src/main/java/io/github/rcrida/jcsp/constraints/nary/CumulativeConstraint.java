@@ -39,11 +39,10 @@ import java.util.stream.IntStream;
  * propagator: it identifies each task's <em>compulsory part</em> (the interval that must
  * be occupied regardless of the final start time), builds a mandatory-resource profile via
  * an event-based step function, and tightens each start-time domain to exclude positions
- * that would exceed the capacity. It additionally runs {@link #energyOverload}, an
- * energy-weighted overload check (a real strengthening: it catches a group of tasks that
+ * that would exceed the capacity. Energetic reasoning then catches a group of tasks that
  * collectively overload a shared window even when no <em>pair</em> of their compulsory parts
- * individually conflicts) — see that method's own Javadoc for exactly what it does and
- * doesn't cover relative to full cumulative edge-finding.
+ * conflicts, and tightens starts against it; {@link #energyOverload}'s check is the part of it
+ * {@link #explainInfeasible} cites from.
  * <p>
  * Equivalent to MiniZinc's {@code cumulative(start, duration, resource, limit)} constraint.
  */
@@ -141,12 +140,6 @@ public class CumulativeConstraint extends NaryConstraint implements Propagatable
             if (running > limit) return Optional.empty();
         }
 
-        // Energy overload check: catches collective overloads across a group of tasks that no
-        // pair's compulsory parts individually conflict on -- see energyOverload's own Javadoc.
-        double[] lct = new double[n];
-        for (int i = 0; i < n; i++) lct[i] = lst[i] + durations.get(i);
-        if (energyOverload(est, lct).isPresent()) return Optional.empty();
-
         // Tighten each task's start window
         double[] newEst = est.clone();
         double[] newLst = lst.clone();
@@ -207,10 +200,13 @@ public class CumulativeConstraint extends NaryConstraint implements Propagatable
      * it grows), each such task is necessarily scheduled entirely within {@code [est(Θ), lct(Θ))}
      * regardless of where exactly within its own window it lands. Θ's tasks therefore collectively
      * require {@code energy(Θ) = Σ duration[k]*resource[k]} somewhere inside a window of capacity
-     * {@code limit*(lct(Θ)-est(Θ))} -- exceeding it is a direct infeasibility. This is a real
-     * strengthening over {@link #propagate}'s existing timetabling check: it catches a group of
-     * tasks that collectively overload a shared window even when no <em>pair</em> of their
-     * compulsory parts individually conflicts (timetabling's own blind spot). Reduces exactly to
+     * {@code limit*(lct(Θ)-est(Θ))} -- exceeding it is a direct infeasibility, even when no
+     * <em>pair</em> of their compulsory parts conflicts (timetabling's own blind spot).
+     * <p>
+     * {@link #propagate} does not run it: energetic reasoning, on bounds timetabling has only
+     * tightened, tries the window from Θ's least earliest start to its greatest latest end and
+     * counts each of Θ's tasks in full, so it fails wherever this does. {@link #explainInfeasible}
+     * runs it to cite the tasks of an overloaded Θ. Reduces exactly to
      * {@link DisjunctiveConstraint#edgeFind}'s overload rule when every {@code resource} and
      * {@code limit} is {@code 1}.
      * <p>
@@ -234,7 +230,7 @@ public class CumulativeConstraint extends NaryConstraint implements Propagatable
      *
      * @return the task indices of an overloaded {@code Θ}, or {@link Optional#empty()} if none is found
      */
-    private Optional<Set<Integer>> energyOverload(double[] est, double[] lct) {
+    Optional<Set<Integer>> energyOverload(double[] est, double[] lct) {
         int n = est.length;
         Integer[] estOrder = IntStream.range(0, n).boxed().toArray(Integer[]::new);
         Arrays.sort(estOrder, Comparator.comparingDouble(i -> est[i]));

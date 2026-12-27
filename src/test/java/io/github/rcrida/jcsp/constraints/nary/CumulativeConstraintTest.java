@@ -174,9 +174,9 @@ public class CumulativeConstraintTest {
     void propagate_energyOverload_threeTasksNoCompulsoryPart_infeasible() {
         // 3 tasks, each duration=3 resource=2, domain [0,3] (width 3 == duration, so NONE has a
         // compulsory part: lst=3 is not < compEnd=est+dur=3). buildEvents() is therefore empty and
-        // the pre-existing timetabling checks (global overload, per-task exclusive profile) are
-        // all no-ops on their own -- this scenario is only ever caught by the new energy check:
-        // Θ = all 3 tasks has est(Θ)=0, lct(Θ)=6, energy(Θ)=3*(3*2)=18 > limit*(lct-est)=2*6=12.
+        // the timetabling checks (global overload, per-task exclusive profile) are no-ops on their
+        // own -- this scenario is caught only by energy: Θ = all 3 tasks has est(Θ)=0, lct(Θ)=6,
+        // energy(Θ)=3*(3*2)=18 > limit*(lct-est)=2*6=12, which energetic reasoning finds.
         Variable<Integer> t1 = F.create("et1");
         Variable<Integer> t2 = F.create("et2");
         Variable<Integer> t3 = F.create("et3");
@@ -505,5 +505,47 @@ public class CumulativeConstraintTest {
                 blockA, IntRangeDomain.of(0, 0), blockC, IntRangeDomain.of(8, 8),
                 free, NumericDiscreteDomain.of(0, 9));
         assertThat(constraint.propagate(domains)).isEmpty();
+    }
+
+    /**
+     * {@link CumulativeConstraint#propagate} leaves the energy-overload check to energetic reasoning:
+     * on random tasks and start domains, with and without holes, an overload that check finds is one
+     * {@link CumulativeConstraint#propagate} fails on.
+     */
+    @Test
+    void propagate_failsWhereverTheEnergyOverloadCheckWould() {
+        var random = new java.util.Random(7);
+        int overloads = 0;
+        for (int trial = 0; trial < 3000; trial++) {
+            int n = 2 + random.nextInt(5);
+            List<Variable<Integer>> starts = new java.util.ArrayList<>();
+            List<Integer> durations = new java.util.ArrayList<>(), resources = new java.util.ArrayList<>();
+            Map<Variable<?>, io.github.rcrida.jcsp.domains.Domain<?>> domains = new java.util.HashMap<>();
+            for (int i = 0; i < n; i++) {
+                Variable<Integer> start = F.create("r" + trial + "_" + i);
+                starts.add(start);
+                durations.add(random.nextInt(5));
+                resources.add(random.nextInt(4));
+                int min = random.nextInt(6), max = min + random.nextInt(7);
+                if (random.nextBoolean()) {
+                    domains.put(start, IntRangeDomain.of(min, max));
+                } else {
+                    List<Integer> values = new java.util.ArrayList<>();
+                    for (int v = min; v <= max; v++) if (v == min || v == max || random.nextBoolean()) values.add(v);
+                    domains.put(start, io.github.rcrida.jcsp.domains.NumericDiscreteDomain.of(values.toArray(Integer[]::new)));
+                }
+            }
+            var c = CumulativeConstraint.of(starts, durations, resources, 1 + random.nextInt(4));
+            double[] est = new double[n], lct = new double[n];
+            for (int i = 0; i < n; i++) {
+                var d = (io.github.rcrida.jcsp.domains.NumericDomain<?>) domains.get(starts.get(i));
+                est[i] = d.getMin().doubleValue();
+                lct[i] = d.getMax().doubleValue() + durations.get(i);
+            }
+            if (c.energyOverload(est, lct).isEmpty()) continue;
+            overloads++;
+            assertThat(c.propagate(domains)).as("trial %d: %s on %s", trial, c, domains).isEmpty();
+        }
+        assertThat(overloads).isGreaterThan(300);
     }
 }
