@@ -5,6 +5,7 @@ import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.NumericBounds;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.domains.DomainEvent;
 import io.github.rcrida.jcsp.domains.IntervalDomain;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.variables.Variable;
@@ -437,6 +438,15 @@ public class CumulativeConstraint extends NaryConstraint implements Propagatable
         String limitStr = (double) (long) limit == limit
                 ? String.valueOf((long) limit) : String.valueOf(limit);
         return "cumulative(limit=" + limitStr + ", tasks=" + starts.size() + ")";
+    }
+
+    /**
+     * {@inheritDoc} {@link #propagate} reads each start only through its least and greatest value,
+     * and narrows only those, so a value removed from inside a start's domain gives it nothing.
+     */
+    @Override
+    public int wakeEvents(@NonNull Variable<?> variable) {
+        return DomainEvent.MIN | DomainEvent.MAX;
     }
 
     @Override

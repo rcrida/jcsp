@@ -129,3 +129,9 @@ changed path: fewer wake-ups change which constraint a failure is blamed on, and
 With only the decision credited its nodes were identical on both builds; with the default credit,
 over seeds 1-6, nodes were 357k before and 349k after, and time 6.4s and 5.4s, though seed 1 alone
 went from 39.7k to 60.5k nodes. Tpp-3-3-20-1 was unchanged.
+
+`CumulativeConstraint` reads and narrows only its starts' bounds, so it now wakes only when one moves.
+A sweep of the benchmark set had ranked it second by time in calls that narrowed nothing (33s over
+four instances), but on those four, Rcpsp-j120-01-08 and three TestScheduling, nodes per 60s and best
+objectives were unchanged over two rounds: those calls were woken by a bound moving, which the mask
+keeps. Time in calls that prune nothing is a ceiling on what a narrower mask recovers, not an estimate.

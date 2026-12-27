@@ -5,6 +5,7 @@ import io.github.rcrida.jcsp.constraints.binary.BinaryComparatorConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryNotEqualsConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryOffsetConstraint;
 import io.github.rcrida.jcsp.constraints.nary.CircuitConstraint;
+import io.github.rcrida.jcsp.constraints.nary.CumulativeConstraint;
 import io.github.rcrida.jcsp.constraints.nary.LinearBoundConstraint;
 import io.github.rcrida.jcsp.constraints.nary.OrderedConstraint;
 import io.github.rcrida.jcsp.constraints.nary.NotAllEqualConstraint;
@@ -160,6 +161,19 @@ class WakeEventsTest {
     @Test
     void subCircuit() {
         check(random -> SubCircuitConstraint.of(variables(CIRCUIT_NODES)), WakeEventsTest::successorDomain);
+    }
+
+    @Test
+    void cumulative() {
+        check(random -> {
+            int n = 2 + random.nextInt(3);
+            List<Integer> durations = new ArrayList<>(), resources = new ArrayList<>();
+            for (int i = 0; i < n; i++) {
+                durations.add(1 + random.nextInt(3));
+                resources.add(1 + random.nextInt(2));
+            }
+            return CumulativeConstraint.of(this.<Integer>variables(n), durations, resources, 2 + random.nextInt(2));
+        }, WakeEventsTest::randomDomain, 2 * TRIALS);
     }
 
     @Test
