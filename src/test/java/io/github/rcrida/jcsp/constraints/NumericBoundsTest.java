@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -232,6 +233,70 @@ public class NumericBoundsTest {
                 List.of(v1, v2), new double[]{1.0, 1.0}, t, Operator.EQ, domains);
         assertThat(result).isPresent();
         assertThat(result.get()).isEmpty();
+    }
+
+    /** Its early return when no term's range exceeds the slack changes no result. */
+    @Test
+    void propagateWeightedSumVsTarget_matchesNarrowingEveryTerm() {
+        var random = new java.util.Random(1);
+        List<Variable<Integer>> pool = List.of(v1, v2, F.create("v3"), F.create("v4"));
+        Operator[] operators = {Operator.EQ, Operator.LEQ, Operator.GEQ};
+        for (int trial = 0; trial < 20_000; trial++) {
+            int n = 1 + random.nextInt(pool.size());
+            List<Variable<Integer>> variables = pool.subList(0, n);
+            double[] coefficients = new double[n];
+            Map<Variable<?>, Domain<?>> domains = new java.util.HashMap<>();
+            for (int i = 0; i < n; i++) {
+                coefficients[i] = random.nextInt(7) - 3;
+                domains.put(variables.get(i), randomDomain(random));
+            }
+            domains.put(t, randomDomain(random));
+            Operator operator = operators[random.nextInt(operators.length)];
+            assertThat(NumericBounds.propagateWeightedSumVsTarget(variables, coefficients, t, operator, domains))
+                    .isEqualTo(narrowingEveryTerm(variables, coefficients, operator, domains));
+        }
+    }
+
+    private static Domain<Integer> randomDomain(java.util.Random random) {
+        int min = random.nextInt(11) - 5;
+        if (random.nextBoolean()) return IntRangeDomain.of(min, min + random.nextInt(6));
+        return NumericDiscreteDomain.of(min, min + 1 + random.nextInt(3), min + 5 + random.nextInt(3));
+    }
+
+    /** {@link NumericBounds#propagateWeightedSumVsTarget}'s narrowing, tried on every term. */
+    @SuppressWarnings("unchecked")
+    private Optional<Map<Variable<?>, Domain<?>>> narrowingEveryTerm(
+            List<Variable<Integer>> variables, double[] coefficients, Operator operator, Map<Variable<?>, Domain<?>> domains) {
+        int n = variables.size();
+        double[] mins = new double[n];
+        double[] maxs = new double[n];
+        Domain<Integer> target = (Domain<Integer>) domains.get(t);
+        double targetMin = NumericBounds.min(target), targetMax = NumericBounds.max(target);
+        double totalMin = -targetMax, totalMax = -targetMin;
+        for (int i = 0; i < n; i++) {
+            Domain<Integer> domain = (Domain<Integer>) domains.get(variables.get(i));
+            double low = coefficients[i] * NumericBounds.min(domain), high = coefficients[i] * NumericBounds.max(domain);
+            mins[i] = Math.min(low, high);
+            maxs[i] = Math.max(low, high);
+            totalMin += mins[i];
+            totalMax += maxs[i];
+        }
+        if ((operator != Operator.GEQ && 0 < totalMin) || (operator != Operator.LEQ && 0 > totalMax)) return Optional.empty();
+        Map<Variable<?>, Domain<?>> updated = new java.util.HashMap<>();
+        for (int i = 0; i < n; i++) {
+            if (coefficients[i] == 0) continue;
+            double upper = operator != Operator.GEQ ? -(totalMin - mins[i]) : Double.POSITIVE_INFINITY;
+            double lower = operator != Operator.LEQ ? -(totalMax - maxs[i]) : Double.NEGATIVE_INFINITY;
+            double newMin = coefficients[i] > 0 ? lower / coefficients[i] : upper / coefficients[i];
+            double newMax = coefficients[i] > 0 ? upper / coefficients[i] : lower / coefficients[i];
+            if (!NumericBounds.narrowInto(updated, variables.get(i), (Domain<Integer>) domains.get(variables.get(i)), newMin, newMax)) {
+                return Optional.empty();
+            }
+        }
+        double newMin = operator != Operator.GEQ ? totalMin + targetMax : Double.NEGATIVE_INFINITY;
+        double newMax = operator != Operator.LEQ ? totalMax + targetMin : Double.POSITIVE_INFINITY;
+        if (!NumericBounds.narrowInto(updated, t, target, newMin, newMax)) return Optional.empty();
+        return Optional.of(updated);
     }
 
     @Test

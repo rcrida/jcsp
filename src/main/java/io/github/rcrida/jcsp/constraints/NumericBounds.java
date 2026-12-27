@@ -107,27 +107,34 @@ public final class NumericBounds {
         }
 
         int n = variables.size();
+        Domain<N>[] doms = new Domain[n];
         double[] mins = new double[n];
         double[] maxs = new double[n];
-        for (int i = 0; i < n; i++) {
-            Domain<N> dom = (Domain<N>) domains.get(variables.get(i));
-            double domMin = min(dom), domMax = max(dom);
-            mins[i] = coefficients[i] >= 0 ? coefficients[i] * domMin : coefficients[i] * domMax;
-            maxs[i] = coefficients[i] >= 0 ? coefficients[i] * domMax : coefficients[i] * domMin;
-        }
-
         Domain<N> targetDomain = (Domain<N>) domains.get(target);
         double targetMin = min(targetDomain), targetMax = max(targetDomain);
         // target is the (n+1)th term, coefficient -1
         double targetMinContrib = -targetMax;
         double targetMaxContrib = -targetMin;
-
         double totalMin = targetMinContrib, totalMax = targetMaxContrib;
-        for (int i = 0; i < n; i++) { totalMin += mins[i]; totalMax += maxs[i]; }
+        double widest = targetMax - targetMin;
+        for (int i = 0; i < n; i++) {
+            Domain<N> dom = (Domain<N>) domains.get(variables.get(i));
+            doms[i] = dom;
+            double domMin = min(dom), domMax = max(dom);
+            mins[i] = coefficients[i] >= 0 ? coefficients[i] * domMin : coefficients[i] * domMax;
+            maxs[i] = coefficients[i] >= 0 ? coefficients[i] * domMax : coefficients[i] * domMin;
+            totalMin += mins[i];
+            totalMax += maxs[i];
+            widest = Math.max(widest, maxs[i] - mins[i]);
+        }
 
         if ((operator == Operator.EQ && (0 < totalMin || 0 > totalMax)) ||
             (operator == Operator.LEQ && 0 < totalMin) ||
             (operator == Operator.GEQ && 0 > totalMax)) return Optional.empty();
+        // A term narrows only when its range exceeds the slack its side of the comparison leaves.
+        double slack = operator == Operator.LEQ ? -totalMin
+                : operator == Operator.GEQ ? totalMax : Math.min(-totalMin, totalMax);
+        if (widest <= slack) return Optional.of(Map.of());
 
         Map<Variable<?>, Domain<?>> updated = new HashMap<>();
         for (int i = 0; i < n; i++) {
@@ -142,8 +149,7 @@ public final class NumericBounds {
                 newMin = (operator != Operator.GEQ) ? (0 - restMin) / coefficients[i] : Double.NEGATIVE_INFINITY;
                 newMax = (operator != Operator.LEQ) ? (0 - restMax) / coefficients[i] : Double.POSITIVE_INFINITY;
             }
-            Domain<N> dom = (Domain<N>) domains.get(variables.get(i));
-            if (!narrowInto(updated, variables.get(i), dom, newMin, newMax)) return Optional.empty();
+            if (!narrowInto(updated, variables.get(i), doms[i], newMin, newMax)) return Optional.empty();
         }
 
         {

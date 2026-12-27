@@ -12,7 +12,6 @@ import lombok.Getter;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NonNull;
 
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -42,6 +41,10 @@ public class LinearVariableConstraint<N extends Number> extends NaryConstraint i
     @Getter @NonNull private final Map<Variable<N>, N> coefficients;
     @Getter @NonNull private final Variable<N> target;
     @Getter @NonNull private final Operator operator;
+    /** {@link #coefficients}' variables, in their order, derived when this constraint is built. */
+    @EqualsAndHashCode.Exclude List<Variable<N>> terms;
+    /** {@link #coefficients}' values parallel to {@link #terms}, derived when this constraint is built. */
+    @EqualsAndHashCode.Exclude double[] termCoefficients;
 
     public static <N extends Number> LinearVariableConstraint<N> of(@NonNull Map<Variable<N>, N> coefficients,
                                                                       @NonNull Operator operator,
@@ -112,14 +115,11 @@ public class LinearVariableConstraint<N extends Number> extends NaryConstraint i
 
     /**
      * Delegates entirely to {@link NumericBounds#propagateWeightedSumVsTarget}, passing each
-     * variable's real (looked-up, {@code .doubleValue()}-cast — never synthesized) coefficient.
+     * variable's real (never synthesized) coefficient as a {@code double}.
      */
     @Override
     public Optional<Map<Variable<?>, Domain<?>>> propagate(@NonNull Map<Variable<?>, Domain<?>> domains) {
-        List<Variable<N>> vars = new ArrayList<>(coefficients.keySet());
-        double[] coeffs = new double[vars.size()];
-        for (int i = 0; i < vars.size(); i++) coeffs[i] = coefficients.get(vars.get(i)).doubleValue();
-        return NumericBounds.propagateWeightedSumVsTarget(vars, coeffs, target, operator, domains);
+        return NumericBounds.propagateWeightedSumVsTarget(terms, termCoefficients, target, operator, domains);
     }
 
     /**
@@ -152,6 +152,29 @@ public class LinearVariableConstraint<N extends Number> extends NaryConstraint i
         public B coefficients(Map<Variable<N>, N> coefficients) {
             this.coefficients = Scope.byIndex(coefficients);
             return self();
+        }
+
+        /** Set only by {@link LinearVariableConstraintBuilderImpl#build}, from {@link #coefficients}. */
+        private B terms(List<Variable<N>> terms, double[] termCoefficients) {
+            this.terms = terms;
+            this.termCoefficients = termCoefficients;
+            return self();
+        }
+    }
+
+    private static final class LinearVariableConstraintBuilderImpl<N extends Number>
+            extends LinearVariableConstraintBuilder<N, LinearVariableConstraint<N>, LinearVariableConstraintBuilderImpl<N>> {
+        /** Derives {@link #terms} and {@link #termCoefficients} from the coefficients, then builds. */
+        @Override
+        public LinearVariableConstraint<N> build() {
+            LinearVariableConstraintBuilder<N, ?, ?> builder = this;
+            List<Variable<N>> terms = List.copyOf(builder.coefficients.keySet());
+            double[] termCoefficients = new double[terms.size()];
+            for (int i = 0; i < termCoefficients.length; i++) {
+                termCoefficients[i] = builder.coefficients.get(terms.get(i)).doubleValue();
+            }
+            builder.terms(terms, termCoefficients);
+            return new LinearVariableConstraint<>(this);
         }
     }
 }
