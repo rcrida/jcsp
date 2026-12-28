@@ -13,14 +13,11 @@ import lombok.Getter;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NonNull;
 
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -38,18 +35,15 @@ import java.util.stream.Collectors;
  */
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true)
-public class LinearBooleanVariableConstraint<N extends Number> extends NaryConstraint implements Propagatable {
+public class LinearBooleanVariableConstraint<N extends Number> extends VariableTargetConstraint<Boolean, N> {
     @Getter @NonNull private final Map<Variable<Boolean>, N> coefficients;
-    @Getter @NonNull private final Variable<N> target;
-    @Getter @NonNull private final Operator operator;
+    /** {@link #coefficients}' values parallel to {@link #terms}, derived when this constraint is built. */
+    @EqualsAndHashCode.Exclude double[] termCoefficients;
 
     public static <N extends Number> LinearBooleanVariableConstraint<N> of(@NonNull Map<Variable<Boolean>, N> coefficients,
                                                                              @NonNull Operator operator,
                                                                              @NonNull Variable<N> target) {
-        Set<Variable<?>> allVars = new LinkedHashSet<>(coefficients.keySet());
-        allVars.add(target);
         return LinearBooleanVariableConstraint.<N>builder()
-                .variables(allVars)
                 .coefficients(coefficients)
                 .target(target)
                 .operator(operator)
@@ -59,31 +53,31 @@ public class LinearBooleanVariableConstraint<N extends Number> extends NaryConst
     @Override
     public boolean isSatisfiedBy(@NonNull Valuation assignment) {
         if (!assignment.containsAll(getVariables())) return true;
-        N targetValue = assignment.getValue(target).orElseThrow();
-        return operator.compare(LinearBooleanSupport.weightedSumOfTrue(coefficients, assignment, targetValue), targetValue);
+        N targetValue = assignment.getValue(getTarget()).orElseThrow();
+        return getOperator().compare(LinearBooleanSupport.weightedSumOfTrue(coefficients, assignment, targetValue), targetValue);
     }
 
     @Override
     @SuppressWarnings("unchecked")
     public Optional<Map<Variable<?>, Domain<?>>> propagate(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        Operator operator = getOperator();
         if (operator != Operator.EQ && operator != Operator.LEQ && operator != Operator.GEQ) {
             return Optional.of(Map.of());
         }
 
-        List<Variable<Boolean>> vars = new ArrayList<>(coefficients.keySet());
-        int n = vars.size();
-        double[] coeffs = new double[n];
+        List<Variable<Boolean>> terms = getTerms();
+        int n = terms.size();
         double[] minContribs = new double[n];
         double[] maxContribs = new double[n];
 
         for (int i = 0; i < n; i++) {
-            coeffs[i] = coefficients.get(vars.get(i)).doubleValue();
-            DiscreteDomain<Boolean> dom = (DiscreteDomain<Boolean>) domains.get(vars.get(i));
-            var range = LinearBooleanSupport.contributionRange(dom, coeffs[i]);
+            DiscreteDomain<Boolean> dom = (DiscreteDomain<Boolean>) domains.get(terms.get(i));
+            var range = LinearBooleanSupport.contributionRange(dom, termCoefficients[i]);
             minContribs[i] = range.min();
             maxContribs[i] = range.max();
         }
 
+        Variable<N> target = getTarget();
         Domain<N> targetDomain = (Domain<N>) domains.get(target);
         double targetMin = NumericBounds.min(targetDomain), targetMax = NumericBounds.max(targetDomain);
         // target is the (n+1)th term, coefficient -1; the whole sum (booleans + target) must equal 0.
@@ -98,7 +92,7 @@ public class LinearBooleanVariableConstraint<N extends Number> extends NaryConst
 
         Map<Variable<?>, Domain<?>> updated = new HashMap<>();
         for (int i = 0; i < n; i++) {
-            Variable<Boolean> var = vars.get(i);
+            Variable<Boolean> var = terms.get(i);
             DiscreteDomain<Boolean> dom = (DiscreteDomain<Boolean>) domains.get(var);
             // Already resolved: skip rather than re-derive the same singleton every fixpoint round,
             // which would report a spurious "change" and never let the fixpoint loop terminate.
@@ -107,7 +101,7 @@ public class LinearBooleanVariableConstraint<N extends Number> extends NaryConst
             double restMin = totalMin - minContribs[i];
             double restMax = totalMax - maxContribs[i];
             boolean falseOk = LinearBooleanSupport.feasible(operator, 0, restMin, restMax, 0);
-            boolean trueOk = LinearBooleanSupport.feasible(operator, coeffs[i], restMin, restMax, 0);
+            boolean trueOk = LinearBooleanSupport.feasible(operator, termCoefficients[i], restMin, restMax, 0);
             if (!falseOk && !trueOk) return Optional.empty();
 
             LinearBooleanSupport.narrowed(dom, falseOk, trueOk).ifPresent(pruned -> updated.put(var, pruned));
@@ -138,15 +132,24 @@ public class LinearBooleanVariableConstraint<N extends Number> extends NaryConst
                 .sorted(Map.Entry.comparingByKey(Comparator.comparing(Object::toString)))
                 .map(e -> e.getValue() + "*" + e.getKey())
                 .collect(Collectors.joining(" + "));
-        return terms + " " + operator.symbol + " " + target;
+        return terms + " " + getOperator().symbol + " " + getTarget();
     }
 
     public abstract static class LinearBooleanVariableConstraintBuilder<N extends Number, C extends LinearBooleanVariableConstraint<N>, B extends LinearBooleanVariableConstraintBuilder<N, C, B>>
-            extends NaryConstraint.NaryConstraintBuilder<C, B> {
-        /** Stored in ascending {@link Variable#getIndex()} order, as the scope is. */
+            extends VariableTargetConstraint.VariableTargetConstraintBuilder<Boolean, N, C, B> {
+        /**
+         * Stored in ascending {@link Variable#getIndex()} order, as the scope is; its variables are
+         * the terms, and its values give {@link #termCoefficients}.
+         */
         public B coefficients(Map<Variable<Boolean>, N> coefficients) {
             this.coefficients = Scope.byIndex(coefficients);
-            return self();
+            termCoefficients(NumericBounds.doubleValues(this.coefficients));
+            return terms(this.coefficients.keySet());
+        }
+
+        /** Set only by {@link #coefficients}; declared so that Lombok generates no public setter for it. */
+        private void termCoefficients(double[] termCoefficients) {
+            this.termCoefficients = termCoefficients;
         }
     }
 }

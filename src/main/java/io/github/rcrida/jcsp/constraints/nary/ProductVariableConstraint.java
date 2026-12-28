@@ -14,11 +14,9 @@ import lombok.Getter;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NonNull;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -31,9 +29,7 @@ import java.util.stream.Collectors;
  * CountVariableConstraint}/{@link MaxVariableConstraint}'s own shape (a real {@link #operator}
  * field, {@link #target} narrowed alongside the factors) and reuses {@link ProductConstraint}'s
  * exact interval-arithmetic narrowing, just with {@code target}'s current bounds standing in for
- * the fixed {@code bound}. Extends {@link NaryConstraint} directly rather than {@link
- * UniformNaryConstraint}, whose {@code isSatisfiedBy} is {@code final} -- same reason every other
- * variable-target sibling in this package does.
+ * the fixed {@code bound}.
  * <p>
  * Added specifically for XCSP3's {@code sum} with variable {@code coeffVars} ({@code
  * Σ list[i] * coeffVars[i] <op> condition}), which decomposes into one {@link
@@ -44,19 +40,14 @@ import java.util.stream.Collectors;
  */
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true)
-public class ProductVariableConstraint<N extends Number> extends NaryConstraint implements Propagatable {
+public class ProductVariableConstraint<N extends Number> extends VariableTargetConstraint<N, N> {
     private static final Set<Operator> PROPAGATING_OPERATORS = EnumSet.of(Operator.EQ, Operator.LEQ, Operator.GEQ);
 
     @Getter @NonNull private final Set<Variable<N>> factors;
-    @Getter @NonNull private final Operator operator;
-    @Getter @NonNull private final Variable<N> target;
 
     public static <N extends Number> ProductVariableConstraint<N> of(
             @NonNull Set<Variable<N>> factors, @NonNull Operator operator, @NonNull Variable<N> target) {
-        Set<Variable<?>> allVars = new LinkedHashSet<>(factors);
-        allVars.add(target);
         return ProductVariableConstraint.<N>builder()
-                .variables(allVars)
                 .factors(factors)
                 .operator(operator)
                 .target(target)
@@ -70,8 +61,8 @@ public class ProductVariableConstraint<N extends Number> extends NaryConstraint 
         double product = factors.stream()
                 .mapToDouble(v -> assignment.getValue(v).orElseThrow().doubleValue())
                 .reduce(1.0, (a, b) -> a * b) + 0.0; // -0.0 -> 0.0, which the boxed comparison tells apart
-        double targetValue = assignment.getValue(target).orElseThrow().doubleValue();
-        return operator.compare(product, targetValue);
+        double targetValue = assignment.getValue(getTarget()).orElseThrow().doubleValue();
+        return getOperator().compare(product, targetValue);
     }
 
     /**
@@ -93,15 +84,17 @@ public class ProductVariableConstraint<N extends Number> extends NaryConstraint 
     @Override
     @SuppressWarnings("unchecked")
     public Optional<Map<Variable<?>, Domain<?>>> propagate(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        Operator operator = getOperator();
         if (!PROPAGATING_OPERATORS.contains(operator)) return Optional.of(Map.of());
 
-        List<Variable<N>> vars = new ArrayList<>(factors);
-        int n = vars.size();
+        List<Variable<N>> terms = getTerms();
+        Variable<N> target = getTarget();
+        int n = terms.size();
         double[] mins = new double[n];
         double[] maxs = new double[n];
         boolean allPositive = true;
         for (int i = 0; i < n; i++) {
-            Domain<N> dom = (Domain<N>) domains.get(vars.get(i));
+            Domain<N> dom = (Domain<N>) domains.get(terms.get(i));
             mins[i] = NumericBounds.min(dom);
             maxs[i] = NumericBounds.max(dom);
             allPositive &= mins[i] > 0;
@@ -119,13 +112,13 @@ public class ProductVariableConstraint<N extends Number> extends NaryConstraint 
         if (geqLike && productMax < tLo) return Optional.empty();
 
         if (operator == Operator.EQ && targetDomain instanceof DiscreteDomain<N> discreteTarget
-                && ProductPropagation.eqCoverageEligible(vars, domains)) {
-            return eqCoverage(vars, discreteTarget, domains);
+                && ProductPropagation.eqCoverageEligible(terms, domains)) {
+            return eqCoverage(terms, target, discreteTarget, domains);
         }
 
         Map<Variable<?>, Domain<?>> updated = new HashMap<>();
         for (int i = 0; i < n; i++) {
-            Domain<N> dom = (Domain<N>) domains.get(vars.get(i));
+            Domain<N> dom = (Domain<N>) domains.get(terms.get(i));
 
             // EQ narrows from both sides at once: factor == target / (product of the others), which
             // is sound for any signs once the divisor is known not to straddle zero.
@@ -133,7 +126,7 @@ public class ProductVariableConstraint<N extends Number> extends NaryConstraint 
                 double[] others = ProductPropagation.rangeExcluding(mins, maxs, i);
                 if (ProductPropagation.straddlesZero(others)) continue;
                 double[] allowed = ProductPropagation.divide(tLo, tHi, others[0], others[1]);
-                if (!NumericBounds.narrowInto(updated, vars.get(i), dom,
+                if (!NumericBounds.narrowInto(updated, terms.get(i), dom,
                         Math.max(mins[i], allowed[0]), Math.min(maxs[i], allowed[1]))) {
                     return Optional.empty();
                 }
@@ -151,7 +144,7 @@ public class ProductVariableConstraint<N extends Number> extends NaryConstraint 
                 if (newMax < maxs[i]) {
                     // mins[i] > 0 and tHi >= productMin guarantee newMax >= mins[i]; narrow returns present.
                     dom = (Domain<N>) NumericBounds.narrow(dom, mins[i], newMax).orElseThrow();
-                    updated.put(vars.get(i), dom);
+                    updated.put(terms.get(i), dom);
                 }
             }
 
@@ -164,7 +157,7 @@ public class ProductVariableConstraint<N extends Number> extends NaryConstraint 
                     // the domain's own maximum always survives. Only EQ could empty it, by running
                     // the clip above first and leaving dom narrower than maxs[i] -- and EQ now
                     // returns before reaching here.
-                    updated.put(vars.get(i), NumericBounds.narrow(dom, newMin, maxs[i]).orElseThrow());
+                    updated.put(terms.get(i), NumericBounds.narrow(dom, newMin, maxs[i]).orElseThrow());
                 }
             }
         }
@@ -186,7 +179,7 @@ public class ProductVariableConstraint<N extends Number> extends NaryConstraint 
      * {@code [-1, 1]} hull is unbounded and every interval rule gives up.
      */
     @SuppressWarnings("unchecked")
-    private Optional<Map<Variable<?>, Domain<?>>> eqCoverage(List<Variable<N>> vars,
+    private Optional<Map<Variable<?>, Domain<?>>> eqCoverage(List<Variable<N>> vars, Variable<N> target,
                                                               DiscreteDomain<N> targetDomain,
                                                               Map<Variable<?>, Domain<?>> domains) {
         // + 0.0, as ProductPropagation.eqCoverage expects, so a -0.0 product finds a target of 0.
@@ -231,15 +224,15 @@ public class ProductVariableConstraint<N extends Number> extends NaryConstraint 
     @Override
     public String getRelation() {
         String varProduct = factors.stream().map(Object::toString).sorted().collect(Collectors.joining(" * "));
-        return varProduct + " " + operator.symbol + " " + target;
+        return varProduct + " " + getOperator().symbol + " " + getTarget();
     }
 
     public abstract static class ProductVariableConstraintBuilder<N extends Number, C extends ProductVariableConstraint<N>, B extends ProductVariableConstraintBuilder<N, C, B>>
-            extends NaryConstraint.NaryConstraintBuilder<C, B> {
-        /** Stored in ascending {@link Variable#getIndex()} order, as the scope is. */
+            extends VariableTargetConstraint.VariableTargetConstraintBuilder<N, N, C, B> {
+        /** Stored in ascending {@link Variable#getIndex()} order, as the scope is; these are the terms. */
         public B factors(Set<Variable<N>> factors) {
             this.factors = Scope.byIndex(factors);
-            return self();
+            return terms(this.factors);
         }
     }
 
@@ -251,6 +244,6 @@ public class ProductVariableConstraint<N extends Number> extends NaryConstraint 
      */
     @Override
     public PropagationCost propagationCost(Map<Variable<?>, Domain<?>> domains) {
-        return ProductPropagation.cost(operator, getFactors(), domains, getNumVariables());
+        return ProductPropagation.cost(getOperator(), getFactors(), domains, getNumVariables());
     }
 }

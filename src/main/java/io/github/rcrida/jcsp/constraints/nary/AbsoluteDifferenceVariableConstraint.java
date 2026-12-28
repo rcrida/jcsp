@@ -15,7 +15,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.EnumSet;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -24,9 +24,7 @@ import java.util.Set;
  * {@code |left - right| <op> target}, where {@link #target} is itself a variable rather than a
  * fixed bound -- the {@code dist(a,b)} shape XCSP3 intension trees use, mirroring {@link
  * MaxVariableConstraint}/{@link MinVariableConstraint}'s own "variable-target sibling" shape.
- * Extends {@link NaryConstraint} directly (not {@link UniformNaryConstraint}, whose {@code
- * isSatisfiedBy} is {@code final}) for the same reason every other variable-target sibling in this
- * package does. Unlike {@link MaxVariableConstraint}/{@link MinVariableConstraint}, {@link #left}/
+ * Unlike {@link MaxVariableConstraint}/{@link MinVariableConstraint}, {@link #left}/
  * {@link #right} are two fixed operands, not an arbitrary-size set -- {@code dist} is inherently
  * binary -- but {@link #target} being a genuine third variable still rules out a plain {@link
  * io.github.rcrida.jcsp.constraints.binary.BinaryConstraint} (exactly two variables) the way {@link
@@ -40,22 +38,15 @@ import java.util.Set;
  */
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true)
-public class AbsoluteDifferenceVariableConstraint<N extends Number> extends NaryConstraint implements Propagatable {
+public class AbsoluteDifferenceVariableConstraint<N extends Number> extends VariableTargetConstraint<N, N> {
     private static final Set<Operator> PROPAGATING_OPERATORS = EnumSet.of(Operator.EQ, Operator.LEQ, Operator.GEQ);
 
     @Getter @NonNull private final Variable<N> left;
     @Getter @NonNull private final Variable<N> right;
-    @Getter @NonNull private final Operator operator;
-    @Getter @NonNull private final Variable<N> target;
 
     public static <N extends Number> AbsoluteDifferenceVariableConstraint<N> of(
             @NonNull Variable<N> left, @NonNull Variable<N> right, @NonNull Operator operator, @NonNull Variable<N> target) {
-        Set<Variable<?>> allVars = new LinkedHashSet<>();
-        allVars.add(left);
-        allVars.add(right);
-        allVars.add(target);
         return AbsoluteDifferenceVariableConstraint.<N>builder()
-                .variables(allVars)
                 .left(left).right(right).operator(operator).target(target)
                 .build();
     }
@@ -65,8 +56,8 @@ public class AbsoluteDifferenceVariableConstraint<N extends Number> extends Nary
         if (!assignment.containsAll(getVariables())) return true;
         double diff = Math.abs(assignment.getValue(left).orElseThrow().doubleValue()
                 - assignment.getValue(right).orElseThrow().doubleValue());
-        double targetValue = assignment.getValue(target).orElseThrow().doubleValue();
-        return operator.compare(diff, targetValue);
+        double targetValue = assignment.getValue(getTarget()).orElseThrow().doubleValue();
+        return getOperator().compare(diff, targetValue);
     }
 
     /**
@@ -118,8 +109,10 @@ public class AbsoluteDifferenceVariableConstraint<N extends Number> extends Nary
     public Optional<Map<Variable<?>, Domain<?>>> propagate(@NonNull Map<Variable<?>, Domain<?>> domains) {
         ForwardCheck check = forwardCheck(domains);
         if (check != null) return check.infeasible() ? Optional.empty() : Optional.of(check.narrowed());
+        Operator operator = getOperator();
         if (!PROPAGATING_OPERATORS.contains(operator)) return Optional.of(Map.of());
 
+        Variable<N> target = getTarget();
         Domain<N> leftDomain = (Domain<N>) domains.get(left);
         Domain<N> rightDomain = (Domain<N>) domains.get(right);
         Domain<N> targetDomain = (Domain<N>) domains.get(target);
@@ -169,6 +162,7 @@ public class AbsoluteDifferenceVariableConstraint<N extends Number> extends Nary
      */
     @SuppressWarnings("unchecked")
     private @Nullable ForwardCheck forwardCheck(Map<Variable<?>, Domain<?>> domains) {
+        Variable<N> target = getTarget();
         Domain<?> leftDomain = domains.get(left);
         Domain<?> rightDomain = domains.get(right);
         Domain<?> targetDomain = domains.get(target);
@@ -199,7 +193,7 @@ public class AbsoluteDifferenceVariableConstraint<N extends Number> extends Nary
     }
 
     private boolean satisfied(double l, double r, double t) {
-        return operator.compare(Math.abs(l - r), t);
+        return getOperator().compare(Math.abs(l - r), t);
     }
 
     private static double value(Domain<?> singleton) {
@@ -225,6 +219,26 @@ public class AbsoluteDifferenceVariableConstraint<N extends Number> extends Nary
 
     @Override
     public String getRelation() {
-        return "|" + left + " - " + right + "| " + operator.symbol + " " + target;
+        return "|" + left + " - " + right + "| " + getOperator().symbol + " " + getTarget();
+    }
+
+    public abstract static class AbsoluteDifferenceVariableConstraintBuilder<N extends Number,
+            C extends AbsoluteDifferenceVariableConstraint<N>, B extends AbsoluteDifferenceVariableConstraintBuilder<N, C, B>>
+            extends VariableTargetConstraint.VariableTargetConstraintBuilder<N, N, C, B> {
+        /** One of the two terms; the pair becomes the terms once both are set. */
+        public B left(@NonNull Variable<N> left) {
+            this.left = left;
+            return operands();
+        }
+
+        /** One of the two terms; the pair becomes the terms once both are set. */
+        public B right(@NonNull Variable<N> right) {
+            this.right = right;
+            return operands();
+        }
+
+        private B operands() {
+            return left == null || right == null ? self() : terms(List.of(left, right));
+        }
     }
 }

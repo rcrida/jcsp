@@ -31,6 +31,11 @@ public final class NumericBounds {
         return ((DiscreteDomain<N>) domain).stream().mapToDouble(Number::doubleValue).max().orElseThrow();
     }
 
+    /** Each of {@code coefficients}' values as a {@code double}, in the map's order. */
+    public static double[] doubleValues(Map<?, ? extends Number> coefficients) {
+        return coefficients.values().stream().mapToDouble(Number::doubleValue).toArray();
+    }
+
     /**
      * Narrows {@code variable}'s {@code domain} to {@code [newMin, newMax]}, recording the result
      * in {@code updated} when it changed.

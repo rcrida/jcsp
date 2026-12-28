@@ -13,8 +13,6 @@ import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NonNull;
 
 import java.util.Arrays;
-import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -35,22 +33,15 @@ import java.util.stream.Collectors;
  */
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true)
-public class SumVariableConstraint<N extends Number> extends NaryConstraint implements Propagatable {
+public class SumVariableConstraint<N extends Number> extends VariableTargetConstraint<N, N> {
     @Getter @NonNull private final Set<Variable<N>> summedVariables;
-    @Getter @NonNull private final Variable<N> target;
-    @Getter @NonNull private final Operator operator;
-    /** {@link #summedVariables} as a list, derived when this constraint is built. */
-    @EqualsAndHashCode.Exclude List<Variable<N>> terms;
-    /** A coefficient of {@code 1.0} per {@link #terms} entry, derived when this constraint is built. */
-    @EqualsAndHashCode.Exclude double[] ones;
+    /** A coefficient of {@code 1.0} per one of {@link #terms}, derived when this constraint is built. */
+    @EqualsAndHashCode.Exclude double[] ones = ones(getTerms().size());
 
     public static <N extends Number> SumVariableConstraint<N> of(@NonNull Set<Variable<N>> variables,
                                                                    @NonNull Operator operator,
                                                                    @NonNull Variable<N> target) {
-        Set<Variable<?>> allVars = new LinkedHashSet<>(variables);
-        allVars.add(target);
         return SumVariableConstraint.<N>builder()
-                .variables(allVars)
                 .summedVariables(variables)
                 .target(target)
                 .operator(operator)
@@ -66,8 +57,8 @@ public class SumVariableConstraint<N extends Number> extends NaryConstraint impl
     @Override
     public boolean isSatisfiedBy(@NonNull Valuation assignment) {
         if (!assignment.containsAll(getVariables())) return true;
-        N targetValue = assignment.getValue(target).orElseThrow();
-        return operator.compare(sum(assignment, targetValue), targetValue);
+        N targetValue = assignment.getValue(getTarget()).orElseThrow();
+        return getOperator().compare(sum(assignment, targetValue), targetValue);
     }
 
     @SuppressWarnings("unchecked")
@@ -110,7 +101,13 @@ public class SumVariableConstraint<N extends Number> extends NaryConstraint impl
     /** Delegates entirely to {@link NumericBounds#propagateWeightedSumVsTarget} with every coefficient {@code 1.0}. */
     @Override
     public Optional<Map<Variable<?>, Domain<?>>> propagate(@NonNull Map<Variable<?>, Domain<?>> domains) {
-        return NumericBounds.propagateWeightedSumVsTarget(terms, ones, target, operator, domains);
+        return NumericBounds.propagateWeightedSumVsTarget(getTerms(), ones, getTarget(), getOperator(), domains);
+    }
+
+    private static double[] ones(int count) {
+        double[] ones = new double[count];
+        Arrays.fill(ones, 1.0);
+        return ones;
     }
 
     /**
@@ -130,36 +127,15 @@ public class SumVariableConstraint<N extends Number> extends NaryConstraint impl
     @Override
     public String getRelation() {
         String varSum = summedVariables.stream().map(Object::toString).sorted().collect(Collectors.joining(" + "));
-        return varSum + " " + operator.symbol + " " + target;
+        return varSum + " " + getOperator().symbol + " " + getTarget();
     }
 
     public abstract static class SumVariableConstraintBuilder<N extends Number, C extends SumVariableConstraint<N>, B extends SumVariableConstraintBuilder<N, C, B>>
-            extends NaryConstraint.NaryConstraintBuilder<C, B> {
+            extends VariableTargetConstraint.VariableTargetConstraintBuilder<N, N, C, B> {
         /** Stored in ascending {@link Variable#getIndex()} order, as the scope is. */
         public B summedVariables(Set<Variable<N>> summedVariables) {
             this.summedVariables = Scope.byIndex(summedVariables);
-            return self();
-        }
-
-        /** Set only by {@link SumVariableConstraintBuilderImpl#build}, from {@link #summedVariables}. */
-        private B terms(List<Variable<N>> terms, double[] ones) {
-            this.terms = terms;
-            this.ones = ones;
-            return self();
-        }
-    }
-
-    private static final class SumVariableConstraintBuilderImpl<N extends Number>
-            extends SumVariableConstraintBuilder<N, SumVariableConstraint<N>, SumVariableConstraintBuilderImpl<N>> {
-        /** Derives {@link #terms} and {@link #ones} from the summed variables, then builds. */
-        @Override
-        public SumVariableConstraint<N> build() {
-            SumVariableConstraintBuilder<N, ?, ?> builder = this;
-            List<Variable<N>> terms = List.copyOf(builder.summedVariables);
-            double[] ones = new double[terms.size()];
-            Arrays.fill(ones, 1.0);
-            builder.terms(terms, ones);
-            return new SumVariableConstraint<>(this);
+            return terms(this.summedVariables);
         }
     }
 }

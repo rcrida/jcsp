@@ -25,10 +25,12 @@ A constraint changes nothing after construction.
   `AllDiffConstraint`'s matching moved there.
 - What a constraint derives from its own fields is computed when it is built. A field derived from
   superclass fields alone, such as `CountConstraint`'s scope, is a field initialiser: the superclass
-  constructor has set them by then. Any other derived field is set by the class's own
-  `BuilderImpl.build()`. That method builds a draft to read the normalised fields from, passes what
-  they determine to a setter the abstract builder declares private, and builds again. Lombok
-  generates neither the setter nor `build()` when the class declares them.
+  constructor has set them by then. A field derived from one builder field is set by that field's
+  setter, through a setter the builder declares private
+  ([ADR-0097](0097-variable-target-constraints-share-a-base.md)). Any other derived field is set by
+  the class's own `BuilderImpl.build()`. That method builds a draft to read the normalised fields
+  from, passes what they determine to the private setter, and builds again. Lombok generates neither
+  the setter nor `build()` when the class declares them.
 - `constraints/lombok.config` makes every field in the package private and final unless marked
   `@NonFinal` or `@PackagePrivate`. Those markers now say where mutation is meant: propagator states,
   flow and matching scratch, the table residues.

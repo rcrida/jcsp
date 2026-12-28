@@ -14,7 +14,6 @@ import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NonNull;
 
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -37,20 +36,13 @@ import java.util.stream.Collectors;
  */
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true)
-public class MaxVariableConstraint<N extends Number> extends NaryConstraint implements Propagatable {
+public class MaxVariableConstraint<N extends Number> extends VariableTargetConstraint<N, N> {
     @Getter @NonNull private final Set<Variable<N>> maxedVariables;
-    /** {@link #maxedVariables} as a list, derived when this constraint is built. */
-    @EqualsAndHashCode.Exclude List<Variable<N>> terms;
-    @Getter @NonNull private final Variable<N> target;
-    @Getter @NonNull private final Operator operator;
 
     public static <N extends Number> MaxVariableConstraint<N> of(@NonNull Set<Variable<N>> variables,
                                                                    @NonNull Operator operator,
                                                                    @NonNull Variable<N> target) {
-        Set<Variable<?>> allVars = new LinkedHashSet<>(variables);
-        allVars.add(target);
         return MaxVariableConstraint.<N>builder()
-                .variables(allVars)
                 .maxedVariables(variables)
                 .target(target)
                 .operator(operator)
@@ -63,8 +55,8 @@ public class MaxVariableConstraint<N extends Number> extends NaryConstraint impl
         double max = maxedVariables.stream()
                 .mapToDouble(v -> assignment.getValue(v).orElseThrow().doubleValue())
                 .max().orElseThrow();
-        double targetValue = assignment.getValue(target).orElseThrow().doubleValue();
-        return operator.compare(max, targetValue);
+        double targetValue = assignment.getValue(getTarget()).orElseThrow().doubleValue();
+        return getOperator().compare(max, targetValue);
     }
 
     /**
@@ -112,10 +104,13 @@ public class MaxVariableConstraint<N extends Number> extends NaryConstraint impl
     @Override
     @SuppressWarnings("unchecked")
     public Optional<Map<Variable<?>, Domain<?>>> propagate(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        Operator operator = getOperator();
         if (operator != Operator.EQ && operator != Operator.LEQ && operator != Operator.GEQ) {
             return Optional.of(Map.of());
         }
 
+        List<Variable<N>> terms = getTerms();
+        Variable<N> target = getTarget();
         int n = terms.size();
         Domain<N>[] doms = new Domain[n];
         for (int i = 0; i < n; i++) doms[i] = (Domain<N>) domains.get(terms.get(i));
@@ -168,32 +163,15 @@ public class MaxVariableConstraint<N extends Number> extends NaryConstraint impl
     @Override
     public String getRelation() {
         String varNames = maxedVariables.stream().map(Object::toString).sorted().collect(Collectors.joining(", "));
-        return "max(" + varNames + ") " + operator.symbol + " " + target;
+        return "max(" + varNames + ") " + getOperator().symbol + " " + getTarget();
     }
 
     public abstract static class MaxVariableConstraintBuilder<N extends Number, C extends MaxVariableConstraint<N>, B extends MaxVariableConstraintBuilder<N, C, B>>
-            extends NaryConstraint.NaryConstraintBuilder<C, B> {
-        /** Stored in ascending {@link Variable#getIndex()} order, as the scope is. */
+            extends VariableTargetConstraint.VariableTargetConstraintBuilder<N, N, C, B> {
+        /** Stored in ascending {@link Variable#getIndex()} order, as the scope is; these are the terms. */
         public B maxedVariables(Set<Variable<N>> maxedVariables) {
             this.maxedVariables = Scope.byIndex(maxedVariables);
-            return self();
-        }
-
-        /** Set only by {@link MaxVariableConstraintBuilderImpl#build}, from {@link #maxedVariables}. */
-        private B terms(List<Variable<N>> terms) {
-            this.terms = terms;
-            return self();
-        }
-    }
-
-    private static final class MaxVariableConstraintBuilderImpl<N extends Number>
-            extends MaxVariableConstraintBuilder<N, MaxVariableConstraint<N>, MaxVariableConstraintBuilderImpl<N>> {
-        /** Derives {@link #terms} from the maxed variables, then builds. */
-        @Override
-        public MaxVariableConstraint<N> build() {
-            MaxVariableConstraintBuilder<N, ?, ?> builder = this;
-            builder.terms(List.copyOf(builder.maxedVariables));
-            return new MaxVariableConstraint<>(this);
+            return terms(this.maxedVariables);
         }
     }
 }

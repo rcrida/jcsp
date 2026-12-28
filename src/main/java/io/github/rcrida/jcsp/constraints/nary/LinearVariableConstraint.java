@@ -13,11 +13,8 @@ import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NonNull;
 
 import java.util.Comparator;
-import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -37,22 +34,15 @@ import java.util.stream.Collectors;
  */
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true)
-public class LinearVariableConstraint<N extends Number> extends NaryConstraint implements Propagatable {
+public class LinearVariableConstraint<N extends Number> extends VariableTargetConstraint<N, N> {
     @Getter @NonNull private final Map<Variable<N>, N> coefficients;
-    @Getter @NonNull private final Variable<N> target;
-    @Getter @NonNull private final Operator operator;
-    /** {@link #coefficients}' variables, in their order, derived when this constraint is built. */
-    @EqualsAndHashCode.Exclude List<Variable<N>> terms;
     /** {@link #coefficients}' values parallel to {@link #terms}, derived when this constraint is built. */
     @EqualsAndHashCode.Exclude double[] termCoefficients;
 
     public static <N extends Number> LinearVariableConstraint<N> of(@NonNull Map<Variable<N>, N> coefficients,
                                                                       @NonNull Operator operator,
                                                                       @NonNull Variable<N> target) {
-        Set<Variable<?>> allVars = new LinkedHashSet<>(coefficients.keySet());
-        allVars.add(target);
         return LinearVariableConstraint.<N>builder()
-                .variables(allVars)
                 .coefficients(coefficients)
                 .target(target)
                 .operator(operator)
@@ -66,8 +56,8 @@ public class LinearVariableConstraint<N extends Number> extends NaryConstraint i
     @Override
     public boolean isSatisfiedBy(@NonNull Valuation assignment) {
         if (!assignment.containsAll(getVariables())) return true;
-        N targetValue = assignment.getValue(target).orElseThrow();
-        return operator.compare(weightedSum(assignment, targetValue), targetValue);
+        N targetValue = assignment.getValue(getTarget()).orElseThrow();
+        return getOperator().compare(weightedSum(assignment, targetValue), targetValue);
     }
 
     @SuppressWarnings("unchecked")
@@ -119,7 +109,7 @@ public class LinearVariableConstraint<N extends Number> extends NaryConstraint i
      */
     @Override
     public Optional<Map<Variable<?>, Domain<?>>> propagate(@NonNull Map<Variable<?>, Domain<?>> domains) {
-        return NumericBounds.propagateWeightedSumVsTarget(terms, termCoefficients, target, operator, domains);
+        return NumericBounds.propagateWeightedSumVsTarget(getTerms(), termCoefficients, getTarget(), getOperator(), domains);
     }
 
     /**
@@ -143,38 +133,24 @@ public class LinearVariableConstraint<N extends Number> extends NaryConstraint i
                 .sorted(Map.Entry.comparingByKey(Comparator.comparing(Object::toString)))
                 .map(e -> e.getValue() + "*" + e.getKey())
                 .collect(Collectors.joining(" + "));
-        return terms + " " + operator.symbol + " " + target;
+        return terms + " " + getOperator().symbol + " " + getTarget();
     }
 
     public abstract static class LinearVariableConstraintBuilder<N extends Number, C extends LinearVariableConstraint<N>, B extends LinearVariableConstraintBuilder<N, C, B>>
-            extends NaryConstraint.NaryConstraintBuilder<C, B> {
-        /** Stored in ascending {@link Variable#getIndex()} order, as the scope is. */
+            extends VariableTargetConstraint.VariableTargetConstraintBuilder<N, N, C, B> {
+        /**
+         * Stored in ascending {@link Variable#getIndex()} order, as the scope is; its variables are
+         * the terms, and its values give {@link #termCoefficients}.
+         */
         public B coefficients(Map<Variable<N>, N> coefficients) {
             this.coefficients = Scope.byIndex(coefficients);
-            return self();
+            termCoefficients(NumericBounds.doubleValues(this.coefficients));
+            return terms(this.coefficients.keySet());
         }
 
-        /** Set only by {@link LinearVariableConstraintBuilderImpl#build}, from {@link #coefficients}. */
-        private B terms(List<Variable<N>> terms, double[] termCoefficients) {
-            this.terms = terms;
+        /** Set only by {@link #coefficients}; declared so that Lombok generates no public setter for it. */
+        private void termCoefficients(double[] termCoefficients) {
             this.termCoefficients = termCoefficients;
-            return self();
-        }
-    }
-
-    private static final class LinearVariableConstraintBuilderImpl<N extends Number>
-            extends LinearVariableConstraintBuilder<N, LinearVariableConstraint<N>, LinearVariableConstraintBuilderImpl<N>> {
-        /** Derives {@link #terms} and {@link #termCoefficients} from the coefficients, then builds. */
-        @Override
-        public LinearVariableConstraint<N> build() {
-            LinearVariableConstraintBuilder<N, ?, ?> builder = this;
-            List<Variable<N>> terms = List.copyOf(builder.coefficients.keySet());
-            double[] termCoefficients = new double[terms.size()];
-            for (int i = 0; i < termCoefficients.length; i++) {
-                termCoefficients[i] = builder.coefficients.get(terms.get(i)).doubleValue();
-            }
-            builder.terms(terms, termCoefficients);
-            return new LinearVariableConstraint<>(this);
         }
     }
 }

@@ -14,7 +14,6 @@ import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NonNull;
 
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -44,20 +43,13 @@ import java.util.stream.Collectors;
  */
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true)
-public class MinVariableConstraint<N extends Number> extends NaryConstraint implements Propagatable {
+public class MinVariableConstraint<N extends Number> extends VariableTargetConstraint<N, N> {
     @Getter @NonNull private final Set<Variable<N>> minedVariables;
-    /** {@link #minedVariables} as a list, derived when this constraint is built. */
-    @EqualsAndHashCode.Exclude List<Variable<N>> terms;
-    @Getter @NonNull private final Variable<N> target;
-    @Getter @NonNull private final Operator operator;
 
     public static <N extends Number> MinVariableConstraint<N> of(@NonNull Set<Variable<N>> variables,
                                                                     @NonNull Operator operator,
                                                                     @NonNull Variable<N> target) {
-        Set<Variable<?>> allVars = new LinkedHashSet<>(variables);
-        allVars.add(target);
         return MinVariableConstraint.<N>builder()
-                .variables(allVars)
                 .minedVariables(variables)
                 .target(target)
                 .operator(operator)
@@ -70,17 +62,20 @@ public class MinVariableConstraint<N extends Number> extends NaryConstraint impl
         double min = minedVariables.stream()
                 .mapToDouble(v -> assignment.getValue(v).orElseThrow().doubleValue())
                 .min().orElseThrow();
-        double targetValue = assignment.getValue(target).orElseThrow().doubleValue();
-        return operator.compare(min, targetValue);
+        double targetValue = assignment.getValue(getTarget()).orElseThrow().doubleValue();
+        return getOperator().compare(min, targetValue);
     }
 
     @Override
     @SuppressWarnings("unchecked")
     public Optional<Map<Variable<?>, Domain<?>>> propagate(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        Operator operator = getOperator();
         if (operator != Operator.EQ && operator != Operator.LEQ && operator != Operator.GEQ) {
             return Optional.of(Map.of());
         }
 
+        List<Variable<N>> terms = getTerms();
+        Variable<N> target = getTarget();
         int n = terms.size();
         Domain<N>[] doms = new Domain[n];
         for (int i = 0; i < n; i++) doms[i] = (Domain<N>) domains.get(terms.get(i));
@@ -136,32 +131,15 @@ public class MinVariableConstraint<N extends Number> extends NaryConstraint impl
     @Override
     public String getRelation() {
         String varNames = minedVariables.stream().map(Object::toString).sorted().collect(Collectors.joining(", "));
-        return "min(" + varNames + ") " + operator.symbol + " " + target;
+        return "min(" + varNames + ") " + getOperator().symbol + " " + getTarget();
     }
 
     public abstract static class MinVariableConstraintBuilder<N extends Number, C extends MinVariableConstraint<N>, B extends MinVariableConstraintBuilder<N, C, B>>
-            extends NaryConstraint.NaryConstraintBuilder<C, B> {
-        /** Stored in ascending {@link Variable#getIndex()} order, as the scope is. */
+            extends VariableTargetConstraint.VariableTargetConstraintBuilder<N, N, C, B> {
+        /** Stored in ascending {@link Variable#getIndex()} order, as the scope is; these are the terms. */
         public B minedVariables(Set<Variable<N>> minedVariables) {
             this.minedVariables = Scope.byIndex(minedVariables);
-            return self();
-        }
-
-        /** Set only by {@link MinVariableConstraintBuilderImpl#build}, from {@link #minedVariables}. */
-        private B terms(List<Variable<N>> terms) {
-            this.terms = terms;
-            return self();
-        }
-    }
-
-    private static final class MinVariableConstraintBuilderImpl<N extends Number>
-            extends MinVariableConstraintBuilder<N, MinVariableConstraint<N>, MinVariableConstraintBuilderImpl<N>> {
-        /** Derives {@link #terms} from the mined variables, then builds. */
-        @Override
-        public MinVariableConstraint<N> build() {
-            MinVariableConstraintBuilder<N, ?, ?> builder = this;
-            builder.terms(List.copyOf(builder.minedVariables));
-            return new MinVariableConstraint<>(this);
+            return terms(this.minedVariables);
         }
     }
 }
