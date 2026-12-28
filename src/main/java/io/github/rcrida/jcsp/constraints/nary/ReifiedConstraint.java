@@ -122,7 +122,6 @@ public class ReifiedConstraint extends NaryConstraint implements BinaryDecomposa
     @SuppressWarnings("unchecked")
     public Optional<Map<Variable<?>, Domain<?>>> propagate(@NonNull Map<Variable<?>, Domain<?>> domains) {
         DiscreteDomain<Boolean> indicatorDomain = (DiscreteDomain<Boolean>) domains.get(indicator);
-        boolean bodyFullyDetermined = bodyFullyDetermined(domains);
 
         if (indicatorDomain.isSingleton()) {
             boolean indicatorTrue = indicatorDomain.singleValue().orElseThrow();
@@ -130,16 +129,16 @@ public class ReifiedConstraint extends NaryConstraint implements BinaryDecomposa
                 if (body instanceof Propagatable propagatableBody) {
                     return propagatableBody.propagate(domains);
                 }
-                if (bodyFullyDetermined && !bodySatisfied(domains)) return Optional.empty();
+                if (bodyFullyDetermined(domains) && !bodySatisfied(domains)) return Optional.empty();
             } else {
                 Optional<Propagatable> negated = negation();
                 if (negated.isPresent()) return negated.get().propagate(domains);
-                if (bodyFullyDetermined && bodySatisfied(domains)) return Optional.empty();
+                if (bodyFullyDetermined(domains) && bodySatisfied(domains)) return Optional.empty();
             }
             return Optional.of(Map.of());
         }
 
-        if (bodyFullyDetermined) {
+        if (bodyFullyDetermined(domains)) {
             return Optional.of(Map.of(indicator, forceIndicator(indicatorDomain, bodySatisfied(domains))));
         }
         if (body instanceof Propagatable propagatableBody) {
