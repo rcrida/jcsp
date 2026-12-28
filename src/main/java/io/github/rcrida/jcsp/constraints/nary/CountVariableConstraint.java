@@ -16,7 +16,6 @@ import org.jspecify.annotations.NonNull;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -29,40 +28,25 @@ import java.util.Set;
  * SumVariableConstraint}/{@link MaxVariableConstraint}'s own shape (a real {@link #operator}
  * field, since {@link CountConstraint} already has one to generalise) rather than {@link
  * NValueConstraint}'s always-equality one, which never had an {@link Operator} to begin with.
- * Extends {@link NaryConstraint} directly rather than {@link UniformNaryConstraint}, whose {@code
- * isSatisfiedBy} is {@code final}.
  * <p>
  * For partial assignments the constraint is optimistically satisfied — only evaluated once every
  * counted variable and {@link #target} are assigned.
  */
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true)
-public class CountVariableConstraint<T> extends NaryConstraint implements IncrementalPropagatable<ValueCount.State> {
+public class CountVariableConstraint<T> extends VariableTargetConstraint<T, Integer>
+        implements IncrementalPropagatable<ValueCount.State> {
     @Getter @NonNull private final Set<Variable<T>> countedVariables;
     @Getter @NonNull private final T value;
-    @Getter @NonNull private final Operator operator;
-    @Getter @NonNull private final Variable<Integer> target;
 
-    /** {@link #countedVariables} in a fixed order, derived when this constraint is built, so outside identity. */
-    @EqualsAndHashCode.Exclude ValueCount.Scope scope;
-
-    private ValueCount.Scope scope() {
-        return scope;
-    }
-
-    /** Derives {@link #scope} from this constraint's own fields, when it is built. */
-    private ValueCount.Scope buildScope() {
-        return new ValueCount.Scope(countedVariables);
-    }
+    /** {@link #terms} indexed for counting, derived when this constraint is built, so outside identity. */
+    @EqualsAndHashCode.Exclude ValueCount.Scope scope = new ValueCount.Scope(getTerms());
 
     public static <T> CountVariableConstraint<T> of(@NonNull Set<Variable<T>> countedVariables,
                                                       @NonNull T value,
                                                       @NonNull Operator operator,
                                                       @NonNull Variable<Integer> target) {
-        Set<Variable<?>> allVars = new LinkedHashSet<>(countedVariables);
-        allVars.add(target);
         return CountVariableConstraint.<T>builder()
-                .variables(allVars)
                 .countedVariables(countedVariables)
                 .value(value)
                 .operator(operator)
@@ -75,8 +59,8 @@ public class CountVariableConstraint<T> extends NaryConstraint implements Increm
         if (!assignment.containsAll(getVariables())) return true;
         int count = (int) countedVariables.stream()
                 .filter(v -> value.equals(assignment.getValue(v).orElseThrow())).count();
-        int targetValue = assignment.getValue(target).orElseThrow();
-        return operator.compare(count, targetValue);
+        int targetValue = assignment.getValue(getTarget()).orElseThrow();
+        return getOperator().compare(count, targetValue);
     }
 
     /**
@@ -123,19 +107,20 @@ public class CountVariableConstraint<T> extends NaryConstraint implements Increm
     }
 
     private boolean propagates() {
+        Operator operator = getOperator();
         return operator == Operator.EQ || operator == Operator.LEQ || operator == Operator.GEQ;
     }
 
     @Override
     public ValueCount.State initialState(@NonNull Map<Variable<?>, Domain<?>> domains) {
-        return ValueCount.initialState(scope(), value, domains);
+        return ValueCount.initialState(scope, value, domains);
     }
 
     /** Reclassifies a counted {@code variable}; {@link #target} is read afresh by every propagation. */
     @Override
     public void update(ValueCount.@NonNull State state, @NonNull Variable<?> variable,
                        @NonNull Map<Variable<?>, Domain<?>> domains) {
-        ValueCount.update(state, scope(), value, variable, domains);
+        ValueCount.update(state, scope, value, variable, domains);
     }
 
     /** {@link #propagate}, reading the counts from {@code state}. */
@@ -146,6 +131,8 @@ public class CountVariableConstraint<T> extends NaryConstraint implements Increm
         if (!propagates()) {
             return Optional.of(Map.of());
         }
+        Operator operator = getOperator();
+        Variable<Integer> target = getTarget();
         boolean leqLike = operator == Operator.EQ || operator == Operator.LEQ;
         boolean geqLike = operator == Operator.EQ || operator == Operator.GEQ;
 
@@ -165,14 +152,14 @@ public class CountVariableConstraint<T> extends NaryConstraint implements Increm
         if (!NumericBounds.narrowInto(updated, target, targetDomain, newTLo, newTHi)) return Optional.empty();
 
         if (leqLike && definiteCount == tHi) {
-            for (Variable<T> v : ValueCount.<T>possible(state, scope())) {
+            for (Variable<T> v : ValueCount.<T>possible(state, scope)) {
                 DiscreteDomain<T> dom = (DiscreteDomain<T>) domains.get(v);
                 updated.put(v, dom.toBuilder().delete(value).build());
             }
         }
 
         if (geqLike && maxCount == tLo) {
-            for (Variable<T> v : ValueCount.<T>possible(state, scope())) {
+            for (Variable<T> v : ValueCount.<T>possible(state, scope)) {
                 DiscreteDomain<T> dom = (DiscreteDomain<T>) domains.get(v);
                 var builder = dom.toBuilder();
                 for (T val : dom.toList()) {
@@ -197,6 +184,8 @@ public class CountVariableConstraint<T> extends NaryConstraint implements Increm
     @Override
     @SuppressWarnings("unchecked")
     public Optional<NogoodConstraint> explainInfeasible(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        Operator operator = getOperator();
+        Variable<Integer> target = getTarget();
         boolean leqLike = operator == Operator.EQ || operator == Operator.LEQ;
         boolean geqLike = operator == Operator.EQ || operator == Operator.GEQ;
 
@@ -226,33 +215,15 @@ public class CountVariableConstraint<T> extends NaryConstraint implements Increm
 
     @Override
     public String getRelation() {
-        return "count(" + value + ") " + operator.symbol + " " + target;
+        return "count(" + value + ") " + getOperator().symbol + " " + getTarget();
     }
 
     public abstract static class CountVariableConstraintBuilder<T, C extends CountVariableConstraint<T>, B extends CountVariableConstraintBuilder<T, C, B>>
-            extends NaryConstraint.NaryConstraintBuilder<C, B> {
-        /** Stored in ascending {@link Variable#getIndex()} order, as the scope is. */
+            extends VariableTargetConstraint.VariableTargetConstraintBuilder<T, Integer, C, B> {
+        /** Stored in ascending {@link Variable#getIndex()} order, as the scope is; these are the terms. */
         public B countedVariables(Set<Variable<T>> countedVariables) {
             this.countedVariables = Scope.byIndex(countedVariables);
-            return self();
-        }
-
-        /** Set only by {@link CountVariableConstraintBuilderImpl#build}, from what the rest derives. */
-        private B scope(ValueCount.Scope scope) {
-            this.scope = scope;
-            return self();
-        }
-    }
-
-    private static final class CountVariableConstraintBuilderImpl<T>
-            extends CountVariableConstraintBuilder<T, CountVariableConstraint<T>, CountVariableConstraintBuilderImpl<T>> {
-        /** Builds a draft to read the normalised fields from, derives what they determine, then builds. */
-        @Override
-        public CountVariableConstraint<T> build() {
-            CountVariableConstraintBuilder<T, ?, ?> builder = this;
-            CountVariableConstraint<T> draft = new CountVariableConstraint<>(this);
-            builder.scope(draft.buildScope());
-            return new CountVariableConstraint<>(this);
+            return terms(this.countedVariables);
         }
     }
 }

@@ -15,7 +15,6 @@ import org.jspecify.annotations.NonNull;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -37,20 +36,15 @@ import java.util.stream.Collectors;
  */
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true)
-public class AmongVariableConstraint<T> extends NaryConstraint implements Propagatable {
+public class AmongVariableConstraint<T> extends VariableTargetConstraint<T, Integer> {
     @Getter @NonNull private final Set<Variable<T>> countedVariables;
     @Getter @NonNull private final Set<T> values;
-    @Getter @NonNull private final Operator operator;
-    @Getter @NonNull private final Variable<Integer> target;
 
     public static <T> AmongVariableConstraint<T> of(@NonNull Set<Variable<T>> countedVariables,
                                                       @NonNull Set<T> values,
                                                       @NonNull Operator operator,
                                                       @NonNull Variable<Integer> target) {
-        Set<Variable<?>> allVars = new LinkedHashSet<>(countedVariables);
-        allVars.add(target);
         return AmongVariableConstraint.<T>builder()
-                .variables(allVars)
                 .countedVariables(countedVariables)
                 .values(Set.copyOf(values))
                 .operator(operator)
@@ -63,8 +57,8 @@ public class AmongVariableConstraint<T> extends NaryConstraint implements Propag
         if (!assignment.containsAll(getVariables())) return true;
         int count = (int) countedVariables.stream()
                 .filter(v -> values.contains(assignment.getValue(v).orElseThrow())).count();
-        int targetValue = assignment.getValue(target).orElseThrow();
-        return operator.compare(count, targetValue);
+        int targetValue = assignment.getValue(getTarget()).orElseThrow();
+        return getOperator().compare(count, targetValue);
     }
 
     /**
@@ -77,6 +71,8 @@ public class AmongVariableConstraint<T> extends NaryConstraint implements Propag
     @Override
     @SuppressWarnings("unchecked")
     public Optional<Map<Variable<?>, Domain<?>>> propagate(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        Operator operator = getOperator();
+        Variable<Integer> target = getTarget();
         if (operator != Operator.EQ && operator != Operator.LEQ && operator != Operator.GEQ) {
             return Optional.of(Map.of());
         }
@@ -131,6 +127,8 @@ public class AmongVariableConstraint<T> extends NaryConstraint implements Propag
     @Override
     @SuppressWarnings("unchecked")
     public Optional<NogoodConstraint> explainInfeasible(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        Operator operator = getOperator();
+        Variable<Integer> target = getTarget();
         boolean leqLike = operator == Operator.EQ || operator == Operator.LEQ;
         boolean geqLike = operator == Operator.EQ || operator == Operator.GEQ;
 
@@ -160,15 +158,15 @@ public class AmongVariableConstraint<T> extends NaryConstraint implements Propag
 
     @Override
     public String getRelation() {
-        return "among(" + values.stream().map(Objects::toString).sorted().collect(Collectors.joining(", ")) + ") " + operator.symbol + " " + target;
+        return "among(" + values.stream().map(Objects::toString).sorted().collect(Collectors.joining(", ")) + ") " + getOperator().symbol + " " + getTarget();
     }
 
     public abstract static class AmongVariableConstraintBuilder<T, C extends AmongVariableConstraint<T>, B extends AmongVariableConstraintBuilder<T, C, B>>
-            extends NaryConstraint.NaryConstraintBuilder<C, B> {
-        /** Stored in ascending {@link Variable#getIndex()} order, as the scope is. */
+            extends VariableTargetConstraint.VariableTargetConstraintBuilder<T, Integer, C, B> {
+        /** Stored in ascending {@link Variable#getIndex()} order, as the scope is; these are the terms. */
         public B countedVariables(Set<Variable<T>> countedVariables) {
             this.countedVariables = Scope.byIndex(countedVariables);
-            return self();
+            return terms(this.countedVariables);
         }
     }
 }
