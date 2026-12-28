@@ -58,6 +58,12 @@ public record NumericSetDomain<N extends Number>(@NonNull Set<N> values, @Nullab
         return extreme;
     }
 
+    /** Read from the array {@link #values} holds, when it is the {@link OrderedValueSet} it nearly always is. */
+    @Override
+    public double[] doubleValues() {
+        return values instanceof OrderedValueSet<N> set ? set.doubleValues() : NumericDiscreteDomain.super.doubleValues();
+    }
+
     @Override
     public N getMin() {
         if (min == null) throw new NoSuchElementException("an empty domain has no minimum");

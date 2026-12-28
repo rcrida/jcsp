@@ -13,7 +13,6 @@ import lombok.Getter;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NonNull;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -47,6 +46,8 @@ import java.util.stream.Collectors;
 @EqualsAndHashCode(callSuper = true)
 public class MinVariableConstraint<N extends Number> extends NaryConstraint implements Propagatable {
     @Getter @NonNull private final Set<Variable<N>> minedVariables;
+    /** {@link #minedVariables} as a list, derived when this constraint is built. */
+    @EqualsAndHashCode.Exclude List<Variable<N>> terms;
     @Getter @NonNull private final Variable<N> target;
     @Getter @NonNull private final Operator operator;
 
@@ -80,14 +81,13 @@ public class MinVariableConstraint<N extends Number> extends NaryConstraint impl
             return Optional.of(Map.of());
         }
 
-        List<Variable<N>> vars = new ArrayList<>(minedVariables);
-        int n = vars.size();
+        int n = terms.size();
         Domain<N>[] doms = new Domain[n];
-        for (int i = 0; i < n; i++) doms[i] = (Domain<N>) domains.get(vars.get(i));
+        for (int i = 0; i < n; i++) doms[i] = (Domain<N>) domains.get(terms.get(i));
         Domain<N> targetDomain = (Domain<N>) domains.get(target);
 
         if (ExtremumPropagation.eqCoverageEligible(operator, doms, targetDomain)) {
-            return ExtremumPropagation.propagateEqCoverage(vars, target, domains, true);
+            return ExtremumPropagation.propagateEqCoverage(terms, doms, target, targetDomain, true);
         }
 
         double[] extremumMins = new double[n];
@@ -109,7 +109,7 @@ public class MinVariableConstraint<N extends Number> extends NaryConstraint impl
             return Optional.empty();
         }
         for (int i = 0; i < n; i++) {
-            if (!NumericBounds.narrowInto(updated, vars.get(i), doms[i], -result.maxs()[i], -result.mins()[i])) return Optional.empty();
+            if (!NumericBounds.narrowInto(updated, terms.get(i), doms[i], -result.maxs()[i], -result.mins()[i])) return Optional.empty();
         }
 
         return Optional.of(updated);
@@ -145,6 +145,23 @@ public class MinVariableConstraint<N extends Number> extends NaryConstraint impl
         public B minedVariables(Set<Variable<N>> minedVariables) {
             this.minedVariables = Scope.byIndex(minedVariables);
             return self();
+        }
+
+        /** Set only by {@link MinVariableConstraintBuilderImpl#build}, from {@link #minedVariables}. */
+        private B terms(List<Variable<N>> terms) {
+            this.terms = terms;
+            return self();
+        }
+    }
+
+    private static final class MinVariableConstraintBuilderImpl<N extends Number>
+            extends MinVariableConstraintBuilder<N, MinVariableConstraint<N>, MinVariableConstraintBuilderImpl<N>> {
+        /** Derives {@link #terms} from the mined variables, then builds. */
+        @Override
+        public MinVariableConstraint<N> build() {
+            MinVariableConstraintBuilder<N, ?, ?> builder = this;
+            builder.terms(List.copyOf(builder.minedVariables));
+            return new MinVariableConstraint<>(this);
         }
     }
 }

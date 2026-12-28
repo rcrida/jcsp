@@ -23,6 +23,14 @@ import java.util.Set;
 public interface NumericDiscreteDomain<N extends Number> extends NumericDomain<N>, DiscreteDomain<N> {
 
     /**
+     * Each value's {@link Number#doubleValue}, in {@link #asCollection()}'s order, into a fresh
+     * array the caller may overwrite.
+     */
+    default double[] doubleValues() {
+        return asCollection().stream().mapToDouble(Number::doubleValue).toArray();
+    }
+
+    /**
      * Builds a numeric discrete domain from explicit values, collapsing to a {@link
      * NumericSingletonDomain} for exactly one value or a {@link NumericSetDomain} otherwise -- see
      * {@link NumericDiscreteDomainBuilder#build}.

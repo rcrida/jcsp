@@ -14,6 +14,18 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class NumericSetDomainTest {
 
     @Test
+    void doubleValues_followsTheValuesOrder() {
+        assertThat(NumericDiscreteDomain.of(7, 2, 5).doubleValues()).containsExactly(7.0, 2.0, 5.0);
+        assertThat(new NumericSetDomain<>(new LinkedHashSet<>(List.of(7, 2, 5))).doubleValues()).containsExactly(7.0, 2.0, 5.0);
+    }
+
+    @Test
+    void doubleValues_ofARangeAndASliceOfOne() {
+        assertThat(IntRangeDomain.of(3, 6).doubleValues()).containsExactly(3.0, 4.0, 5.0, 6.0);
+        assertThat(((NumericDiscreteDomain<Integer>) IntRangeDomain.of(3, 6).withBounds(4, 5)).doubleValues()).containsExactly(4.0, 5.0);
+    }
+
+    @Test
     void of_oneValue_returnsNumericSingletonDomain() {
         NumericDomain<Integer> domain = NumericDiscreteDomain.of(5);
 

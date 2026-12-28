@@ -11,6 +11,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class NumericEmptyDomainTest {
 
     @Test
+    void doubleValues_isEmpty() {
+        assertThat(NumericEmptyDomain.<Integer>instance().doubleValues()).isEmpty();
+    }
+
+    @Test
     void instance_isEmpty() {
         NumericEmptyDomain<Integer> domain = NumericEmptyDomain.instance();
         assertThat(domain.isEmpty()).isTrue();

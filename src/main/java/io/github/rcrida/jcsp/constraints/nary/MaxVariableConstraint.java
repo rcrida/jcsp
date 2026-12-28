@@ -13,7 +13,6 @@ import lombok.Getter;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NonNull;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -40,6 +39,8 @@ import java.util.stream.Collectors;
 @EqualsAndHashCode(callSuper = true)
 public class MaxVariableConstraint<N extends Number> extends NaryConstraint implements Propagatable {
     @Getter @NonNull private final Set<Variable<N>> maxedVariables;
+    /** {@link #maxedVariables} as a list, derived when this constraint is built. */
+    @EqualsAndHashCode.Exclude List<Variable<N>> terms;
     @Getter @NonNull private final Variable<N> target;
     @Getter @NonNull private final Operator operator;
 
@@ -115,14 +116,13 @@ public class MaxVariableConstraint<N extends Number> extends NaryConstraint impl
             return Optional.of(Map.of());
         }
 
-        List<Variable<N>> vars = new ArrayList<>(maxedVariables);
-        int n = vars.size();
+        int n = terms.size();
         Domain<N>[] doms = new Domain[n];
-        for (int i = 0; i < n; i++) doms[i] = (Domain<N>) domains.get(vars.get(i));
+        for (int i = 0; i < n; i++) doms[i] = (Domain<N>) domains.get(terms.get(i));
         Domain<N> targetDomain = (Domain<N>) domains.get(target);
 
         if (ExtremumPropagation.eqCoverageEligible(operator, doms, targetDomain)) {
-            return ExtremumPropagation.propagateEqCoverage(vars, target, domains, false);
+            return ExtremumPropagation.propagateEqCoverage(terms, doms, target, targetDomain, false);
         }
         double[] mins = new double[n];
         double[] maxs = new double[n];
@@ -141,7 +141,7 @@ public class MaxVariableConstraint<N extends Number> extends NaryConstraint impl
             return Optional.empty();
         }
         for (int i = 0; i < n; i++) {
-            if (!NumericBounds.narrowInto(updated, vars.get(i), doms[i], result.mins()[i], result.maxs()[i])) return Optional.empty();
+            if (!NumericBounds.narrowInto(updated, terms.get(i), doms[i], result.mins()[i], result.maxs()[i])) return Optional.empty();
         }
 
         return Optional.of(updated);
@@ -177,6 +177,23 @@ public class MaxVariableConstraint<N extends Number> extends NaryConstraint impl
         public B maxedVariables(Set<Variable<N>> maxedVariables) {
             this.maxedVariables = Scope.byIndex(maxedVariables);
             return self();
+        }
+
+        /** Set only by {@link MaxVariableConstraintBuilderImpl#build}, from {@link #maxedVariables}. */
+        private B terms(List<Variable<N>> terms) {
+            this.terms = terms;
+            return self();
+        }
+    }
+
+    private static final class MaxVariableConstraintBuilderImpl<N extends Number>
+            extends MaxVariableConstraintBuilder<N, MaxVariableConstraint<N>, MaxVariableConstraintBuilderImpl<N>> {
+        /** Derives {@link #terms} from the maxed variables, then builds. */
+        @Override
+        public MaxVariableConstraint<N> build() {
+            MaxVariableConstraintBuilder<N, ?, ?> builder = this;
+            builder.terms(List.copyOf(builder.maxedVariables));
+            return new MaxVariableConstraint<>(this);
         }
     }
 }

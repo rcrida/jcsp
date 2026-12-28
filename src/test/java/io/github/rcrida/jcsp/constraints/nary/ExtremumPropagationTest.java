@@ -7,6 +7,7 @@ import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.domains.NumericSetDomain;
+import io.github.rcrida.jcsp.domains.ObjectDomains;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
 
@@ -98,7 +99,7 @@ class ExtremumPropagationTest {
     /** The value-level coverage pass, which only gapped domains reach, is exact too. */
     @Test void coverageOnGappedDomains_isGeneralizedArcConsistent() {
         Random random = new Random(54321);
-        for (int round = 0; round < 2000; round++) {
+        for (int round = 0; round < 8000; round++) {
             List<Variable<Integer>> operands = round % 2 == 0 ? List.of(A, B) : List.of(A, B, C);
             Map<Variable<?>, Domain<?>> domains = new HashMap<>();
             for (Variable<Integer> v : operands) domains.put(v, randomGapped(random));
@@ -124,11 +125,24 @@ class ExtremumPropagationTest {
         }
     }
 
+    /**
+     * Ascending as built by {@link NumericDiscreteDomain#of}, or in shuffled order, or a {@link
+     * NumericSetDomain} over a plain set, or not numeric at all: each way the coverage pass reads values.
+     */
     private static DiscreteDomain<Integer> randomGapped(Random random) {
         List<Integer> values = new ArrayList<>();
         for (int value = -3; value <= 4; value++) if (random.nextInt(3) == 0) values.add(value);
         if (values.isEmpty()) values.add(random.nextInt(8) - 3);
-        return NumericDiscreteDomain.of(values.toArray(Integer[]::new));
+        return switch (random.nextInt(4)) {
+            case 0 -> NumericDiscreteDomain.of(values.toArray(Integer[]::new));
+            case 1 -> {
+                java.util.Collections.shuffle(values, random);
+                yield NumericDiscreteDomain.of(values.toArray(Integer[]::new));
+            }
+            case 2 -> values.size() == 1 ? NumericDiscreteDomain.of(values.get(0))
+                    : new NumericSetDomain<>(new LinkedHashSet<>(values));
+            default -> ObjectDomains.holding(values.toArray(Integer[]::new));
+        };
     }
 
     private static NumericSetDomain<Integer> randomRange(Random random) {

@@ -9,6 +9,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 class NumericSingletonDomainTest {
 
     @Test
+    void doubleValues_holdsTheValue() {
+        assertThat(NumericSingletonDomain.of(5).doubleValues()).containsExactly(5.0);
+    }
+
+    @Test
     void toBuilder_rebuildsANumericDomain() {
         assertThat(NumericSingletonDomain.of(5).toBuilder().build()).isInstanceOf(NumericSingletonDomain.class);
     }

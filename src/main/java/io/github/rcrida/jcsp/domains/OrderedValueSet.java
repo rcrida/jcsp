@@ -168,6 +168,20 @@ final class OrderedValueSet<T> extends AbstractSet<T> {
         return lo;
     }
 
+    /**
+     * Each element's {@link Number#doubleValue}, in this set's order, into a fresh array: a
+     * {@link Shape#RANGE}'s are worked out from {@link #rangeMin} without reading a boxed element.
+     */
+    double[] doubleValues() {
+        double[] values = new double[size];
+        if (shape == Shape.RANGE) {
+            for (int k = 0; k < size; k++) values[k] = rangeMin + k;
+        } else {
+            for (int k = 0; k < size; k++) values[k] = ((Number) elements[from + k]).doubleValue();
+        }
+        return values;
+    }
+
     /** The {@code index}th element, for a caller walking this set by position. */
     @SuppressWarnings("unchecked")
     T get(int index) {

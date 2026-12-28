@@ -65,6 +65,11 @@ public final class NumericEmptyDomain<N extends Number> implements NumericDiscre
     }
 
     @Override
+    public double[] doubleValues() {
+        return new double[0];
+    }
+
+    @Override
     public List<N> toList() {
         return List.of();
     }

@@ -65,6 +65,11 @@ public record NumericSingletonDomain<N extends Number>(@NonNull N value) impleme
     }
 
     @Override
+    public double[] doubleValues() {
+        return new double[]{value.doubleValue()};
+    }
+
+    @Override
     public List<N> toList() {
         return List.of(value);
     }
