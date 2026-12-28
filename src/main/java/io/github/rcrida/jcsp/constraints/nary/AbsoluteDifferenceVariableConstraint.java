@@ -6,6 +6,7 @@ import io.github.rcrida.jcsp.constraints.NumericBounds;
 import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
+import io.github.rcrida.jcsp.domains.DomainEvent;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -215,6 +216,16 @@ public class AbsoluteDifferenceVariableConstraint<N extends Number> extends Vari
         if (forwardCheck(domains) != null) return ValueSetNogoodConstraint.fromCurrentState(getVariables(), domains);
         return RangeNogoodConstraint.fromCurrentBounds(getVariables(), domains)
                 .or(() -> ValueSetNogoodConstraint.fromCurrentState(getVariables(), domains));
+    }
+
+    /**
+     * {@inheritDoc} With two variables fixed, {@link #forwardCheck} has left the third only values
+     * that satisfy, and removing more leaves that true; otherwise {@link #propagate} reads and
+     * narrows bounds alone. A variable becoming fixed moves one of its bounds.
+     */
+    @Override
+    public int wakeEvents(@NonNull Variable<?> variable) {
+        return DomainEvent.MIN | DomainEvent.MAX;
     }
 
     @Override

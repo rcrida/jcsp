@@ -6,6 +6,7 @@ import io.github.rcrida.jcsp.constraints.binary.BinaryNotEqualsConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryOffsetConstraint;
 import io.github.rcrida.jcsp.constraints.nary.CircuitConstraint;
 import io.github.rcrida.jcsp.constraints.nary.CumulativeConstraint;
+import io.github.rcrida.jcsp.constraints.nary.AbsoluteDifferenceVariableConstraint;
 import io.github.rcrida.jcsp.constraints.nary.LinearBoundConstraint;
 import io.github.rcrida.jcsp.constraints.nary.OrderedConstraint;
 import io.github.rcrida.jcsp.constraints.nary.NotAllEqualConstraint;
@@ -64,6 +65,16 @@ class WakeEventsTest {
             List<Variable<Integer>> vars = variables(2);
             return AbsoluteDifferenceConstraint.of(vars.get(0), vars.get(1), operator(random), random.nextInt(4));
         });
+    }
+
+    @Test
+    void absoluteDifferenceVariable() {
+        check(random -> {
+            List<Variable<Integer>> vars = variables(3);
+            // Now and then a variable in two roles, as in |x - y| = x.
+            Variable<Integer> target = random.nextInt(5) == 0 ? vars.get(random.nextInt(2)) : vars.get(2);
+            return AbsoluteDifferenceVariableConstraint.of(vars.get(0), vars.get(1), operator(random), target);
+        }, WakeEventsTest::randomDomain, 2 * TRIALS);
     }
 
     @Test
