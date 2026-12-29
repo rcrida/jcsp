@@ -1,6 +1,6 @@
 package io.github.rcrida.jcsp.constraints.binary;
 
-import io.github.rcrida.jcsp.constraints.Propagatable;
+import io.github.rcrida.jcsp.constraints.Entailable;
 import io.github.rcrida.jcsp.constraints.Negatable;
 import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
 import io.github.rcrida.jcsp.constraints.nary.ValueSetNogoodConstraint;
@@ -28,7 +28,7 @@ import java.util.Set;
  */
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true)
-public class BinaryEqualsConstraint<T> extends SymmetricBinaryConstraint<T> implements Propagatable, Negatable {
+public class BinaryEqualsConstraint<T> extends SymmetricBinaryConstraint<T> implements Entailable, Negatable {
 
     public static <T> BinaryEqualsConstraint<T> of(@NonNull Variable<T> left, @NonNull Variable<T> right) {
         return BinaryEqualsConstraint.<T>builder().left(left).right(right).build();
@@ -77,6 +77,27 @@ public class BinaryEqualsConstraint<T> extends SymmetricBinaryConstraint<T> impl
         narrowToIntersection(lDomain, lValues, intersection).ifPresent(d -> updated.put(getLeft(), d));
         narrowToIntersection(rDomain, rValues, intersection).ifPresent(d -> updated.put(getRight(), d));
         return Optional.of(updated);
+    }
+
+    /** Exact: {@link #equality} of the two sides' domains. */
+    @Override
+    @SuppressWarnings("unchecked")
+    public Entailment entailment(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        return equality((DiscreteDomain<T>) domains.get(getLeft()), (DiscreteDomain<T>) domains.get(getRight()));
+    }
+
+    /**
+     * Whether {@code left == right} over these domains: {@link Entailment#VIOLATED} when they share no
+     * value, which is when {@link #propagate}'s intersection is empty, {@link Entailment#SATISFIED} when
+     * both are the same single value, and otherwise {@link Entailment#OPEN}, since a shared value and
+     * any other value on either side make a violating pair. Scans the smaller domain, stopping at the
+     * first value the other holds.
+     */
+    static <T> Entailment equality(DiscreteDomain<T> left, DiscreteDomain<T> right) {
+        DiscreteDomain<T> smaller = left.size() <= right.size() ? left : right;
+        DiscreteDomain<T> larger = smaller == left ? right : left;
+        if (smaller.stream().noneMatch(larger::contains)) return Entailment.VIOLATED;
+        return left.isSingleton() && right.isSingleton() ? Entailment.SATISFIED : Entailment.OPEN;
     }
 
     /**

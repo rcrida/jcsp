@@ -1,6 +1,6 @@
 package io.github.rcrida.jcsp.constraints.binary;
 
-import io.github.rcrida.jcsp.constraints.Propagatable;
+import io.github.rcrida.jcsp.constraints.Entailable;
 import io.github.rcrida.jcsp.constraints.Negatable;
 import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
 import io.github.rcrida.jcsp.constraints.nary.ValueSetNogoodConstraint;
@@ -31,7 +31,7 @@ import java.util.Set;
  */
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true)
-public class BinaryNotEqualsConstraint<T> extends SymmetricBinaryConstraint<T> implements Propagatable, Negatable {
+public class BinaryNotEqualsConstraint<T> extends SymmetricBinaryConstraint<T> implements Entailable, Negatable {
 
     public static <T> BinaryNotEqualsConstraint<T> of(@NonNull Variable<T> left, @NonNull Variable<T> right) {
         return BinaryNotEqualsConstraint.<T>builder().left(left).right(right).build();
@@ -110,14 +110,18 @@ public class BinaryNotEqualsConstraint<T> extends SymmetricBinaryConstraint<T> i
         return Optional.of(updated);
     }
 
-    /** Holds once either side is a single value the other side no longer contains. */
+    /**
+     * Exact, the reverse of {@link BinaryEqualsConstraint#equality}: {@link Entailment#SATISFIED} when
+     * the domains share no value, {@link Entailment#VIOLATED} when both are the same single value,
+     * which is when {@link #propagate} empties a side, and otherwise {@link Entailment#OPEN}.
+     */
     @Override
     @SuppressWarnings("unchecked")
-    public boolean isNecessarilySatisfied(@NonNull Map<Variable<?>, Domain<?>> domains) {
-        DiscreteDomain<T> lDomain = (DiscreteDomain<T>) domains.get(getLeft());
-        DiscreteDomain<T> rDomain = (DiscreteDomain<T>) domains.get(getRight());
-        return lDomain.isSingleton() && !rDomain.contains(lDomain.singleValue().orElseThrow())
-                || rDomain.isSingleton() && !lDomain.contains(rDomain.singleValue().orElseThrow());
+    public Entailment entailment(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        Entailment equality = BinaryEqualsConstraint.equality(
+                (DiscreteDomain<T>) domains.get(getLeft()), (DiscreteDomain<T>) domains.get(getRight()));
+        return equality == Entailment.OPEN ? Entailment.OPEN
+                : equality == Entailment.SATISFIED ? Entailment.VIOLATED : Entailment.SATISFIED;
     }
 
     private static <T> Optional<DiscreteDomain<T>> deleteIfPresent(DiscreteDomain<T> domain, T value) {

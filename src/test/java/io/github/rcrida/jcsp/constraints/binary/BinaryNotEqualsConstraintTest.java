@@ -195,7 +195,12 @@ public class BinaryNotEqualsConstraintTest {
     }
 
     @Test
-    void isNecessarilySatisfied_neitherSingleton_isFalse() {
-        assertThat(constraint.isNecessarilySatisfied(Map.of(left, NumericDiscreteDomain.of(0, 1), right, NumericDiscreteDomain.of(2, 3)))).isFalse();
+    void isNecessarilySatisfied_neitherSingletonButDisjoint_isTrue() {
+        assertThat(constraint.isNecessarilySatisfied(Map.of(left, NumericDiscreteDomain.of(0, 1), right, NumericDiscreteDomain.of(2, 3)))).isTrue();
+    }
+
+    @Test
+    void isNecessarilySatisfied_neitherSingletonAndOverlapping_isFalse() {
+        assertThat(constraint.isNecessarilySatisfied(Map.of(left, NumericDiscreteDomain.of(0, 1), right, NumericDiscreteDomain.of(1, 3)))).isFalse();
     }
 }

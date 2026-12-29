@@ -95,5 +95,18 @@ Slant's Reified time is in bodies that do not implement it.
   | `Slant-04` | 300k | 42.3–42.8s | 35.1–36.0s (−16%) |
   | `Slant-07` | 300k | 39.3–39.7s | 33.8–36.6s (−10%) |
 
+- `BinaryEqualsConstraint` and `BinaryNotEqualsConstraint` implement it exactly: whether the two
+  domains share a value, and whether both are the same single value. Before, Reified over `x ≠ y`
+  learned "not violated" from `BinaryEqualsConstraint.propagate`, which builds two `HashSet`s.
+  `BinaryNotEqualsConstraint` is now also necessarily satisfied once its domains are disjoint,
+  rather than only once a side is a single value the other lacks. `ReifiedConstraint` and
+  `AndConstraint` already reached that answer through the negation's check. Summed over seeds 1–5,
+  same paths:
+
+  | Instance | Before | After |
+  |---|---:|---:|
+  | `WordDesign1-words-025` | 4.0–4.1s | 2.9–3.1s (−26%) |
+  | `Hamming-30-15-07-12` | 4.1–4.2s | 2.9s (−30%) |
+
 - `UnaryComparatorConstraint` is left out. A reified unary body never reached its violation check
   on the benchmark; on Slant its calls come from `AndConstraint` conjuncts, under 2% of the time.

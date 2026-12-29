@@ -5,6 +5,8 @@ import io.github.rcrida.jcsp.constraints.Entailable.Entailment;
 import io.github.rcrida.jcsp.constraints.binary.AbsoluteDifferenceConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryComparatorConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryConstraint;
+import io.github.rcrida.jcsp.constraints.binary.BinaryEqualsConstraint;
+import io.github.rcrida.jcsp.constraints.binary.BinaryNotEqualsConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryOffsetConstraint;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
@@ -93,6 +95,16 @@ class EntailableTest {
             return AbsoluteDifferenceConstraint.<Integer>builder().left(x).right(y)
                     .operator(operator(random)).bound(bound).build();
         }, Entailment.OPEN, Entailment.UNDECIDED);
+    }
+
+    @Test
+    void binaryEquals() {
+        check(random -> BinaryEqualsConstraint.of(x, y), Entailment.SATISFIED, Entailment.VIOLATED, Entailment.OPEN);
+    }
+
+    @Test
+    void binaryNotEquals() {
+        check(random -> BinaryNotEqualsConstraint.of(x, y), Entailment.SATISFIED, Entailment.VIOLATED, Entailment.OPEN);
     }
 
     private void check(Function<Random, BinaryConstraint<Integer, Integer>> constraints) {
