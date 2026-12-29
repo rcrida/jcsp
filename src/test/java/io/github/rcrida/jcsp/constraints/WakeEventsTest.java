@@ -103,7 +103,9 @@ class WakeEventsTest {
         check(random -> {
             List<Variable<Integer>> vars = variables(2);
             // A fractional offset takes the forward check over every value rather than one point.
-            Number offset = random.nextInt(8) == 0 ? 0.5 : random.nextInt(7) - 3;
+            // Each branch is cast to Number: a conditional over two numeric operands would promote
+            // every offset to a double.
+            Number offset = random.nextInt(8) == 0 ? (Number) 0.5 : (Number) (random.nextInt(7) - 3);
             return BinaryOffsetConstraint.<Integer>builder().left(vars.get(0)).right(vars.get(1))
                     .operator(operator(random)).offset(offset).build();
         });
