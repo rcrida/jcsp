@@ -8,11 +8,11 @@ import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
-import lombok.Singular;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NonNull;
 
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -52,7 +52,7 @@ public class NaryStarredTuplesConstraint extends NaryConstraint implements Incre
     public static final Object STAR = new Object();
 
     /** The tuples, each naming only its non-starred cells: a scope variable missing from a tuple is starred there. */
-    @Getter @Singular Set<Map<Variable<?>, Object>> tuples;
+    @Getter Set<Map<Variable<?>, Object>> tuples;
 
     /** {@link #tuples} indexed for {@link #propagate} when this constraint is built, as {@link NaryTuplesConstraint} does. */
     @EqualsAndHashCode.Exclude TupleSupportIndex supportIndex;
@@ -179,6 +179,16 @@ public class NaryStarredTuplesConstraint extends NaryConstraint implements Incre
     /** Hides the derived fields' setters: {@link NaryStarredTuplesConstraintBuilderImpl#build} sets them. */
     public abstract static class NaryStarredTuplesConstraintBuilder<C extends NaryStarredTuplesConstraint, B extends NaryStarredTuplesConstraintBuilder<C, B>>
             extends NaryConstraint.NaryConstraintBuilder<C, B> {
+        /**
+         * Copies {@code tuples} once, in their order, into the unmodifiable set the constraint keeps,
+         * which its constructor assigns as it is: {@link NaryStarredTuplesConstraintBuilderImpl#build}
+         * constructs twice, and a {@code @Singular} field would copy every tuple each time.
+         */
+        public B tuples(@NonNull Collection<? extends Map<Variable<?>, Object>> tuples) {
+            this.tuples = Collections.unmodifiableSet(new LinkedHashSet<>(tuples));
+            return self();
+        }
+
         private B supportIndex(TupleSupportIndex supportIndex) {
             this.supportIndex = supportIndex;
             return self();

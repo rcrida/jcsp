@@ -8,13 +8,15 @@ import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
-import lombok.Singular;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NonNull;
 
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -53,7 +55,7 @@ import java.util.stream.Collectors;
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true, cacheStrategy = EqualsAndHashCode.CacheStrategy.LAZY)
 public class NaryConflictTuplesConstraint extends NaryConstraint implements Propagatable {
-    @Getter @Singular Set<Valuation> conflicts;
+    @Getter Set<Valuation> conflicts;
 
     /**
      * Lazily-built, immutable inverted index from {@link #conflicts}: {@code
@@ -72,7 +74,7 @@ public class NaryConflictTuplesConstraint extends NaryConstraint implements Prop
     /**
      * The inverted index above, with the constraint's variables fixed in an array and {@code byValue}
      * aligned to it, so a propagation walks arrays instead of the constraint's own variable and conflict
-     * sets: Lombok's {@code @Singular} wraps both in {@code Collections.unmodifiableSet}, and iterating the
+     * sets: both are wrapped in {@code Collections.unmodifiableSet}, and iterating the
      * variables and asking the conflicts for their size through those wrappers was a fifth of this
      * method's time.
      */
@@ -230,6 +232,16 @@ public class NaryConflictTuplesConstraint extends NaryConstraint implements Prop
     /** Hides the derived fields' setters: {@link NaryConflictTuplesConstraintBuilderImpl#build} sets them. */
     public abstract static class NaryConflictTuplesConstraintBuilder<C extends NaryConflictTuplesConstraint, B extends NaryConflictTuplesConstraintBuilder<C, B>>
             extends NaryConstraint.NaryConstraintBuilder<C, B> {
+        /**
+         * Copies {@code conflicts} once, in their order, into the unmodifiable set the constraint
+         * keeps, which its constructor assigns as it is: {@link NaryConflictTuplesConstraintBuilderImpl#build}
+         * constructs twice, and a {@code @Singular} field would copy every conflict each time.
+         */
+        public B conflicts(@NonNull Collection<? extends Valuation> conflicts) {
+            this.conflicts = Collections.unmodifiableSet(new LinkedHashSet<>(conflicts));
+            return self();
+        }
+
         private B conflictIndex(ConflictIndex conflictIndex) {
             this.conflictIndex = conflictIndex;
             return self();

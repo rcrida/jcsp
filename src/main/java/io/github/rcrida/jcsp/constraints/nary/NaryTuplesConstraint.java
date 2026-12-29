@@ -9,11 +9,13 @@ import io.github.rcrida.jcsp.solver.local.RaceLocalSolver;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
-import lombok.Singular;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NonNull;
 
+import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -37,7 +39,7 @@ import java.util.stream.Collectors;
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true, cacheStrategy = EqualsAndHashCode.CacheStrategy.LAZY)
 public class NaryTuplesConstraint extends NaryConstraint implements IncrementalPropagatable<LiveTuples> {
-    @Getter @Singular Set<Valuation> tuples;
+    @Getter Set<Valuation> tuples;
 
     /**
      * The {@link TupleSupportIndex} of {@link #tuples}, built with this constraint and shared by
@@ -187,6 +189,16 @@ public class NaryTuplesConstraint extends NaryConstraint implements IncrementalP
     /** Hides the derived fields' setters: {@link NaryTuplesConstraintBuilderImpl#build} sets them. */
     public abstract static class NaryTuplesConstraintBuilder<C extends NaryTuplesConstraint, B extends NaryTuplesConstraintBuilder<C, B>>
             extends NaryConstraint.NaryConstraintBuilder<C, B> {
+        /**
+         * Copies {@code tuples} once, in their order, into the unmodifiable set the constraint keeps,
+         * which its constructor assigns as it is: {@link NaryTuplesConstraintBuilderImpl#build}
+         * constructs twice, and a {@code @Singular} field would copy every tuple each time.
+         */
+        public B tuples(@NonNull Collection<? extends Valuation> tuples) {
+            this.tuples = Collections.unmodifiableSet(new LinkedHashSet<>(tuples));
+            return self();
+        }
+
         private B supportIndex(TupleSupportIndex supportIndex) {
             this.supportIndex = supportIndex;
             return self();
