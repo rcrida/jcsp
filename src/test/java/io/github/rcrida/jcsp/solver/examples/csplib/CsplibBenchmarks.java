@@ -50,13 +50,9 @@ import java.util.stream.IntStream;
  * seed ({@link #RESTART_RANDOMIZATION_SEED}) via {@link RestartRandomization#seeded} rather than
  * {@link RestartRandomization#NONE} — same code plus the same seed always reproduces the same
  * restart-tie-break sequence, exercising the real production default path (seeded randomization),
- * not a special-cased "feature disabled" path most real callers won't run. A fixed seed does
- * <em>not</em> by itself make a before/after comparison across two separate JMH invocations (two
- * different {@code java} process launches, e.g. one per code version being compared) fully
- * reproducible -- {@code AC3}'s own arc-processing order is independently salted once per JVM
- * process (see {@link io.github.rcrida.jcsp.solver.RestartRandomization}'s own Javadoc) and
- * untouched by this pin -- but it does eliminate {@code RestartRandomization} specifically as a
- * source of noise both within one run and across separate runs of this class.
+ * not a special-cased "feature disabled" path most real callers won't run. With it, one build
+ * searches identically in every run of this class, so a before/after comparison across two JMH
+ * invocations measures the change and not the draw.
  *
  * <p>Not run by surefire (this class name doesn't match {@code *Test.java}, the same mechanism
  * that already excludes {@code NogoodPropagationBenchmark}). Run via:

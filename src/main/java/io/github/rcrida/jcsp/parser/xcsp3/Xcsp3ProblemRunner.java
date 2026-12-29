@@ -46,13 +46,8 @@ import java.util.stream.Stream;
  * users; {@code Xcsp3CompetitionRunner} passes a fixed literal seed when it execs this class
  * specifically because its own job (unlike a one-off competition run) is comparing solved/unknown
  * counts across separate runs of possibly-different code, the same reproducibility need {@code
- * NogoodPropagationBenchmark}/{@code CsplibBenchmarks} already pin a fixed seed for. A fixed seed
- * only removes the dom/wdeg tie-break axis of run-to-run variance, not all of it: {@code AC3}'s own
- * arc-processing order is independently salted once per JVM process and untouched by this either
- * way, so residual variance across separate {@code java} launches (what {@code
- * Xcsp3CompetitionRunner} always uses, one subprocess per instance) is expected and accepted, the
- * same documented limitation {@code NogoodPropagationBenchmark#compareRestartRandomization} exists
- * to characterize.
+ * NogoodPropagationBenchmark}/{@code CsplibBenchmarks} already pin a fixed seed for. With a fixed
+ * seed a search repeats exactly in every launch, unless the time limit cuts it off.
  */
 public final class Xcsp3ProblemRunner {
 

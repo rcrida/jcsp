@@ -100,6 +100,13 @@ it should be on by default.
   while the seeded spread showed real variance (stddev≈14.7, range 400-450). This is the concrete
   case motivating the default-to-random reversal above: an accidental mechanism that silently does
   nothing for some instances is strictly worse than a controlled one that reliably diversifies.
+- The salt has since been removed (a7075900, 2026-08-31): `ConstraintGraph` builds the arc map AC3
+  reads without `Map.copyOf`, and arcs hash deterministically. So the two later sections below that
+  blame launch-to-launch variation on "the per-JVM `AC3` arc-order salt" were written after it was
+  gone; what varied then went unidentified. As of 2026-12-29, a seeded search repeats exactly across
+  launches: run twice at one seed, each in its own JVM, all 73 of the 74 benchmark `quick` and `perf`
+  instances answered within the limit searched identically, and the 74th timed out both times. Only
+  where a time limit cuts a search off still varies, and with it everything that limit governs.
 
 ## Rejected (2026-10-05): three attempts to depend less on the random tie-break
 
