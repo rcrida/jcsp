@@ -191,8 +191,9 @@ public interface NumericDiscreteDomain<N extends Number> extends NumericDomain<N
             if (count == size) return unchanged(from);
             built = true;
             if (boundsStale && count > 1) {
-                min = (N) extremum(kept, count, -1);
-                max = (N) extremum(kept, count, 1);
+                // An ascending source's kept values ascend too, so its bounds are the ends.
+                min = (N) (from.isAscending() ? kept[0] : extremum(kept, count, -1));
+                max = (N) (from.isAscending() ? kept[count - 1] : extremum(kept, count, 1));
                 boundsStale = false;
             }
             return ofDistinct(kept, count, min, max, from.isAscending());
