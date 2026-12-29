@@ -2,8 +2,11 @@ package io.github.rcrida.jcsp.constraints.nary;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
 import io.github.rcrida.jcsp.search.Assignment;
+import io.github.rcrida.jcsp.constraints.Constraint;
+import io.github.rcrida.jcsp.constraints.Negatable;
 import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.constraints.binary.BinaryNotEqualsConstraint;
+import io.github.rcrida.jcsp.constraints.binary.BinaryOffsetConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryReifiedUnaryConstraint;
 import io.github.rcrida.jcsp.constraints.unary.UnaryComparatorConstraint;
 import io.github.rcrida.jcsp.constraints.unary.UnaryPredicateConstraint;
@@ -11,14 +14,20 @@ import io.github.rcrida.jcsp.domains.BooleanDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.domains.IntervalDomain;
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
+import io.github.rcrida.jcsp.domains.NumericDomain;
 import io.github.rcrida.jcsp.solver.Solver;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.val;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 public class ReifiedConstraintTest {
     static final Variable.Factory F = new Variable.Factory();
@@ -153,23 +162,23 @@ public class ReifiedConstraintTest {
         val rc = ReifiedConstraint.of(B, BODY);
         Map<Variable<?>, Domain<?>> domains = Map.of(B, FALSE_DOM, X, IntRangeDomain.of(1, 5));
         assertThat(rc.propagate(domains)).hasValueSatisfying(updates ->
-                assertThat(updates).containsEntry(X, io.github.rcrida.jcsp.domains.NumericDiscreteDomain.of(1, 2, 4, 5)));
+                assertThat(updates).containsEntry(X, NumericDiscreteDomain.of(1, 2, 4, 5)));
     }
 
     @Test
     void propagate_indicatorFalse_precedence_narrowsToTheOtherOrder() {
         // b <-> x + 2 <= y with b false: y < x + 2, so y loses the values above x's maximum plus 2
         // (BinaryOffsetConstraint clips > as >=, so 4 survives too).
-        val rc = ReifiedConstraint.of(B, io.github.rcrida.jcsp.constraints.binary.BinaryOffsetConstraint.of(X, 2, Operator.LEQ, Y));
+        val rc = ReifiedConstraint.of(B, BinaryOffsetConstraint.of(X, 2, Operator.LEQ, Y));
         Map<Variable<?>, Domain<?>> domains = Map.of(B, FALSE_DOM, X, IntRangeDomain.of(0, 2), Y, IntRangeDomain.of(0, 9));
         assertThat(rc.propagate(domains)).hasValueSatisfying(updates ->
-                assertThat(((io.github.rcrida.jcsp.domains.NumericDomain<?>) updates.get(Y)).getMax().intValue()).isEqualTo(4));
+                assertThat(((NumericDomain<?>) updates.get(Y)).getMax().intValue()).isEqualTo(4));
     }
 
     @Test
     void propagate_indicatorOpen_entailableBodySatisfied_forcesIndicatorTrue() {
         // x + 2 <= y can no longer fail once x <= 2 and y >= 5, though neither is assigned.
-        val rc = ReifiedConstraint.of(B, io.github.rcrida.jcsp.constraints.binary.BinaryOffsetConstraint.of(X, 2, Operator.LEQ, Y));
+        val rc = ReifiedConstraint.of(B, BinaryOffsetConstraint.of(X, 2, Operator.LEQ, Y));
         Map<Variable<?>, Domain<?>> domains = Map.of(B, BOTH, X, IntRangeDomain.of(1, 2), Y, IntRangeDomain.of(5, 6));
         assertThat(rc.propagate(domains)).hasValueSatisfying(updates -> assertThat(updates).containsEntry(B, TRUE));
     }
@@ -177,7 +186,7 @@ public class ReifiedConstraintTest {
     @Test
     void propagate_indicatorOpen_entailableBodyViolated_forcesIndicatorFalse() {
         // x + 2 <= y cannot hold once x >= 5 and y <= 3.
-        val rc = ReifiedConstraint.of(B, io.github.rcrida.jcsp.constraints.binary.BinaryOffsetConstraint.of(X, 2, Operator.LEQ, Y));
+        val rc = ReifiedConstraint.of(B, BinaryOffsetConstraint.of(X, 2, Operator.LEQ, Y));
         Map<Variable<?>, Domain<?>> domains = Map.of(B, BOTH, X, IntRangeDomain.of(5, 6), Y, IntRangeDomain.of(0, 3));
         assertThat(rc.propagate(domains)).hasValueSatisfying(updates -> assertThat(updates).containsEntry(B, FALSE_DOM));
     }
@@ -185,7 +194,7 @@ public class ReifiedConstraintTest {
     @Test
     void propagate_indicatorOpen_entailableBodyOpen_noChange() {
         // x + 2 <= y holds for x = 1, y = 6 and fails for x = 3, y = 4.
-        val rc = ReifiedConstraint.of(B, io.github.rcrida.jcsp.constraints.binary.BinaryOffsetConstraint.of(X, 2, Operator.LEQ, Y));
+        val rc = ReifiedConstraint.of(B, BinaryOffsetConstraint.of(X, 2, Operator.LEQ, Y));
         Map<Variable<?>, Domain<?>> domains = Map.of(B, BOTH, X, IntRangeDomain.of(1, 3), Y, IntRangeDomain.of(4, 6));
         assertThat(rc.propagate(domains)).hasValueSatisfying(updates -> assertThat(updates).isEmpty());
     }
@@ -193,17 +202,16 @@ public class ReifiedConstraintTest {
     @Test
     void propagate_indicatorOpen_entailableBodyUndecided_fallsBackToTheFullyDeterminedCheck() {
         // An equality is undecided from the bounds, so the fixed values decide it.
-        val rc = ReifiedConstraint.of(B, io.github.rcrida.jcsp.constraints.binary.BinaryOffsetConstraint.of(X, 2, Operator.EQ, Y));
+        val rc = ReifiedConstraint.of(B, BinaryOffsetConstraint.of(X, 2, Operator.EQ, Y));
         Map<Variable<?>, Domain<?>> domains = Map.of(B, BOTH, X, IntRangeDomain.of(1, 1), Y, IntRangeDomain.of(4, 4));
         assertThat(rc.propagate(domains)).hasValueSatisfying(updates -> assertThat(updates).containsEntry(B, FALSE_DOM));
     }
 
     @Test
     void propagate_negationThatIsNotPropagatable_fallsBackToTheFullyDeterminedCheck() {
-        io.github.rcrida.jcsp.constraints.Constraint body = org.mockito.Mockito.mock(io.github.rcrida.jcsp.constraints.Constraint.class,
-                org.mockito.Mockito.withSettings().extraInterfaces(io.github.rcrida.jcsp.constraints.Negatable.class));
-        org.mockito.Mockito.when(body.getVariables()).thenReturn(java.util.Set.of(X));
-        org.mockito.Mockito.when(((io.github.rcrida.jcsp.constraints.Negatable) body).negation()).thenReturn(NON_PROPAGATABLE_BODY);
+        Constraint body = mock(Constraint.class, withSettings().extraInterfaces(Negatable.class));
+        when(body.getVariables()).thenReturn(Set.of(X));
+        when(((Negatable) body).negation()).thenReturn(NON_PROPAGATABLE_BODY);
         val rc = ReifiedConstraint.of(B, body);
         Map<Variable<?>, Domain<?>> domains = Map.of(B, FALSE_DOM, X, IntRangeDomain.of(1, 5));
         assertThat(rc.propagate(domains)).hasValueSatisfying(updates -> assertThat(updates).isEmpty());

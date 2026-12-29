@@ -1,6 +1,7 @@
 package io.github.rcrida.jcsp.constraints.binary;
 
 import io.github.rcrida.jcsp.search.Assignment;
+import io.github.rcrida.jcsp.constraints.Entailable.Entailment;
 import io.github.rcrida.jcsp.constraints.Operator;
 import io.github.rcrida.jcsp.constraints.nary.GroundNogoodConstraint;
 import io.github.rcrida.jcsp.domains.Domain;
@@ -11,6 +12,7 @@ import io.github.rcrida.jcsp.domains.IntervalDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,6 +27,21 @@ public class AbsoluteDifferenceConstraintTest {
     }
     static IntervalDomain left(Map<Variable<?>, Domain<?>> m)  { return (IntervalDomain) m.get(L); }
     static IntervalDomain right(Map<Variable<?>, Domain<?>> m) { return (IntervalDomain) m.get(R); }
+
+    // --- entailment: witnesses only for Integer values and bound (EntailableTest covers those) ---
+
+    @Test void entailment_undecidedUnlessIntegerValuesAndBound() {
+        AbsoluteDifferenceConstraint<Double> integerBound = AbsoluteDifferenceConstraint.<Double>builder()
+                .left(L).right(R).operator(Operator.EQ).bound(1).build();
+        Domain<?> ints = IntRangeDomain.of(0, 5), longs = NumericDiscreteDomain.of(0L, 5L), interval = IntervalDomain.of(0, 5);
+        assertThat(AbsoluteDifferenceConstraint.of(L, R, Operator.EQ, 1.0).entailment(Map.of(L, ints, R, ints)))
+                .isEqualTo(Entailment.UNDECIDED);
+        for (Map<Variable<?>, Domain<?>> domains : List.<Map<Variable<?>, Domain<?>>>of(
+                Map.of(L, interval, R, ints), Map.of(L, longs, R, ints), Map.of(L, ints, R, interval), Map.of(L, ints, R, longs))) {
+            assertThat(integerBound.entailment(domains)).as("%s", domains).isEqualTo(Entailment.UNDECIDED);
+        }
+        assertThat(integerBound.entailment(Map.of(L, ints, R, ints))).isEqualTo(Entailment.OPEN);
+    }
 
     // --- isSatisfiedBy ---
 

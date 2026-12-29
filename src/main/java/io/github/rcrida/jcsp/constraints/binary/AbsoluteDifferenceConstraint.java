@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.binary;
 
+import io.github.rcrida.jcsp.constraints.Entailable;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.Negatable;
 import io.github.rcrida.jcsp.constraints.NumericBounds;
@@ -9,6 +10,7 @@ import io.github.rcrida.jcsp.constraints.nary.NogoodConstraint;
 import io.github.rcrida.jcsp.constraints.nary.ValueSetNogoodConstraint;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.DomainEvent;
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.variables.Variable;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.SuperBuilder;
@@ -43,7 +45,7 @@ import java.util.Set;
  */
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true)
-public class AbsoluteDifferenceConstraint<N extends Number> extends BinaryConstraint<N, N> implements Propagatable, Negatable {
+public class AbsoluteDifferenceConstraint<N extends Number> extends BinaryConstraint<N, N> implements Entailable, Negatable {
     @NonNull Number bound;
     @NonNull Operator operator;
 
@@ -115,6 +117,60 @@ public class AbsoluteDifferenceConstraint<N extends Number> extends BinaryConstr
         if (!NumericBounds.narrowInto(updated, getLeft(), lDomain, newLMin, newLMax)) return Optional.empty();
         if (!NumericBounds.narrowInto(updated, getRight(), rDomain, newRMin, newRMax)) return Optional.empty();
         return forwardChecked(domains, updated);
+    }
+
+    /**
+     * {@link Entailment#OPEN} once actual pairs of values show both outcomes, else
+     * {@link Entailment#UNDECIDED}. Never {@link Entailment#SATISFIED} or {@link Entailment#VIOLATED}:
+     * {@link #propagate}'s forward check finds infeasibility the bounds do not show, and a gap inside
+     * a domain can leave overlapping bounds with no satisfying pair. The pairs tried are the four of
+     * extremes, then each extreme of one side with the other side's values at distance {@code 0} and
+     * {@link #bound} from it; for {@link Integer} values and bound only.
+     */
+    @Override
+    public Entailment entailment(Map<Variable<?>, Domain<?>> domains) {
+        if (!(bound instanceof Integer)
+                || !(domains.get(getLeft()) instanceof NumericDiscreteDomain<?> left) || !(left.getMin() instanceof Integer)
+                || !(domains.get(getRight()) instanceof NumericDiscreteDomain<?> right) || !(right.getMin() instanceof Integer)) {
+            return Entailment.UNDECIDED;
+        }
+        long[] lefts = {left.getMin().longValue(), left.getMax().longValue()};
+        long[] rights = {right.getMin().longValue(), right.getMax().longValue()};
+        int seen = 0;
+        for (long l : lefts) {
+            for (long r : rights) seen |= outcome(l, r);
+        }
+        seen = near(right, lefts, near(left, rights, seen));
+        return seen == (HOLDS | FAILS) ? Entailment.OPEN : Entailment.UNDECIDED;
+    }
+
+    private static final int HOLDS = 1;
+    private static final int FAILS = 2;
+
+    /** {@code seen} with the outcomes of {@code domain}'s values at distance 0 and {@link #bound} from each of {@code others}. */
+    private int near(NumericDiscreteDomain<?> domain, long[] others, int seen) {
+        long d = bound.longValue();
+        for (long other : others) {
+            for (long value : new long[] {other - d, other, other + d}) {
+                if (seen == (HOLDS | FAILS)) return seen;
+                if (value == (int) value && domain.contains((int) value)) seen |= outcome(value, other);
+            }
+        }
+        return seen;
+    }
+
+    /** {@link #HOLDS} if {@code |a - b| <operator> bound}, else {@link #FAILS}. */
+    private int outcome(long a, long b) {
+        long distance = Math.abs(a - b), d = bound.longValue();
+        boolean holds = switch (operator) {
+            case EQ -> distance == d;
+            case NEQ -> distance != d;
+            case LT -> distance < d;
+            case LEQ -> distance <= d;
+            case GT -> distance > d;
+            default -> distance >= d;
+        };
+        return holds ? HOLDS : FAILS;
     }
 
     private Optional<Map<Variable<?>, Domain<?>>> forwardChecked(Map<Variable<?>, Domain<?>> domains,

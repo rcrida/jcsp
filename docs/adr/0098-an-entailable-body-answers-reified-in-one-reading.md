@@ -84,5 +84,16 @@ Slant's Reified time is in bodies that do not implement it.
   `AndConstraint` and `ImplicationConstraint`. Before, it reported only infeasibility. That can
   only prune sooner. None of the benchmark instances uses it there.
 - A new `Entailable` must be added to `EntailableTest`.
-- `AbsoluteDifferenceConstraint` is a candidate, for Slant. Its violation check runs a full
-  `propagate`, 11% of Reified's samples on `Slant-07`. It is to be measured separately.
+- `AbsoluteDifferenceConstraint` implements it too. Its bounds cannot decide it: `propagate` forward
+  checks a fixed side value by value, and a gap inside a domain can leave overlapping bounds with no
+  satisfying pair. So it answers only `OPEN`, when actual pairs of values near its bounds show both
+  outcomes, and otherwise `UNDECIDED`. Against 6b60b7bf, same paths:
+
+  | Instance | Nodes | Before | After |
+  |---|---:|---:|---:|
+  | `Slant-03` | 305k | 3.9–4.0s | 3.6–3.7s (−9%) |
+  | `Slant-04` | 300k | 42.3–42.8s | 35.1–36.0s (−16%) |
+  | `Slant-07` | 300k | 39.3–39.7s | 33.8–36.6s (−10%) |
+
+- `UnaryComparatorConstraint` is left out. A reified unary body never reached its violation check
+  on the benchmark; on Slant its calls come from `AndConstraint` conjuncts, under 2% of the time.

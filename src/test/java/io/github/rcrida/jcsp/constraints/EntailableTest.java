@@ -2,6 +2,7 @@ package io.github.rcrida.jcsp.constraints;
 
 import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.constraints.Entailable.Entailment;
+import io.github.rcrida.jcsp.constraints.binary.AbsoluteDifferenceConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryComparatorConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryOffsetConstraint;
@@ -84,7 +85,22 @@ class EntailableTest {
         assertThat(seen).as("answers seen").containsKeys(Entailment.SATISFIED, Entailment.VIOLATED, Entailment.OPEN, Entailment.UNDECIDED);
     }
 
+    @Test
+    void absoluteDifference() {
+        check(random -> {
+            // Now and then a bound too far for any pair, whose candidates at that distance overflow an int.
+            int bound = random.nextInt(16) == 0 ? Integer.MAX_VALUE : random.nextInt(5);
+            return AbsoluteDifferenceConstraint.<Integer>builder().left(x).right(y)
+                    .operator(operator(random)).bound(bound).build();
+        }, Entailment.OPEN, Entailment.UNDECIDED);
+    }
+
     private void check(Function<Random, BinaryConstraint<Integer, Integer>> constraints) {
+        check(constraints, Entailment.values());
+    }
+
+    /** As the class describes, requiring that every one of {@code answers} is given. */
+    private void check(Function<Random, BinaryConstraint<Integer, Integer>> constraints, Entailment... answers) {
         Random random = new Random(1);
         Map<Entailment, Integer> seen = new EnumMap<>(Entailment.class);
         for (int trial = 0; trial < TRIALS; trial++) {
@@ -101,7 +117,7 @@ class EntailableTest {
             }
             assertAgrees(constraint + " over " + domains, entailable, domains, entailment, outcomes);
         }
-        assertThat(seen).as("answers seen").containsKeys(Entailment.SATISFIED, Entailment.VIOLATED, Entailment.OPEN, Entailment.UNDECIDED);
+        assertThat(seen.keySet()).as("answers seen").containsExactlyInAnyOrder(answers);
     }
 
     /** {@code outcomes} are the constraint's verdicts on the assignments that decide it. */
