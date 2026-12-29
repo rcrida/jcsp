@@ -1,0 +1,88 @@
+# 0098. An entailable body answers Reified in one reading
+
+**Status**: Accepted
+
+## Context
+
+With its indicator open, `ReifiedConstraint#propagate` asks up to four questions of its body, in
+turn:
+- whether every body variable is fixed;
+- the body's `isNecessarilySatisfied`;
+- its `isNecessarilyViolated`;
+- its negation's `isNecessarilyViolated`.
+
+Each reads the body's domains again, and most calls end with none of them deciding anything. On
+`TestScheduling-t100m20r10-1`, Reified held 55% of the profile's samples. Its bodies are
+`BinaryOffsetConstraint`s, whose violation checks each read both sides' bounds. Domain lookups
+dominated: `DomainOverlay.get` walks a chain of overlays. On `NonTransitiveDice-15-15-4`, Reified
+held 37%. Its `BinaryComparatorConstraint` bodies inherited `isNecessarilyViolated` from
+`Propagatable`, which runs `propagate` and builds the narrowed domains it then discards.
+
+For an ordering between two numeric variables, both sides' bounds decide everything at once: the
+comparison holds for every pair, for none, or for some pairs and not others. In the last case
+nothing more is to be learned, so Reified can stop.
+
+## Decision
+
+`Entailable extends Propagatable` adds `entailment(domains)`, which answers one of four values:
+- `SATISFIED`: every assignment from the domains satisfies the constraint;
+- `VIOLATED`: `propagate` would report the domains infeasible;
+- `OPEN`: some assignment satisfies it and another violates it, proven;
+- `UNDECIDED`: none of these is established.
+
+`Entailable` derives `isNecessarilySatisfied` and `isNecessarilyViolated` from it, the latter
+falling back to `propagate` only when `UNDECIDED`. So a constraint states its reasoning once, and
+`AndConstraint` and `ImplicationConstraint`, which call those two methods, use it unchanged.
+
+`ReifiedConstraint` asks an `Entailable` body first. `SATISFIED` and `VIOLATED` fix the indicator,
+`OPEN` ends the call with no change, and `UNDECIDED` continues with the checks above. Any other
+body meets those checks in their former order, so its behaviour and cost are unchanged.
+
+Two constraints implement it, from their bounds:
+- `BinaryOffsetConstraint`, for integral values under an ordering operator. Its separate
+  `isNecessarilyViolated` is gone, since `entailment` covers it.
+- `BinaryComparatorConstraint`, for numeric values under an ordering operator, intervals included.
+  Its `isNecessarilySatisfied` became `entailment`.
+
+Equality is `UNDECIDED` in both unless both sides are one and the same value. Bounds cannot decide
+it, since a gap inside a domain can leave overlapping bounds with no common value. So is `NEQ`, a
+fractional offset, and a non-numeric pair.
+
+`EntailableTest` checks each implementation on random domains: each answer against enumeration of
+every assignment (or, over intervals, its four pairs of extremes), and both derived checks against
+enumeration and `propagate`.
+
+## Rejected alternatives
+
+- **A default `entailment` on `Propagatable`**, composed from the two existing checks, as first
+  prototyped. Every body would then go through `entailment`, so Reified could not keep the former
+  order for bodies that only have the defaults. Putting the entailment call first would run a full
+  `propagate` for a fixed body, where `isSatisfiedBy` used to decide it. Keeping the fixed-body check
+  first would need Reified to know whether `entailment` was overridden. A type says that directly.
+- **`Entailable` exact by contract**, with no `UNDECIDED`. `BinaryOffsetConstraint` is exact from its
+  bounds only under an ordering operator over integral values, so it would have to split by
+  operator, or give up the interface for its equalities. `UNDECIDED` costs one value and lets an
+  implementation decide exactly where it can.
+- **Caching whether the body is `Entailable` in a field derived at build time.** An `instanceof`
+  per call costs as little as the `Propagatable` test already there.
+
+## Consequences
+
+Measured at fixed node counts, three runs per build against 55dbebc8. Each run searched the same
+path as before:
+
+| Instance | Nodes | Before | After |
+|---|---:|---:|---:|
+| `TestScheduling-t100m20r10-1` | 60k | 12.2–12.9s | 9.5–9.7s (−22%) |
+| `TestScheduling-t050m20r05-1` | 60k | 5.5–5.9s | 4.7–4.9s (−15%) |
+| `NonTransitiveDice-15-15-4` | 2M | 6.8–7.0s | 5.6–5.7s (−18%) |
+| `Slant-07` | 300k | 39.3–39.5s | 38.7–40.7s |
+
+Slant's Reified time is in bodies that do not implement it.
+
+- `BinaryOffsetConstraint` now also reports itself necessarily satisfied, from its bounds, to
+  `AndConstraint` and `ImplicationConstraint`. Before, it reported only infeasibility. That can
+  only prune sooner. None of the benchmark instances uses it there.
+- A new `Entailable` must be added to `EntailableTest`.
+- `AbsoluteDifferenceConstraint` is a candidate, for Slant. Its violation check runs a full
+  `propagate`, 11% of Reified's samples on `Slant-07`. It is to be measured separately.

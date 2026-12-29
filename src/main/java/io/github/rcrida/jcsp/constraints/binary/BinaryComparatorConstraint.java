@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.binary;
 
+import io.github.rcrida.jcsp.constraints.Entailable;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.Negatable;
 import io.github.rcrida.jcsp.constraints.NumericBounds;
@@ -46,7 +47,7 @@ import java.util.Set;
  */
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true)
-public class BinaryComparatorConstraint<T extends Comparable<T>> extends BinaryConstraint<T, T> implements Propagatable, Negatable {
+public class BinaryComparatorConstraint<T extends Comparable<T>> extends BinaryConstraint<T, T> implements Entailable, Negatable {
     @NonNull private final Operator operator;
 
     /**
@@ -157,31 +158,39 @@ public class BinaryComparatorConstraint<T extends Comparable<T>> extends BinaryC
     }
 
     /**
-     * Decided from the two sides' bounds: an ordering holds once every left value is on the
-     * required side of every right value, and {@link Operator#EQ} once both sides are the same
-     * single value. Always {@code false} for a non-numeric pair, which has no bounds to compare.
+     * Decided from the two sides' bounds. An ordering holds for every pair once every left value is
+     * on the required side of every right value, and for none once no left value is, which is when
+     * {@link #propagate}'s narrowing empties a side; otherwise the pair of opposite extremes shows
+     * each outcome. {@link Operator#EQ} is {@link Entailment#SATISFIED} once both sides are the same
+     * single value and otherwise {@link Entailment#UNDECIDED}, since a gap inside a domain can
+     * leave overlapping bounds with no common value. A non-numeric pair, which has no bounds to
+     * compare, is {@link Entailment#UNDECIDED}.
      */
     @Override
     @SuppressWarnings("unchecked")
-    public boolean isNecessarilySatisfied(Map<Variable<?>, Domain<?>> domains) {
-        if (operator == Operator.NEQ) return false;
+    public Entailment entailment(Map<Variable<?>, Domain<?>> domains) {
+        if (operator == Operator.NEQ) return Entailment.UNDECIDED;
         Domain<?> lDomain = domains.get(getLeft());
         Domain<?> rDomain = domains.get(getRight());
         if (!(lDomain instanceof BoundedDomain<?>) && !(rDomain instanceof BoundedDomain<?>)
                 && !isNumericDiscrete(lDomain)) {
-            return false;
+            return Entailment.UNDECIDED;
         }
         double lMin = NumericBounds.min((Domain<? extends Number>) lDomain);
         double lMax = NumericBounds.max((Domain<? extends Number>) lDomain);
         double rMin = NumericBounds.min((Domain<? extends Number>) rDomain);
         double rMax = NumericBounds.max((Domain<? extends Number>) rDomain);
-        return switch (operator) {
-            case LT -> lMax < rMin;
-            case LEQ -> lMax <= rMin;
-            case GT -> lMin > rMax;
-            case GEQ -> lMin >= rMax;
-            default -> lMin == lMax && rMin == rMax && lMin == rMin;
-        };
+        boolean satisfied, violated;
+        switch (operator) {
+            case LT -> { satisfied = lMax < rMin; violated = lMin >= rMax; }
+            case LEQ -> { satisfied = lMax <= rMin; violated = lMin > rMax; }
+            case GT -> { satisfied = lMin > rMax; violated = lMax <= rMin; }
+            case GEQ -> { satisfied = lMin >= rMax; violated = lMax < rMin; }
+            default -> {
+                return lMin == lMax && rMin == rMax && lMin == rMin ? Entailment.SATISFIED : Entailment.UNDECIDED;
+            }
+        }
+        return satisfied ? Entailment.SATISFIED : violated ? Entailment.VIOLATED : Entailment.OPEN;
     }
 
     /**

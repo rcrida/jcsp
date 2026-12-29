@@ -167,11 +167,35 @@ public class ReifiedConstraintTest {
     }
 
     @Test
-    void propagate_indicatorOpen_negationInfeasible_forcesIndicatorTrue() {
+    void propagate_indicatorOpen_entailableBodySatisfied_forcesIndicatorTrue() {
         // x + 2 <= y can no longer fail once x <= 2 and y >= 5, though neither is assigned.
         val rc = ReifiedConstraint.of(B, io.github.rcrida.jcsp.constraints.binary.BinaryOffsetConstraint.of(X, 2, Operator.LEQ, Y));
         Map<Variable<?>, Domain<?>> domains = Map.of(B, BOTH, X, IntRangeDomain.of(1, 2), Y, IntRangeDomain.of(5, 6));
         assertThat(rc.propagate(domains)).hasValueSatisfying(updates -> assertThat(updates).containsEntry(B, TRUE));
+    }
+
+    @Test
+    void propagate_indicatorOpen_entailableBodyViolated_forcesIndicatorFalse() {
+        // x + 2 <= y cannot hold once x >= 5 and y <= 3.
+        val rc = ReifiedConstraint.of(B, io.github.rcrida.jcsp.constraints.binary.BinaryOffsetConstraint.of(X, 2, Operator.LEQ, Y));
+        Map<Variable<?>, Domain<?>> domains = Map.of(B, BOTH, X, IntRangeDomain.of(5, 6), Y, IntRangeDomain.of(0, 3));
+        assertThat(rc.propagate(domains)).hasValueSatisfying(updates -> assertThat(updates).containsEntry(B, FALSE_DOM));
+    }
+
+    @Test
+    void propagate_indicatorOpen_entailableBodyOpen_noChange() {
+        // x + 2 <= y holds for x = 1, y = 6 and fails for x = 3, y = 4.
+        val rc = ReifiedConstraint.of(B, io.github.rcrida.jcsp.constraints.binary.BinaryOffsetConstraint.of(X, 2, Operator.LEQ, Y));
+        Map<Variable<?>, Domain<?>> domains = Map.of(B, BOTH, X, IntRangeDomain.of(1, 3), Y, IntRangeDomain.of(4, 6));
+        assertThat(rc.propagate(domains)).hasValueSatisfying(updates -> assertThat(updates).isEmpty());
+    }
+
+    @Test
+    void propagate_indicatorOpen_entailableBodyUndecided_fallsBackToTheFullyDeterminedCheck() {
+        // An equality is undecided from the bounds, so the fixed values decide it.
+        val rc = ReifiedConstraint.of(B, io.github.rcrida.jcsp.constraints.binary.BinaryOffsetConstraint.of(X, 2, Operator.EQ, Y));
+        Map<Variable<?>, Domain<?>> domains = Map.of(B, BOTH, X, IntRangeDomain.of(1, 1), Y, IntRangeDomain.of(4, 4));
+        assertThat(rc.propagate(domains)).hasValueSatisfying(updates -> assertThat(updates).containsEntry(B, FALSE_DOM));
     }
 
     @Test

@@ -9,6 +9,8 @@ import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.PropagationCost;
 import io.github.rcrida.jcsp.constraints.BinaryDecomposable;
 import io.github.rcrida.jcsp.constraints.Constraint;
+import io.github.rcrida.jcsp.constraints.Entailable;
+import io.github.rcrida.jcsp.constraints.Entailable.Entailment;
 import io.github.rcrida.jcsp.constraints.Negatable;
 import io.github.rcrida.jcsp.constraints.binary.BinaryConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryReifiedUnaryConstraint;
@@ -105,7 +107,10 @@ public class ReifiedConstraint extends NaryConstraint implements BinaryDecomposa
      *   <li><b>indicator forced false</b>: body must not hold. A {@link Negatable} body's negation
      *       is propagated, narrowing the body's variables; for any other body the only case
      *       handled is a fully-determined body found satisfied — a direct contradiction.</li>
-     *   <li><b>indicator still open</b>: forced to {@link #body}'s value once every body variable
+     *   <li><b>indicator still open</b>: an {@link Entailable} body is asked its {@link
+     *       Entailable#entailment} first, which settles the indicator, or leaves it open with
+     *       nothing more to check, unless it is {@link Entailment#UNDECIDED}. Otherwise,
+     *       forced to {@link #body}'s value once every body variable
      *       is singleton (the reverse link the unary-only {@link BinaryDecomposable} decomposition
      *       can't express for n-ary bodies); forced {@code true} if a {@link Propagatable} body
      *       reports {@link Propagatable#isNecessarilySatisfied} under the current (possibly
@@ -138,6 +143,13 @@ public class ReifiedConstraint extends NaryConstraint implements BinaryDecomposa
             return Optional.of(Map.of());
         }
 
+        if (body instanceof Entailable entailableBody) {
+            Entailment entailment = entailableBody.entailment(domains);
+            if (entailment == Entailment.OPEN) return Optional.of(Map.of());
+            if (entailment != Entailment.UNDECIDED) {
+                return Optional.of(Map.of(indicator, forceIndicator(indicatorDomain, entailment == Entailment.SATISFIED)));
+            }
+        }
         if (bodyFullyDetermined(domains)) {
             return Optional.of(Map.of(indicator, forceIndicator(indicatorDomain, bodySatisfied(domains))));
         }

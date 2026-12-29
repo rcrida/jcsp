@@ -1,5 +1,6 @@
 package io.github.rcrida.jcsp.constraints.binary;
 
+import io.github.rcrida.jcsp.constraints.Entailable;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.Negatable;
 import io.github.rcrida.jcsp.constraints.NumericBounds;
@@ -35,7 +36,7 @@ import java.util.Set;
  */
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true)
-public class BinaryOffsetConstraint<N extends Number> extends BinaryConstraint<N, N> implements Propagatable, Negatable {
+public class BinaryOffsetConstraint<N extends Number> extends BinaryConstraint<N, N> implements Entailable, Negatable {
     @NonNull Number offset;
     @NonNull Operator operator;
 
@@ -190,29 +191,33 @@ public class BinaryOffsetConstraint<N extends Number> extends BinaryConstraint<N
     }
 
     /**
-     * {@link #propagate}'s answer from the bounds alone, for integral values under an ordering
-     * operator: narrowing leaves each side's own extreme in place unless the other side's opposite
-     * extreme excludes it, and a strict operator then loses the one point where both have collapsed
-     * onto equality. {@link Operator#EQ}, {@link Operator#NEQ} and other values ask
-     * {@link #propagate}.
+     * Decided from the bounds alone, for integral values under an ordering operator: with {@code l}
+     * the left side plus the offset, {@code l <= r} holds for every pair once {@code max(l) <= min(r)}
+     * and for none once {@code max(r) < min(l)}, which is when {@link #propagate}'s narrowing
+     * empties a side; otherwise the pair of opposite extremes shows each outcome. Strict operators
+     * and {@code >=} follow. {@link Operator#EQ}, {@link Operator#NEQ} and other values are
+     * {@link Entailment#UNDECIDED}.
      */
     @Override
-    @SuppressWarnings("unchecked")
-    public boolean isNecessarilyViolated(Map<Variable<?>, Domain<?>> domains) {
+    public Entailment entailment(Map<Variable<?>, Domain<?>> domains) {
         if (operator == Operator.EQ || operator == Operator.NEQ || !isExactIntegral(offset)
                 || !(domains.get(getLeft()) instanceof NumericDomain<?> left)
                 || !(domains.get(getRight()) instanceof NumericDomain<?> right)
                 || !isExactIntegral(left.getMin()) || !isExactIntegral(left.getMax())
                 || !isExactIntegral(right.getMin()) || !isExactIntegral(right.getMax())) {
-            return Propagatable.super.isNecessarilyViolated(domains);
+            return Entailment.UNDECIDED;
         }
         double o = offset.doubleValue();
-        if (operator == Operator.LEQ || operator == Operator.LT) {
-            double gap = right.getMax().doubleValue() - (left.getMin().doubleValue() + o);
-            return operator == Operator.LT ? gap <= 0 : gap < 0;
+        double lMin = left.getMin().doubleValue() + o, lMax = left.getMax().doubleValue() + o;
+        double rMin = right.getMin().doubleValue(), rMax = right.getMax().doubleValue();
+        boolean satisfied, violated;
+        switch (operator) {
+            case LEQ -> { satisfied = lMax <= rMin; violated = rMax < lMin; }
+            case LT -> { satisfied = lMax < rMin; violated = rMax <= lMin; }
+            case GEQ -> { satisfied = lMin >= rMax; violated = lMax < rMin; }
+            default -> { satisfied = lMin > rMax; violated = lMax <= rMin; }
         }
-        double gap = left.getMax().doubleValue() + o - right.getMin().doubleValue();
-        return operator == Operator.GT ? gap <= 0 : gap < 0;
+        return satisfied ? Entailment.SATISFIED : violated ? Entailment.VIOLATED : Entailment.OPEN;
     }
 
     /** An integral value small enough that every sum and difference of two of them is exact in a double. */
