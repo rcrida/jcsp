@@ -4,9 +4,12 @@ import io.github.rcrida.jcsp.control.Cancellation;
 import org.jspecify.annotations.Nullable;
 import org.xcsp.parser.callbacks.SolutionChecker;
 
+import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -20,6 +23,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
@@ -79,10 +84,9 @@ public final class Xcsp3CompetitionRunner {
      * this project. This batch's whole purpose is comparing solved/unknown counts across separate
      * runs (typically before/after a code change) -- a fresh random seed per child process would
      * make dom/wdeg restart tie-breaking a confounding source of run-to-run variance on top of the
-     * one this harness actually wants to measure. Doesn't make results fully reproducible across
-     * separate {@code java} launches on its own (this harness always execs one subprocess per
-     * instance) -- {@code AC3}'s own arc-processing order is independently salted once per JVM
-     * process regardless -- just removes the larger of the two variance sources.
+     * one this harness actually wants to measure. With it, an instance answered within the time
+     * limit repeats its search exactly in every launch; only where the limit cuts a search off
+     * varies.
      */
     private static final long DEFAULT_RESTART_RANDOMIZATION_SEED = 20260830L;
 
@@ -182,11 +186,12 @@ public final class Xcsp3CompetitionRunner {
         out.printf("%d optimum found, %d feasible without proof (of %d optimization instances)%n",
                 optimumFound, feasibleOnly, optimizationInstances);
         // Two totals, because they answer different questions. The solve total is the sum of the
-        // child processes' own elapsed times and is the figure to compare between runs of this
+        // child processes' times to their answers (see runOne) and is the figure to compare between runs of this
         // harness -- it is the only one that moves when the solver changes. The batch total adds
-        // this process's per-instance overhead (the {@link #modelInfo} parse and the
-        // SolutionChecker pass, neither of which is charged against the time limit), so it answers
-        // "how long will this take" and nothing about the solver.
+        // the per-instance overhead: this process's {@link #modelInfo} parse and SolutionChecker
+        // pass, and each child's output and JVM exit after its answer (including the exit's wait
+        // for any C2 compile in flight). None of it is charged against the time limit, so it
+        // answers "how long will this take" and nothing about the solver.
         out.printf("%.1fs total solve time, %.1fs total batch wall-clock (%.1fs harness overhead)%n",
                 solveSeconds, batchSeconds, batchSeconds - solveSeconds);
         if (checkMismatches > 0) {
@@ -290,20 +295,18 @@ public final class Xcsp3CompetitionRunner {
 
     /**
      * Spawns {@code java -cp <this JVM's own classpath> Xcsp3ProblemRunner <instance>
-     * <timeLimitSeconds>} and captures its output. {@link Process#waitFor(long, TimeUnit)} is
-     * called (and enforced with {@link Process#destroyForcibly()} on timeout) <em>before</em>
-     * draining the child's output, not after -- reading first would let a genuinely wedged child
-     * (unresponsive to its own internal {@link Cancellation} budget)
-     * block this call forever, since {@link java.io.InputStream#readAllBytes()} has no timeout of
-     * its own. The child's output goes to a temporary file, not a pipe, which is what makes waiting
-     * first safe: a pipe fills at 64KB, and the child then blocks on the write before it can exit
-     * or reach its {@link Cancellation} check, a deadlock this harness
-     * would report as the child having "HUNG". Two things have produced that much output: an
-     * optimization solver logging every incumbent at INFO (suppressed by
-     * {@code -Dorg.slf4j.simpleLogger.defaultLogLevel=error}), and a satisfiable instance with
-     * thousands of variables, whose single {@code v} solution line is 150KB or more
-     * ({@code bmc-ibm-3-04_X2}). The first was fixed by suppressing the logging, which cannot help the
-     * second.
+     * <timeLimitSeconds>} and captures its output.
+     * <p>
+     * The time is until the child's first status ({@code s}) line arrives, not until it exits: a
+     * JVM's exit waits for any C2 compilation still in progress, which added up to 0.6s to some
+     * launches of an instance answered in 0.4s, and not to others, with the same search.
+     * <p>
+     * A reader thread drains the output as it arrives, so the pipe never fills: at 64KB the child
+     * would block on its write before it could exit or reach its {@link Cancellation} check, and be
+     * reported as "HUNG". A {@code v} line alone can be 150KB ({@code bmc-ibm-3-04_X2}). This thread
+     * waits on the process with {@link Process#waitFor(long, TimeUnit)} and kills it with {@link
+     * Process#destroyForcibly()} past the limit, which ends the reader's input, so a wedged child,
+     * one unresponsive to its own {@link Cancellation} budget, cannot block the harness.
      */
     private static Result runOne(Path instance, long timeLimitSeconds, long seed, @Nullable String neighbourhoods)
             throws IOException, InterruptedException {
@@ -321,31 +324,57 @@ public final class Xcsp3CompetitionRunner {
         }
         ProcessBuilder builder = new ProcessBuilder(command);
         builder.redirectErrorStream(true);
-        Path outputFile = Files.createTempFile("xcsp3-child-", ".out");
-        builder.redirectOutput(outputFile.toFile());
 
+        long startNanos = System.nanoTime();
+        Process process = builder.start();
+        FutureTask<ChildOutput> reading = new FutureTask<>(() -> ChildOutput.read(process.getInputStream()));
+        Thread.ofVirtual().start(reading);
+        boolean finished = process.waitFor(timeLimitSeconds + PROCESS_KILL_MARGIN_SECONDS, TimeUnit.SECONDS);
+        long exitNanos = System.nanoTime();
+        if (!finished) {
+            process.destroyForcibly().waitFor();
+        }
+        ChildOutput child;
         try {
-            long startNanos = System.nanoTime();
-            Process process = builder.start();
-            boolean finished = process.waitFor(timeLimitSeconds + PROCESS_KILL_MARGIN_SECONDS, TimeUnit.SECONDS);
-            double elapsedSeconds = (System.nanoTime() - startNanos) / 1_000_000_000.0;
-            if (!finished) {
-                process.destroyForcibly();
-                boolean optimization = declaresObjective(Files.readString(outputFile, StandardCharsets.UTF_8));
-                return new Result(elapsedSeconds, "HUNG (killed after " + elapsedSeconds + "s)",
-                        "(no stats -- process killed)", "-", model.info(), optimization,
-                        bestObjective("", optimization),
-                        "(no search-space)", "(no search-space)", "(no search-space)");
+            child = reading.get();
+        } catch (ExecutionException e) {
+            throw new IOException("reading the child's output failed", e.getCause());
+        }
+        String output = child.text();
+        boolean optimization = declaresObjective(output);
+        if (!finished) {
+            double killedAfter = (exitNanos - startNanos) / 1_000_000_000.0;
+            return new Result(killedAfter, "HUNG (killed after " + killedAfter + "s)",
+                    "(no stats -- process killed)", "-", model.info(), optimization,
+                    bestObjective("", optimization),
+                    "(no search-space)", "(no search-space)", "(no search-space)");
+        }
+        double elapsedSeconds = ((child.answerNanos() < 0 ? exitNanos : child.answerNanos()) - startNanos) / 1_000_000_000.0;
+        String summary = firstResultLine(output);
+        return new Result(elapsedSeconds, summary, statsLine(output), crossCheck(instance, summary, output),
+                model.info(), optimization, bestObjective(output, optimization),
+                cLine(output, "c search-space-before: "), cLine(output, "c search-space-at-root: "),
+                cLine(output, "c search-space-remaining: "));
+    }
+
+    /**
+     * A child's whole output, and when its first status ({@code s}) line arrived: its {@link
+     * System#nanoTime()}, or {@code -1} if it printed none.
+     */
+    private record ChildOutput(String text, long answerNanos) {
+        /** Reads {@code in} to its end, timestamping the first status line as it arrives. */
+        static ChildOutput read(InputStream in) throws IOException {
+            StringBuilder text = new StringBuilder();
+            long answerNanos = -1;
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+                for (String line = reader.readLine(); line != null; line = reader.readLine()) {
+                    if (answerNanos < 0 && line.startsWith("s ")) {
+                        answerNanos = System.nanoTime();
+                    }
+                    text.append(line).append('\n');
+                }
             }
-            String output = Files.readString(outputFile, StandardCharsets.UTF_8);
-            String summary = firstResultLine(output);
-            boolean optimization = declaresObjective(output);
-            return new Result(elapsedSeconds, summary, statsLine(output), crossCheck(instance, summary, output),
-                    model.info(), optimization, bestObjective(output, optimization),
-                    cLine(output, "c search-space-before: "), cLine(output, "c search-space-at-root: "),
-                    cLine(output, "c search-space-remaining: "));
-        } finally {
-            Files.deleteIfExists(outputFile);
+            return new ChildOutput(text.toString(), answerNanos);
         }
     }
 
