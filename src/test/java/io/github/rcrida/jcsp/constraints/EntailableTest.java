@@ -8,6 +8,7 @@ import io.github.rcrida.jcsp.constraints.binary.BinaryConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryEqualsConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryNotEqualsConstraint;
 import io.github.rcrida.jcsp.constraints.binary.BinaryOffsetConstraint;
+import io.github.rcrida.jcsp.constraints.nary.NaryTuplesConstraint;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
@@ -19,9 +20,12 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -40,6 +44,7 @@ class EntailableTest {
     private final Variable.Factory factory = new Variable.Factory();
     private final Variable<Integer> x = factory.create("x");
     private final Variable<Integer> y = factory.create("y");
+    private final Variable<Integer> z = factory.create("z");
     private final Variable<Double> u = factory.create("u");
     private final Variable<Double> v = factory.create("v");
 
@@ -105,6 +110,70 @@ class EntailableTest {
     @Test
     void binaryNotEquals() {
         check(random -> BinaryNotEqualsConstraint.of(x, y), Entailment.SATISFIED, Entailment.VIOLATED, Entailment.OPEN);
+    }
+
+    /**
+     * Tables of one to three variables over values 0-3, from sparse to every combination, so the
+     * domains' product is sometimes larger than the table and sometimes covered by it.
+     */
+    @Test
+    void naryTuples() {
+        Random random = new Random(1);
+        Map<Entailment, Integer> seen = new EnumMap<>(Entailment.class);
+        List<Variable<Integer>> all = List.of(x, y, z);
+        for (int trial = 0; trial < TRIALS; trial++) {
+            List<Variable<Integer>> scope = all.subList(0, 1 + random.nextInt(3));
+            double density = random.nextDouble();
+            Set<Valuation> tuples = new LinkedHashSet<>();
+            for (List<Integer> combination : combinations(scope, variable -> List.of(0, 1, 2, 3))) {
+                if (random.nextDouble() < density) tuples.add(valuation(scope, combination));
+            }
+            if (tuples.isEmpty()) tuples.add(valuation(scope, scope.stream().map(variable -> 0).toList()));
+            NaryTuplesConstraint constraint = NaryTuplesConstraint.of(tuples);
+            Map<Variable<?>, Domain<?>> domains = new HashMap<>();
+            for (Variable<Integer> variable : scope) domains.put(variable, randomSubset(random));
+            Entailment entailment = constraint.entailment(domains);
+            seen.merge(entailment, 1, Integer::sum);
+            List<Boolean> outcomes = new ArrayList<>();
+            for (List<Integer> combination : combinations(scope, variable -> values(domains.get(variable)))) {
+                outcomes.add(constraint.isSatisfiedBy(valuation(scope, combination)));
+            }
+            assertAgrees(constraint + " over " + domains, constraint, domains, entailment, outcomes);
+        }
+        assertThat(seen.keySet()).as("answers seen")
+                .containsExactlyInAnyOrder(Entailment.SATISFIED, Entailment.VIOLATED, Entailment.OPEN);
+    }
+
+    /** Every combination of one value per variable of {@code scope}, in its order. */
+    private static List<List<Integer>> combinations(List<Variable<Integer>> scope,
+                                                    Function<Variable<Integer>, List<Integer>> valuesOf) {
+        List<List<Integer>> combinations = List.of(List.of());
+        for (Variable<Integer> variable : scope) {
+            List<List<Integer>> extended = new ArrayList<>();
+            for (List<Integer> prefix : combinations) {
+                for (Integer value : valuesOf.apply(variable)) {
+                    List<Integer> next = new ArrayList<>(prefix);
+                    next.add(value);
+                    extended.add(next);
+                }
+            }
+            combinations = extended;
+        }
+        return combinations;
+    }
+
+    private static Valuation valuation(List<Variable<Integer>> scope, List<Integer> values) {
+        Map<Variable<?>, Object> entries = new HashMap<>();
+        for (int i = 0; i < scope.size(); i++) entries.put(scope.get(i), values.get(i));
+        return Valuation.of(entries);
+    }
+
+    /** A non-empty subset of 0-3. */
+    private static Domain<Integer> randomSubset(Random random) {
+        List<Integer> values = new ArrayList<>();
+        for (int value = 0; value <= 3; value++) if (random.nextInt(3) > 0) values.add(value);
+        if (values.isEmpty()) values.add(random.nextInt(4));
+        return NumericDiscreteDomain.of(values.toArray(Integer[]::new));
     }
 
     private void check(Function<Random, BinaryConstraint<Integer, Integer>> constraints) {

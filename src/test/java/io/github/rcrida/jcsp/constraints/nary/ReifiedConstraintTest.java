@@ -1,6 +1,7 @@
 package io.github.rcrida.jcsp.constraints.nary;
 
 import io.github.rcrida.jcsp.ConstraintSatisfactionProblem;
+import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.search.Assignment;
 import io.github.rcrida.jcsp.constraints.Constraint;
 import io.github.rcrida.jcsp.constraints.Negatable;
@@ -21,6 +22,7 @@ import io.github.rcrida.jcsp.variables.Variable;
 import lombok.val;
 import org.junit.jupiter.api.Test;
 
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 
@@ -154,6 +156,37 @@ public class ReifiedConstraintTest {
         val result = rc.propagate(domains);
         assertThat(result).isPresent();
         assertThat(result.get()).isEmpty();
+    }
+
+    /** The table {@code (x, y)} in {1, 2} × {1, 2}, plus (3, 3): it has no negation, but is {@link io.github.rcrida.jcsp.constraints.Entailable}. */
+    static NaryTuplesConstraint squareTable() {
+        Set<Valuation> tuples = new LinkedHashSet<>();
+        for (int x = 1; x <= 2; x++) for (int y = 1; y <= 2; y++) tuples.add(Valuation.of(Map.of(X, x, Y, y)));
+        tuples.add(Valuation.of(Map.of(X, 3, Y, 3)));
+        return NaryTuplesConstraint.of(tuples);
+    }
+
+    @Test
+    void propagate_indicatorFalse_entailedTableBody_infeasible() {
+        // Every assignment from x, y in {1, 2} is a tuple, so the body must hold: b false is a
+        // contradiction before either is assigned.
+        val rc = ReifiedConstraint.of(B, squareTable());
+        Map<Variable<?>, Domain<?>> domains = Map.of(B, FALSE_DOM, X, IntRangeDomain.of(1, 2), Y, IntRangeDomain.of(1, 2));
+        assertThat(rc.propagate(domains)).isEmpty();
+    }
+
+    @Test
+    void propagate_indicatorFalse_openTableBody_noChange() {
+        val rc = ReifiedConstraint.of(B, squareTable());
+        Map<Variable<?>, Domain<?>> domains = Map.of(B, FALSE_DOM, X, IntRangeDomain.of(1, 3), Y, IntRangeDomain.of(1, 2));
+        assertThat(rc.propagate(domains)).hasValueSatisfying(updates -> assertThat(updates).isEmpty());
+    }
+
+    @Test
+    void propagate_indicatorOpen_entailedTableBody_forcesIndicatorTrue() {
+        val rc = ReifiedConstraint.of(B, squareTable());
+        Map<Variable<?>, Domain<?>> domains = Map.of(B, BOTH, X, IntRangeDomain.of(1, 2), Y, IntRangeDomain.of(1, 2));
+        assertThat(rc.propagate(domains)).hasValueSatisfying(updates -> assertThat(updates).containsEntry(B, TRUE));
     }
 
     @Test

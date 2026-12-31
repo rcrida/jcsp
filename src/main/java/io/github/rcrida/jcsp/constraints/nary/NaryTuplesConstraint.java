@@ -2,6 +2,7 @@ package io.github.rcrida.jcsp.constraints.nary;
 
 import io.github.rcrida.jcsp.constraints.PropagationCost;
 import io.github.rcrida.jcsp.assignments.Valuation;
+import io.github.rcrida.jcsp.constraints.Entailable;
 import io.github.rcrida.jcsp.constraints.IncrementalPropagatable;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.domains.Domain;
@@ -38,7 +39,7 @@ import java.util.stream.Collectors;
  */
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true, cacheStrategy = EqualsAndHashCode.CacheStrategy.LAZY)
-public class NaryTuplesConstraint extends NaryConstraint implements IncrementalPropagatable<LiveTuples> {
+public class NaryTuplesConstraint extends NaryConstraint implements IncrementalPropagatable<LiveTuples>, Entailable {
     @Getter Set<Valuation> tuples;
 
     /**
@@ -112,6 +113,24 @@ public class NaryTuplesConstraint extends NaryConstraint implements IncrementalP
     public boolean isNecessarilyViolated(@NonNull Map<Variable<?>, Domain<?>> domains) {
         Optional<BinaryTableSupport> binary = binarySupport();
         return binary.isPresent() ? binary.get().noneLive(domains) : supportIndex().noneLive(domains);
+    }
+
+    /**
+     * Exact: the tuples are distinct, so the domains satisfy the table everywhere exactly when every
+     * combination of their values is a live tuple. A product of domains larger than the table can't
+     * be, and needs only whether any tuple is live.
+     */
+    @Override
+    public Entailment entailment(Map<Variable<?>, Domain<?>> domains) {
+        long product = 1;
+        for (Variable<?> variable : getVariables()) {
+            product *= domains.get(variable).size();
+            if (product > tuples.size()) {
+                return isNecessarilyViolated(domains) ? Entailment.VIOLATED : Entailment.OPEN;
+            }
+        }
+        long live = supportIndex().liveCount(domains);
+        return live == 0 ? Entailment.VIOLATED : live == product ? Entailment.SATISFIED : Entailment.OPEN;
     }
 
     /** {@link #propagate} by the tuple-indexed {@link #supportIndex}, whatever the arity. */

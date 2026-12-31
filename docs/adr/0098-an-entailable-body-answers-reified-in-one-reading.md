@@ -108,5 +108,16 @@ Slant's Reified time is in bodies that do not implement it.
   | `WordDesign1-words-025` | 4.0–4.1s | 2.9–3.1s (−26%) |
   | `Hamming-30-15-07-12` | 4.1–4.2s | 2.9s (−30%) |
 
+- `NaryTuplesConstraint` implements it exactly. Its tuples are distinct, so the domains satisfy it
+  everywhere when every combination of their values is a live tuple: certain when the live tuples
+  number the domains' product, impossible when none is live, otherwise open. A product larger than
+  the table needs only whether any tuple is live. A table has no negation, so before this a
+  reified table never forced its indicator true, and with the indicator false it failed only once
+  every body variable was assigned. `ReifiedConstraint` now fails a false indicator as soon as an
+  `Entailable` body without a negation is `SATISFIED`. Random dives below the root of
+  `EchelonStock2-A10` had found 11% of reified-table checks with a value no tuple supports, and 136
+  false indicators over bodies that had to hold. The three-seed benchmark against 84480855 is
+  unchanged: 82, 83 and 85 solved under both, time ×0.99, and the unproven objectives equal or
+  better. No instance there was limited by it.
 - `UnaryComparatorConstraint` is left out. A reified unary body never reached its violation check
   on the benchmark; on Slant its calls come from `AndConstraint` conjuncts, under 2% of the time.

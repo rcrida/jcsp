@@ -105,8 +105,9 @@ public class ReifiedConstraint extends NaryConstraint implements BinaryDecomposa
      *       singleton, the fully-determined assignment is checked directly via
      *       {@link Constraint#isSatisfiedBy}.</li>
      *   <li><b>indicator forced false</b>: body must not hold. A {@link Negatable} body's negation
-     *       is propagated, narrowing the body's variables; for any other body the only case
-     *       handled is a fully-determined body found satisfied — a direct contradiction.</li>
+     *       is propagated, narrowing the body's variables; any other body is a contradiction once
+     *       it must hold: an {@link Entailable} one whose {@link Entailable#entailment} is {@link
+     *       Entailment#SATISFIED}, or one fully determined and found satisfied.</li>
      *   <li><b>indicator still open</b>: an {@link Entailable} body is asked its {@link
      *       Entailable#entailment} first, which settles the indicator, or leaves it open with
      *       nothing more to check, unless it is {@link Entailment#UNDECIDED}. Otherwise,
@@ -138,6 +139,9 @@ public class ReifiedConstraint extends NaryConstraint implements BinaryDecomposa
             } else {
                 Optional<Propagatable> negated = negation();
                 if (negated.isPresent()) return negated.get().propagate(domains);
+                if (body instanceof Entailable entailableBody && entailableBody.entailment(domains) == Entailment.SATISFIED) {
+                    return Optional.empty();
+                }
                 if (bodyFullyDetermined(domains) && bodySatisfied(domains)) return Optional.empty();
             }
             return Optional.of(Map.of());

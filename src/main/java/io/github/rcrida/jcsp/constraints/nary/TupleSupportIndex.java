@@ -194,6 +194,19 @@ final class TupleSupportIndex {
         return false;
     }
 
+    /** How many tuples are live over {@code domains}: none exactly when {@link #propagate} is empty. */
+    long liveCount(@NonNull Map<Variable<?>, Domain<?>> domains) {
+        long[] live = new long[words];
+        for (int position = 0; position < variables.length; position++) {
+            if (!restrict(live, position == 0, position, (DiscreteDomain<?>) domains.get(variables[position]), null)) {
+                return 0;
+            }
+        }
+        long count = 0;
+        for (long word : live) count += Long.bitCount(word);
+        return count;
+    }
+
     /** Whether each of {@code tuple}'s cells is starred or still in its variable's domain. */
     private boolean isLive(int tuple, Map<Variable<?>, Domain<?>> domains) {
         for (int position = 0; position < variables.length; position++) {
