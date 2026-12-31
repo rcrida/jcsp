@@ -97,6 +97,42 @@ public class CumulativeConstraintTest {
     }
 
     @Test
+    void propagate_removesForbiddenStartsInsideTheWindow() {
+        // a fixed at 5 for 3 occupies [5, 8) of a capacity of 1, so b, lasting 2, can't start in
+        // (3, 8): 4-7 go, though 0 and 10 keep b's bounds where they were.
+        Variable<Integer> a = F.create("a");
+        Variable<Integer> b = F.create("b");
+        var c = CumulativeConstraint.of(List.of(a, b), List.of(3, 2), List.of(1, 1), 1);
+        Map<Variable<?>, Domain<?>> domains = Map.of(a, IntRangeDomain.of(5, 5), b, IntRangeDomain.of(0, 10));
+        assertThat(c.propagate(domains)).hasValueSatisfying(updates ->
+                assertThat(updates).containsEntry(b, NumericDiscreteDomain.of(0, 1, 2, 3, 8, 9, 10)));
+    }
+
+    @Test
+    void propagate_continuousStartKeepsItsInterval() {
+        // As above over intervals: the hole has no interval to express it, so b keeps [0, 10].
+        Variable<Double> a = F.create("a");
+        Variable<Double> b = F.create("b");
+        var c = CumulativeConstraint.of(List.of(a, b), List.of(3.0, 2.0), List.of(1.0, 1.0), 1.0);
+        Map<Variable<?>, Domain<?>> domains = Map.of(a, IntervalDomain.of(5, 5), b, IntervalDomain.of(0, 10));
+        assertThat(c.propagate(domains)).hasValueSatisfying(updates -> assertThat(updates).doesNotContainKey(b));
+    }
+
+    @Test
+    void propagate_holesLeavingNoStart_infeasible() {
+        // Capacity 1 taken over [0, 3), [5, 6) and [10, 11): b, lasting 1, is kept to [3, 9] by its
+        // bounds, where its only value, 5, falls in the hole (4, 6).
+        Variable<Integer> p = F.create("p");
+        Variable<Integer> q = F.create("q");
+        Variable<Integer> r = F.create("r");
+        Variable<Integer> b = F.create("b");
+        var c = CumulativeConstraint.of(List.of(p, q, r, b), List.of(3, 1, 1, 1), List.of(1, 1, 1, 1), 1);
+        Map<Variable<?>, Domain<?>> domains = Map.of(p, IntRangeDomain.of(0, 0), q, IntRangeDomain.of(5, 5),
+                r, IntRangeDomain.of(10, 10), b, NumericDiscreteDomain.of(0, 5, 10));
+        assertThat(c.propagate(domains)).isEmpty();
+    }
+
+    @Test
     void propagate_tightensLatestStart() {
         // x1 ∈ [2,3], d=2, r=2 → compulsory part [lst=3, ect=4) = [3,4): P(3)=2
         // x2 ∈ [0,3], d=2, r=2, limit=2
@@ -449,11 +485,9 @@ public class CumulativeConstraintTest {
                 xC, IntRangeDomain.of(0, 5));
         var result = c.propagate(domains);
         assertThat(result).isPresent();
-        // xC starts at 0 are the only slot not forbidden by overloaded [1,5);
-        // timetabling however only sees the open interval (0,5) as forbidden,
-        // so newEst=0 (boundary, not open-forbidden) and newLst=5 (also boundary):
-        // no tightening is reported by the propagator.
-        assertThat(result.get()).isEmpty();
+        // Overloaded [1,5) forbids xC's starts in the open interval (0,5), so newEst=0 and newLst=5
+        // stay where they were (boundaries, not open-forbidden) and only the hole 1-4 is removed.
+        assertThat(result.get()).containsExactly(Map.entry(xC, NumericDiscreteDomain.of(0, 5)));
     }
 
     // ---- energetic reasoning ------------------------------------------------------------------

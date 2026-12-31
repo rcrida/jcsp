@@ -139,3 +139,27 @@ says nothing at all, and should not be reported as though it did.
 Verify instead with `CumulativeConstraintTest`/`CumulativeVariableConstraintTest` plus the
 cumulative-using example tests, `SprintSchedulingTest` and `Prob061JobShopSchedulingTest`, and use
 `StripPacking-C1P1` for the variable-duration path.
+
+**Holes in the start windows (2026-12-31).** `CumulativeConstraint`'s timetable found every
+forbidden range of starts for a task, but moved only its earliest and latest start past them. A
+forbidden range inside the window stayed, and search tried those starts one at a time: on
+`Rcpsp-j120-01-08`, 634 of the first 1,000 backtracks rejected a start the timetable had already
+ruled out. An integer start now also loses the starts strictly inside a forbidden range; a
+continuous one keeps its interval. Its wake events stay bounds only, since it still reads only a
+start's bounds.
+
+The misses fall to none. The holes themselves are cheap, about 5% of the time, but they defeat the
+range checks the precedence arcs relied on; with the ordering supports of
+[ADR-0045](0045-cheap-arc-prechecks-over-excluding-types-from-ac3.md), a node still costs 0–43% more
+on `Rcpsp`. Only four benchmark instances have a `<cumulative>`, and none anywhere else in the
+corpus. Over seeds 1–6 at 60s, against the same build without the holes:
+
+| Instance | Without | With |
+|---|---|---|
+| `Rcpsp-j120-01-08` | 112, 112, 110, 112, 112, 112 | 112, 110, 112, 112, 110, 110 |
+| `TestScheduling-t030m20r05-1` | 3195 every seed | the same |
+| `TestScheduling-t050m20r05-1` | 6328, 6273, 7376, –, 6273, 6282 | 6328, 6273, 7360, –, 6273, 6282 |
+| `TestScheduling-t100m20r10-1` | no solution | no solution |
+
+Better in four runs, worse in one, the same in 19: a lean, not a result. It is kept because it
+removes only starts the timetable proves impossible, and its cost did not make any run worse.

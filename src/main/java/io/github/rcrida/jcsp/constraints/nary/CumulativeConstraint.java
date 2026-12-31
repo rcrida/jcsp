@@ -4,8 +4,10 @@ import io.github.rcrida.jcsp.constraints.PropagationCost;
 import io.github.rcrida.jcsp.assignments.Valuation;
 import io.github.rcrida.jcsp.constraints.Propagatable;
 import io.github.rcrida.jcsp.constraints.NumericBounds;
+import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.DomainEvent;
+import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
 import io.github.rcrida.jcsp.domains.IntervalDomain;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.variables.Variable;
@@ -113,10 +115,12 @@ public class CumulativeConstraint extends NaryConstraint implements Propagatable
      * <p>
      * Works for both integer ({@link IntRangeDomain}) and continuous ({@link IntervalDomain})
      * start variables. For integer domains the algorithm is equivalent to the classic array-based
-     * approach; for continuous domains it uses exact double arithmetic throughout.
+     * approach; for continuous domains it uses exact double arithmetic throughout. An integer start
+     * also loses the starts strictly inside its window that the exclusive profile forbids, which
+     * bounds alone leave for search to try and reject one at a time.
      *
      * @param domains current variable domains
-     * @return updated domains for start variables whose bounds were tightened,
+     * @return updated domains for start variables whose bounds were tightened or holes removed,
      *         or {@link Optional#empty()} if the constraint is infeasible
      */
     @Override
@@ -143,11 +147,13 @@ public class CumulativeConstraint extends NaryConstraint implements Propagatable
         // Tighten each task's start window
         double[] newEst = est.clone();
         double[] newLst = lst.clone();
+        List<List<double[]>> holes = new ArrayList<>(n);
         for (int i = 0; i < n; i++) {
             var window = taskWindow(i, est, lst, events);
             if (!window.feasible()) return Optional.empty();
             newEst[i] = window.newEst();
             newLst[i] = window.newLst();
+            holes.add(window.holes());
         }
 
         // Energetic reasoning, over the bounds timetabling just tightened -- the pass that acts
@@ -164,8 +170,40 @@ public class CumulativeConstraint extends NaryConstraint implements Propagatable
             if (!NumericBounds.narrowInto(updated, starts.get(i), start, energetic.est()[i], energetic.lst()[i])) {
                 return Optional.empty();
             }
+            if (!holes.get(i).isEmpty() && !punchHoles(updated, starts.get(i), holes.get(i), domains)) {
+                return Optional.empty();
+            }
         }
         return Optional.of(updated);
+    }
+
+    /**
+     * Removes from an integer start's domain, as {@code updated} or else {@code domains} holds it,
+     * every start inside one of {@code holes}' open ranges; whether any start is left. A continuous
+     * start keeps its interval.
+     */
+    @SuppressWarnings("unchecked")
+    private static boolean punchHoles(Map<Variable<?>, Domain<?>> updated, Variable<?> start, List<double[]> holes,
+                                      Map<Variable<?>, Domain<?>> domains) {
+        Domain<?> current = updated.containsKey(start) ? updated.get(start) : domains.get(start);
+        if (!(current instanceof NumericDiscreteDomain<?> numeric)) return true;
+        DiscreteDomain<Integer> discrete = (DiscreteDomain<Integer>) current;
+        double min = numeric.getMin().doubleValue(), max = numeric.getMax().doubleValue();
+        DiscreteDomain.Builder<Integer> builder = null;
+        for (double[] hole : holes) {
+            int from = (int) Math.max(Math.floor(hole[0]) + 1, min);
+            int to = (int) Math.min(Math.ceil(hole[1]) - 1, max);
+            for (int value = from; value <= to; value++) {
+                if (!discrete.contains(value)) continue;
+                if (builder == null) builder = discrete.toBuilder();
+                builder.delete(value);
+            }
+        }
+        if (builder == null) return true;
+        DiscreteDomain<Integer> punched = builder.build();
+        if (punched.isEmpty()) return false;
+        updated.put(start, punched);
+        return true;
     }
 
     /**
@@ -279,8 +317,12 @@ public class CumulativeConstraint extends NaryConstraint implements Propagatable
         return new CumulativePropagation.Tasks(est, lst, d, r, d, energy, limit, Double.POSITIVE_INFINITY);
     }
 
-    /** The tightened start-time window computed for one task, or {@code feasible=false} when none exists. */
-    private record TaskWindow(boolean feasible, double newEst, double newLst) {}
+    /**
+     * The tightened start-time window computed for one task, or {@code feasible=false} when none
+     * exists, and the open ranges of starts inside it that the exclusive profile still forbids: the
+     * timetable's holes, which its bounds alone cannot express.
+     */
+    private record TaskWindow(boolean feasible, double newEst, double newLst, List<double[]> holes) {}
 
     /**
      * Builds task {@code i}'s exclusive resource profile (every other task's compulsory-part
@@ -336,7 +378,7 @@ public class CumulativeConstraint extends NaryConstraint implements Propagatable
                 }
             }
         }
-        if (newEst > lst[i]) return new TaskWindow(false, newEst, lst[i]);
+        if (newEst > lst[i]) return new TaskWindow(false, newEst, lst[i], List.of());
 
         // Backward scan: find new LST by retreating before forbidden start windows
         double newLst = lst[i];
@@ -350,7 +392,13 @@ public class CumulativeConstraint extends NaryConstraint implements Propagatable
                 }
             }
         }
-        return new TaskWindow(true, newEst, newLst);
+        // A forbidden range strictly between the new bounds leaves a hole the bounds can't express.
+        List<double[]> holes = new ArrayList<>();
+        for (double[] ov : overloaded) {
+            double from = ov[0] - di, to = ov[1];
+            if (to > newEst && from < newLst) holes.add(new double[]{from, to});
+        }
+        return new TaskWindow(true, newEst, newLst, holes);
     }
 
     /**
@@ -438,7 +486,7 @@ public class CumulativeConstraint extends NaryConstraint implements Propagatable
 
     /**
      * {@inheritDoc} {@link #propagate} reads each start only through its least and greatest value,
-     * and narrows only those, so a value removed from inside a start's domain gives it nothing.
+     * so a value removed from inside a start's domain, its own holes included, gives it nothing.
      */
     @Override
     public int wakeEvents(@NonNull Variable<?> variable) {
