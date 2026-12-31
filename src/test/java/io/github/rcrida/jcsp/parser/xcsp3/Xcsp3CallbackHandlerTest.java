@@ -272,13 +272,6 @@ class Xcsp3CallbackHandlerTest {
     }
 
     /**
-     * {@code eq(A,B)} between two bare symbolic constants (no variable operand at all) can't be
-     * reached through real XCSP3 parsing -- {@code xcsp3-tools}' own {@code
-     * CtrLoaderInteger.intension} NPEs first on the empty variable scope before {@link
-     * Xcsp3CallbackHandler#buildCtrIntension(String, XVarSymbolic[], XNodeParent)} is ever entered,
-     * so this needs the same direct-construction approach as the other unreachable branches above.
-     */
-    /**
      * A relational operator other than {@code EQ}/{@code NE} (e.g. {@code LT}) can't arise from
      * real symbolic parsing -- XCSP3-core symbolic instances only ever use {@code eq}/{@code ne} --
      * so this covers {@code buildCtrIntensionSymbolic}'s own operator-mismatch branch directly.
@@ -292,6 +285,13 @@ class Xcsp3CallbackHandlerTest {
                 .isInstanceOf(UnsupportedXcsp3ConstraintException.class);
     }
 
+    /**
+     * {@code eq(A,B)} between two bare symbolic constants (no variable operand at all) can't be
+     * reached through real XCSP3 parsing -- {@code xcsp3-tools}' own {@code
+     * CtrLoaderInteger.intension} NPEs first on the empty variable scope before {@link
+     * Xcsp3CallbackHandler#buildCtrIntension(String, XVarSymbolic[], XNodeParent)} is ever entered,
+     * so this needs the same direct-construction approach as the other unreachable branches above.
+     */
     @Test void buildCtrIntensionSymbolic_bothOperandsConstants_throwsUnsupported() {
         XNodeLeaf<XVarSymbolic> left = new XNodeLeaf<>(TypeExpr.SYMBOL, "A");
         XNodeLeaf<XVarSymbolic> right = new XNodeLeaf<>(TypeExpr.SYMBOL, "B");
@@ -301,12 +301,6 @@ class Xcsp3CallbackHandlerTest {
                 .isInstanceOf(UnsupportedXcsp3ConstraintException.class);
     }
 
-    /**
-     * A non-leaf (compound) operand, e.g. a nested {@code not(...)}, can't be produced by real
-     * symbolic parsing either -- {@code buildCtrIntensionSymbolic}'s own EQ/NE-only, arity-2 shape
-     * check above only ever hands {@code symbolicOperand} the tree's direct children, and no bundled
-     * instance nests a compound sub-expression there -- so this needs the same direct construction.
-     */
     /**
      * A leaf of some type other than {@code VAR}/{@code SYMBOL} (e.g. a numeric {@code LONG} leaf)
      * can't arise from real symbolic parsing either -- {@code xcsp3-tools} only ever produces
@@ -322,6 +316,12 @@ class Xcsp3CallbackHandlerTest {
                 .isInstanceOf(UnsupportedXcsp3ConstraintException.class);
     }
 
+    /**
+     * A non-leaf (compound) operand, e.g. a nested {@code not(...)}, can't be produced by real
+     * symbolic parsing either -- {@code buildCtrIntensionSymbolic}'s own EQ/NE-only, arity-2 shape
+     * check above only ever hands {@code symbolicOperand} the tree's direct children, and no bundled
+     * instance nests a compound sub-expression there -- so this needs the same direct construction.
+     */
     @Test void buildCtrIntensionSymbolic_nonLeafOperand_throwsUnsupported() {
         XNodeLeaf<XVarSymbolic> innerLeaf = new XNodeLeaf<>(TypeExpr.SYMBOL, "A");
         XNodeParent<XVarSymbolic> nonLeaf = new XNodeParent<>(TypeExpr.NOT, innerLeaf);

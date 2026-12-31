@@ -197,13 +197,25 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
     }
 
     /**
+     * The variables of this type's own constraints, straight off {@link
+     * FilterCache#indicesByVariable} -- the same index a {@link Run} already uses, so this
+     * costs nothing beyond what {@link #apply} would compute anyway. Exact and stable for a given
+     * constraint graph, since a constraint type's instances are fixed at CSP-build time.
+     */
+    @Override
+    public Set<Variable<?>> variablesCovered(ConstraintSatisfactionProblem csp) {
+        return filterCache(csp).indicesByVariable().variables();
+    }
+
+    /**
      * Whether {@code csp} contains at least one {@link #constraintType} instance -- i.e. whether
      * this propagator could possibly do anything for it. Reuses {@link #filteredConstraints}'s own
      * per-{@link ConstraintSatisfactionProblem} cache, so a caller deciding whether to include this
      * propagator at all (see {@link FixpointPropagation.Factory}) pays
      * no extra cost beyond what {@link #apply}/{@link #applyWithReason} would compute anyway.
      *
-     * <p>Also checks {@link ConstraintSatisfactionProblem#getAllBinaryConstraints()}, not just
+     * <p>Also asks {@link ConstraintSatisfactionProblem#mayHoldBinaryConstraintOf} whether
+     * {@link ConstraintSatisfactionProblem#getAllBinaryConstraints()} holds one, not just
      * {@link #filteredConstraints}'s {@code csp.getConstraints()} source, because a sub-CSP built by
      * {@code ConstraintSatisfactionProblem#withVariableSubset} (cutset/tree decomposition) can
      * materialize a straddling {@code BinaryDecomposable}'s decomposition -- e.g. an
@@ -219,17 +231,6 @@ public class FixpointConsistency<C extends Constraint & Propagatable> implements
      * BinaryConstraint} instances, so this second check is a no-op for every non-binary {@link
      * #constraintType} (e.g. {@code AllDiffConstraint}, {@code SumBoundConstraint}).
      */
-    /**
-     * The variables of this type's own constraints, straight off {@link
-     * FilterCache#indicesByVariable} -- the same index a {@link Run} already uses, so this
-     * costs nothing beyond what {@link #apply} would compute anyway. Exact and stable for a given
-     * constraint graph, since a constraint type's instances are fixed at CSP-build time.
-     */
-    @Override
-    public Set<Variable<?>> variablesCovered(ConstraintSatisfactionProblem csp) {
-        return filterCache(csp).indicesByVariable().variables();
-    }
-
     public boolean appliesTo(ConstraintSatisfactionProblem csp) {
         return !filteredConstraints(csp).isEmpty()
                 || csp.mayHoldBinaryConstraintOf(constraintType);

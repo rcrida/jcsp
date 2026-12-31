@@ -333,12 +333,6 @@ final class Xcsp3CallbackHandler implements XCallbacks2 {
     }
 
     /**
-     * Notes {@code body}'s cap on its two variables' sum in {@link #pairSumUpperBounds}, for the
-     * shapes that state one unconditionally: a two-variable {@link SumBoundConstraint} under
-     * {@link Operator#LEQ} or {@link Operator#EQ}. Only ever called for a constraint added
-     * outright -- a reified one may well be false, so its bound holds of nothing.
-     */
-    /**
      * Notes an unreified table over two or more variables, so {@link #taskEnergyFloors} can read a
      * linked pair's real minimum product off it. Only ever called for a constraint added outright,
      * for the same reason {@link #recordPairSumUpperBound} is.
@@ -393,6 +387,12 @@ final class Xcsp3CallbackHandler implements XCallbacks2 {
         return smallest;
     }
 
+    /**
+     * Notes {@code body}'s cap on its two variables' sum in {@link #pairSumUpperBounds}, for the
+     * shapes that state one unconditionally: a two-variable {@link SumBoundConstraint} under
+     * {@link Operator#LEQ} or {@link Operator#EQ}. Only ever called for a constraint added
+     * outright -- a reified one may well be false, so its bound holds of nothing.
+     */
     private void recordPairSumUpperBound(Constraint body) {
         if (!(body instanceof SumBoundConstraint<?> sum) || sum.getVariables().size() != 2) return;
         if (sum.getOperator() != Operator.LEQ && sum.getOperator() != Operator.EQ) return;
