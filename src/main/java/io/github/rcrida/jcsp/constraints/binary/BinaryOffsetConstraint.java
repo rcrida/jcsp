@@ -101,6 +101,20 @@ public class BinaryOffsetConstraint<N extends Number> extends BinaryConstraint<N
     }
 
     /**
+     * {@inheritDoc} An ordering is monotone in each side, so a value with any support has one at an
+     * end of {@code to}: only its least and greatest values are tried. {@link Operator#EQ} and
+     * {@link Operator#NEQ} try every value.
+     */
+    @Override
+    public boolean hasSupportAlongArc(boolean arcFromLeft, @NonNull Object fromValue, @NonNull DiscreteDomain<?> to) {
+        if (operator == Operator.EQ || operator == Operator.NEQ || to.isEmpty() || !(to instanceof NumericDomain<?> numeric)) {
+            return super.hasSupportAlongArc(arcFromLeft, fromValue, to);
+        }
+        return isSatisfiedByArcValues(arcFromLeft, fromValue, numeric.getMin())
+                || isSatisfiedByArcValues(arcFromLeft, fromValue, numeric.getMax());
+    }
+
+    /**
      * The bound that narrows the other side's, as for {@link BinaryComparatorConstraint}, and
      * {@link DomainEvent#INSTANTIATE}, after which a single value forward checks the other side.
      */

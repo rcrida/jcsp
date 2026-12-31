@@ -7,6 +7,7 @@ import io.github.rcrida.jcsp.domains.Domain;
 import io.github.rcrida.jcsp.domains.DiscreteDomain;
 import io.github.rcrida.jcsp.domains.IntRangeDomain;
 import io.github.rcrida.jcsp.domains.NumericDiscreteDomain;
+import io.github.rcrida.jcsp.domains.NumericEmptyDomain;
 import io.github.rcrida.jcsp.domains.IntervalDomain;
 import lombok.val;
 import io.github.rcrida.jcsp.search.Assignment;
@@ -16,7 +17,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
@@ -488,5 +492,47 @@ public class BinaryOffsetConstraintTest {
                 Arguments.of((java.util.function.IntFunction<Number>) i -> (long) i),
                 Arguments.of((java.util.function.IntFunction<Number>) i -> (short) i),
                 Arguments.of((java.util.function.IntFunction<Number>) i -> (byte) i));
+    }
+
+    /**
+     * Over random integer domains with holes, every operator and offset, and both arc directions,
+     * the support an ordering finds at {@code to}'s ends is the one a scan of every value finds.
+     */
+    @Test
+    void hasSupportAlongArc_agreesWithAScanOfEveryValue() {
+        Variable<Integer> x = VARIABLE_FACTORY.create("x_support");
+        Variable<Integer> y = VARIABLE_FACTORY.create("y_support");
+        Random random = new Random(1);
+        for (int trial = 0; trial < 2000; trial++) {
+            Operator operator = Operator.values()[random.nextInt(Operator.values().length)];
+            BinaryOffsetConstraint<Integer> constraint = BinaryOffsetConstraint.of(x, random.nextInt(7) - 3, operator, y);
+            boolean arcFromLeft = random.nextBoolean();
+            DiscreteDomain<Integer> to = holed(random);
+            for (int from = -6; from <= 6; from++) {
+                boolean scanned = false;
+                for (Integer value : to.toList()) scanned |= constraint.isSatisfiedByArcValues(arcFromLeft, from, value);
+                assertThat(constraint.hasSupportAlongArc(arcFromLeft, from, to))
+                        .as("%s, from %s %d to %s", constraint, arcFromLeft ? "left" : "right", from, to)
+                        .isEqualTo(scanned);
+            }
+        }
+    }
+
+    @Test
+    void hasSupportAlongArc_emptyOrNonNumericTo_scans() {
+        Variable<Integer> x = VARIABLE_FACTORY.create("x_scan");
+        Variable<Integer> y = VARIABLE_FACTORY.create("y_scan");
+        BinaryOffsetConstraint<Integer> constraint = BinaryOffsetConstraint.of(x, 1, Operator.LEQ, y);
+        assertThat(constraint.hasSupportAlongArc(true, 2, NumericEmptyDomain.<Integer>instance())).isFalse();
+        assertThat(constraint.hasSupportAlongArc(true, 2, new ObjectSingletonDomain<>(3))).isTrue();
+        assertThat(constraint.hasSupportAlongArc(true, 2, new ObjectSingletonDomain<>(2))).isFalse();
+    }
+
+    /** A random subset of [-4, 4], never empty. */
+    private static DiscreteDomain<Integer> holed(Random random) {
+        List<Integer> values = new ArrayList<>();
+        for (int value = -4; value <= 4; value++) if (random.nextInt(3) == 0) values.add(value);
+        if (values.isEmpty()) values.add(random.nextInt(9) - 4);
+        return NumericDiscreteDomain.of(values.toArray(Integer[]::new));
     }
 }

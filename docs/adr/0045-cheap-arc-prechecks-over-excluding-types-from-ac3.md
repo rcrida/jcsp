@@ -109,3 +109,15 @@ After this, `AC3`'s share of `GolombRuler-09-a4` falls from 27.9% to 15.4% and
 `ConstraintQueue.queued`, both `Collections.newSetFromMap(new IdentityHashMap<>())` — becomes the
 dominant cost at 43.7%. That is the next target, and it is a different kind of problem: not
 duplicated propagation but per-call set churn.
+
+**Ordering supports (2026-12-31).** The per-value half of the scan, `hasSupportAlongArc`, has the
+same kind of shortcut. `BinaryOffsetConstraint` overrides it for `LT`, `LEQ`, `GT` and `GEQ`: an
+ordering is monotone in each side, so a value with any support has one at an end of the to-side
+domain, and only its least and greatest values are tried. It is exact, so search paths do not
+change. On `Rcpsp-j120-01-08`, whose 183 binary constraints are all precedences `s_i + d_i <= s_j`,
+the scan was 19% of the time; at 200k nodes, 15.2s → 14.9s and 13.2s → 11.7s over two seeds. Its
+real weight shows once domains have holes, which defeat the range checks around it: with
+`CumulativeConstraint` removing forbidden starts inside a window (see
+[ADR-0037](0037-energetic-reasoning-for-cumulative-constraints.md)), the scan rose to 40% of the
+time and this cut the run from 26.0s to 15.1s. `BinaryComparatorConstraint` could take the same
+override; it is not measured.
